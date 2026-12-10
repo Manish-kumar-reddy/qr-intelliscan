@@ -11,7 +11,7 @@ import { RequestRescanDialog } from '../components/sessions'
 
 /**
  * Intern answer submission, never automatic:
- *   1. camera with a targeting box - nothing is read until the intern presses the shutter;
+ *   1. full-screen camera: every answer QR in view is highlighted; nothing happens until the intern taps one;
  *   2. the captured QR is described by the server (assessment, question, option, time left), but not submitted;
  *   3. only "Confirm answer" submits - the server re-checks the session, timer, participant and QR token;
  *   4. success screen. A confirmed answer is final; a wrong scan can only be corrected through a rescan request.
@@ -48,12 +48,12 @@ export default function ScanAnswer() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <PageHeader title="Scan answer" description="Aim at the QR code beside your answer and press the shutter. You confirm before anything is submitted; a confirmed answer is final." />
+      <PageHeader title="Scan answer" description="Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final." />
       <Card>
         <CardBody>
           <AnimatePresence mode="wait">
             <motion.div key={state.phase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              {state.phase === 'scan' && <QrScanner capture autoStart onResult={(v) => preview(v, 'camera')} hint="Point at the QR beside your chosen answer" />}
+              {state.phase === 'scan' && <QrScanner autoStart intent="answer" title="Tap the QR of your answer" onResult={(v) => preview(v, 'camera')} hint="The camera highlights every answer QR it sees. Tap the one beside your chosen answer; you confirm before anything is submitted." />}
               {(state.phase === 'loading' || state.phase === 'submitting') && <div className="flex flex-col items-center gap-3 py-16"><Spinner className="size-7" /><p className="text-sm text-muted">{state.phase === 'loading' ? 'Checking the QR code…' : 'Submitting your answer…'}</p></div>}
               {state.phase === 'confirm' && (
                 <div className="space-y-5">

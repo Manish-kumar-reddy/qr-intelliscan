@@ -6,8 +6,9 @@ import { Dialog } from '../ui/dialog'
 import { Badge, Button, Callout } from '../ui/primitives'
 import { QrScanner } from '../QrScanner'
 import { CopyButton } from '../Qr'
+import { safeHttpUrl } from '../../lib/qrLabel'
 
-const TYPE = { employee: 'Employee ID', room: 'Meeting room', answer: 'Assessment answer', url: 'Web link', text: 'Text' }
+const TYPE = { employee: 'Employee ID', intern: 'Intern ID', room: 'Meeting room', answer: 'Assessment answer', url: 'Web link', text: 'Text' }
 
 /** Global "Scan QR" decoder: identifies any QR and routes to the right workflow. */
 export function UniversalScan({ open, onClose }) {
@@ -30,7 +31,7 @@ export function UniversalScan({ open, onClose }) {
 
   return (
     <Dialog open={open} onClose={close} title="Scan a QR code" description="Employee IDs, meeting rooms, assessment answers or any QR content." icon={ScanLine}>
-      {!result ? <QrScanner onResult={onScan} busy={busy} compact /> : (
+      {!result ? <QrScanner autoStart onResult={onScan} busy={busy} title="Scan QR codes" onCancel={close} /> : (
         <div className="space-y-4">
           <div className="rounded-xl border border-line bg-subtle/50 p-4">
             <div className="mb-2 flex items-center gap-2"><Badge tone={result.type === 'error' ? 'red' : 'brand'}>{TYPE[result.type] || 'Unknown'}</Badge></div>
@@ -44,7 +45,7 @@ export function UniversalScan({ open, onClose }) {
             <Button variant="secondary" onClick={() => setResult(null)}>Scan another</Button>
             {result.type === 'employee' && result.is_own && <Button variant="secondary" onClick={() => go('/attendance')}>Mark attendance</Button>}
             {result.path && <Button icon={ArrowRight} onClick={() => go(result.path)}>Open</Button>}
-            {result.type === 'url' && <Button icon={Link2} onClick={() => window.open(result.raw, '_blank', 'noopener')}>Open link</Button>}
+            {result.type === 'url' && safeHttpUrl(result.raw) && <Button icon={Link2} onClick={() => window.open(safeHttpUrl(result.raw), '_blank', 'noopener,noreferrer')}>Open link</Button>}
             {result.type === 'text' && <CopyButton value={result.raw} label="Copy text" />}
           </div>
         </div>

@@ -362,7 +362,9 @@ A locked message showing their existing answer, with a **Request rescan** button
 ## F. Camera and QR scanning (83–94)
 
 **83. How do you read QR codes in the browser?**
-With the jsQR library on pixels drawn from the video into a canvas. No image leaves the phone.
+Frames are drawn from the video into a canvas and decoded on the device. Chrome, Edge and Android use the built-in
+`BarcodeDetector`. Other browsers use a Web Worker running zxing-wasm (ZXing C++ compiled to WebAssembly, MIT
+licence), with jsQR as a last resort. No image leaves the phone; only the text of the code the user taps is used.
 
 **84. Which camera settings do you request?**
 The rear camera (`facingMode: environment`) at 1920×1080 and 30 fps. If the device rejects those constraints, the
@@ -370,26 +372,37 @@ request is retried with simpler ones. Continuous autofocus is applied where supp
 
 **85. How do zoom and torch work?**
 `track.getCapabilities()` reports hardware zoom and torch support. If they are present, `applyConstraints` uses
-them. Otherwise a digital zoom (up to 4×) scales the preview and crops the same region for decoding. The torch
+them. Otherwise a digital zoom (up to 5×) scales the preview and crops the same region for decoding. The torch
 button is hidden when unsupported.
 
-**86. Why a shutter button instead of continuous scanning?**
-Continuous scanning can submit a neighbouring option by accident while the phone moves. With the shutter, nothing
-is read until the intern presses it, and only the scan box is decoded.
+**86. Why not open a code as soon as it is seen?**
+The camera may see several options at once, and the phone moves. Opening the first code found could pick the
+wrong one. The Lens scanner only highlights: each code gets a white outline and a pill, and nothing happens until
+the user taps a pill. For answers, a confirm screen follows the tap, and only Confirm submits.
 
-**87. How do you handle two codes in the box?**
-`decodeCapture()` finds every distinct code in the box. If there is more than one, it refuses and asks the intern
-to zoom or move closer.
+**87. How do you handle several codes in view?**
+Every distinct code gets its own outline and pill, for 2–10 codes or more (tested up to 10). Tracks are keyed by
+the decoded text, so one code never shows two pills. When pills would overlap, they become compact (icon plus
+answer letter) and stack, and the user can pinch to zoom or press the shutter to freeze the frame.
 
-**88. What image processing helps decoding?**
-The original image is tried first, then three variants:
-- a contrast stretch for dim or washed-out projector images;
-- a 3×3 sharpen for slight blur;
-- a half-size version, which helps when the code is large in a full-resolution frame.
+**88. How do the outlines stay on the codes when zoomed?**
+The scanner copies exactly the visible part of the video (the `object-fit: cover` crop plus the digital zoom) into
+a canvas with the screen's aspect ratio. A detector's corner points then map to the screen by one scale factor,
+mirrored for the front camera. Outlines are smoothed by interpolation every animation frame and kept for about
+half a second after the last sighting, so they neither jitter nor blink.
 
-**89. How do you give guidance?**
-`frameQuality()` measures brightness and sharpness, and the advice says what is wrong: too dark, too bright,
-blurry, no code, or more than one code.
+**89. Which zoom gestures are supported?**
+Two-finger pinch (pointer events), trackpad pinch (`ctrl+wheel`, Safari gesture events), mouse wheel, and the keys
+`+`, `−` and `0`. `touch-action: none` stops the page itself from zooming or scrolling. Hardware zoom is used when
+the camera reports it; otherwise a digital zoom of up to 5×. A small indicator shows the zoom, and a double-click or
+double-tap on it resets to 1×.
+
+**89a. What does a pill say, and is it safe?**
+View Employee, View Intern, View Meeting Room, Select Answer A–D, Mark Attendance (own ID card on the attendance
+page), a shortened domain for web links, View Text or Preview Content. The letter comes from the server and never
+reveals correctness. Tokens and private details are never displayed. `javascript:`, `data:`, `file:` and similar
+schemes are blocked, and web links are never opened automatically; opening one needs a separate click, with
+`noopener` and `noreferrer`.
 
 **90. How is the camera released?**
 All tracks are stopped when the component unmounts, when the scan finishes, and when the page is hidden
@@ -402,18 +415,20 @@ Level M, which recovers about 15% damage. It balances density and robustness for
 Browsers allow `getUserMedia` only in secure contexts (HTTPS or localhost). Render provides HTTPS.
 
 **93. What alternatives exist if the camera fails?**
-**Upload image** decodes a photo with the same multi-code check. The phone's own camera app can open the answer
+**Upload image** decodes a photo on the device; if it holds several codes, the user picks one from a list. The phone's own camera app can open the answer
 URL directly. A USB or Bluetooth scanner can type the payload.
 
 **94. Was the camera tested on real phones?**
-Not yet. It was tested in headless Chrome with a synthetic fake-camera video. The tests covered:
-- two codes refused;
-- nothing read before the shutter;
-- the preview content;
-- Cancel saving nothing;
-- a single submission.
+No. It was tested in headless Chrome with a synthetic fake-camera video, with both engines (native and the
+zxing-wasm worker). The tests covered:
+- 1, 2, 6, 8 and 10 codes giving exactly that many outlines and pills, with nothing opened automatically;
+- tapping a given pill choosing exactly that code;
+- wheel zoom, double-click reset, a simulated two-finger pinch (to 4×) with no page scroll;
+- freeze-frame, a blocked `javascript:` code, and the camera being released on close;
+- answer pills "Select Answer A–D", nothing submitted before Confirm, and exactly one submission after it.
 
-Physical Android and iPhone checks are listed in LIVE_DEMO_GUIDE.md and still need to be done.
+Physical Android, iPhone, trackpad and hardware-scanner checks are listed in LIVE_DEMO_GUIDE.md and still need to
+be done.
 
 ## G. AI (95–106)
 

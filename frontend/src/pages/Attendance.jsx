@@ -74,7 +74,7 @@ export function SelfAttendance({ base = '/api/attendance', who = 'employee' }) {
               {phase === 'scan' && (
                 <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   {t && !t.current_window && <Callout tone="gray" icon={Clock3} className="mb-3">No window is open right now. {t.next_window && <>Next: <b>{t.next_window.label}</b> at {fmtDateTime(t.next_window.opens_at)}.</>} You can still scan — the server will confirm.</Callout>}
-                  <QrScanner onResult={onScan} hint={`Scan the QR on your own ${who} ID card`} />
+                  <QrScanner onResult={onScan} intent="attendance" title={`Scan your own ${who} ID`} hint={`Open the camera and tap the QR on your own ${who} ID card. Location is checked after you tap.`} />
                   <p className="mt-3 flex items-start gap-2 text-xs text-muted"><MapPin className="mt-0.5 size-3.5 shrink-0" />Your browser will ask for location permission after scanning.</p>
                 </motion.div>
               )}

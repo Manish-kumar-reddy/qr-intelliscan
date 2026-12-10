@@ -305,3 +305,28 @@ def test_my_results_lists_only_released_scores(client, intern, trainer):
         else:
             assert row["score"] is None and row["percentage"] is None
     assert client.get("/api/assessments/my-results", headers=trainer).status_code == 403
+
+
+# --------------------------------------------------------------------------- scanner label lookup
+def test_resolve_labels_for_lens_scanner(client, intern, admin):
+    """The Lens scanner's pills: an answer code gives its letter (never correctness); an intern code says whether
+    it is the scanner's own card (so the attendance scanner can show 'Mark Attendance')."""
+    from app.models import AnswerOption
+    with SessionLocal() as db:
+        o = db.scalar(select(AnswerOption).limit(1))
+        me = db.scalar(select(InternProfile).join(User).where(User.username == "intern"))
+        other = db.scalar(select(InternProfile).where(InternProfile.id != me.id)) if me else None
+        tok, letter, pos = o.qr_token, o.letter, o.question.position + 1
+        my_tok = me.qr_token if me else None
+        other_tok = other.qr_token if other else None
+    r = client.post("/api/qr/resolve", json={"payload": f"https://x.test/a/{tok}"}, headers=intern).json()
+    assert r["type"] == "answer" and r["letter"] == letter and r["question"] == pos
+    assert not {"is_correct", "correct", "correct_option"} & set(r)
+    if my_tok:
+        mine = client.post("/api/qr/resolve", json={"payload": f"https://x.test/s/{my_tok}"}, headers=intern).json()
+        assert mine["type"] == "intern" and mine["is_own"] is True
+    if other_tok:
+        theirs = client.post("/api/qr/resolve", json={"payload": f"https://x.test/s/{other_tok}"}, headers=intern).json()
+        assert theirs["is_own"] is False
+    txt = client.post("/api/qr/resolve", json={"payload": "hello world"}, headers=intern).json()
+    assert txt["type"] == "text" and txt["path"] is None

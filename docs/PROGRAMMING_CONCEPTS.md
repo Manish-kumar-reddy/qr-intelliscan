@@ -208,7 +208,7 @@ the AI SAMRAT branding consistent.
 ### 35. How a QR code stores data
 A QR code is a grid of modules with finder patterns in three corners. It stores text with Reed–Solomon error
 correction; this app uses level M, which recovers about 15% damage. The `qrcode` Python library draws the codes,
-and `jsQR` reads them in the browser.
+and the browser reads them with the native `BarcodeDetector` or, where that is missing, `zxing-wasm` (see 37).
 
 ### 36. Media capture API
 `navigator.mediaDevices.getUserMedia` requests the camera with constraints:
@@ -219,18 +219,55 @@ and `jsQR` reads them in the browser.
 `track.getCapabilities()` reveals hardware zoom and the torch, which are applied with `track.applyConstraints`.
 When zoom is unsupported, a digital zoom crops the image instead. Stopping every track releases the camera.
 
-### 37. Image pre-processing for decoding
-A photo of a projected code can be dim, washed out or blurred. `decodeCapture()` (`frontend/src/lib/qrDetect.js`)
-tries the original and then:
-- a contrast stretch (`stretched`);
-- a sharpen filter, a 3×3 convolution (`sharpened`);
-- a half-size version (`halved`).
+### 37. Multi-QR detection on the device (the Lens scanner)
+The scanner (`frontend/src/components/LensScanner.jsx`) shows every QR code in view and lets the user tap one.
+- **Two engines, one result shape.** Chrome, Edge and Android Chrome have a built-in `BarcodeDetector`, which
+  returns every code in a frame with its four corner points. Other browsers (Firefox, Safari) get a **Web Worker**
+  running **zxing-wasm**: the ZXing C++ reader compiled to WebAssembly (MIT licence), asked for up to 24 codes per
+  frame with `tryHarder`, rotation, inversion and downscaling. The `.wasm` file is bundled with the app, so no CDN is
+  contacted. **jsQR** (Apache-2.0) is kept as the last resort, run several times with each found code masked out.
+- **Why a worker?** Decoding takes 20–80 ms. In a worker it never blocks the UI thread, so gestures stay smooth. A
+  frame is sent only when the previous one is finished (back-pressure), so slow phones do not build a queue.
+- **Privacy.** Frames are processed in the page or the worker only. No image is sent to the server or to an AI
+  service; only the decoded text of the code the user taps leaves the scanner.
 
-It reports quality problems (dark, bright, blurry) as advice to the user. If it finds more than one distinct
-code, it refuses rather than guessing.
+### 37a. Coordinate mapping
+The video is shown with `object-fit: cover` and may be digitally zoomed, so the picture on screen is a crop of
+the camera frame. `grab()` copies **exactly the visible region** into a canvas whose aspect ratio equals the
+screen's. Then one scale factor turns any corner the detector reports into screen pixels:
+`screen = canvasPoint × (containerWidth / canvasWidth)`, mirrored horizontally for the front camera. Because the
+crop already includes the zoom, outlines stay on the codes at every zoom level. When the zoom changes between two
+detections, existing outlines are scaled about the screen centre immediately, so they do not lag behind.
 
-### 38. Two-step commit (preview, then confirm)
-Reading a code never submits. The server first validates without writing (preview), the intern checks the
+### 37b. Tracking and smoothing (no flicker, no duplicates)
+Each code becomes a **track** keyed by its decoded text, so the same code is never shown twice. New corner points
+are blended into the old ones each animation frame (linear interpolation, factor 0.45), which removes jitter. A
+track that is not seen again disappears after a short time-to-live (about 0.5 s native, 1.1 s in the worker), so a
+single missed frame does not make a pill blink. A frozen frame keeps its tracks until the user resumes.
+
+### 37c. Pill layout and labels
+- A pill is centred on its code. Its width comes from the real rendered text (`canvas.measureText`), so labels are
+  never cut off.
+- When pills would overlap, they switch to a compact form (icon plus answer letter) and are stacked vertically, and
+  a hint suggests zooming in.
+- `classify()` (`lib/qrLabel.js`) labels a code from its text: an app path gives View Employee, View Intern, View
+  Meeting Room or Select Answer; a web address shows its shortened domain; anything else gives View Text or
+  Preview Content. `javascript:`, `data:`, `file:` and similar schemes are marked unsafe and never opened. Tokens
+  and private details are never shown on a pill.
+- App codes are then looked up once with `POST /api/qr/resolve`, which adds the answer letter (never whether it is
+  correct) or "Mark Attendance" for the user's own ID card on the attendance page.
+
+### 37d. Gestures
+Pointer events track two fingers; the zoom is the start zoom multiplied by the ratio of the finger distances.
+Trackpad pinch arrives as `wheel` events with `ctrlKey` (Chrome, Edge) or Safari `gesturechange` events, and a plain
+mouse wheel zooms in steps. Keyboard: `+`, `−`, `0` (reset), `Esc` (close). `touch-action: none` and non-passive
+listeners stop the browser from zooming or scrolling the page. A double-tap or double-click on the zoom indicator
+resets to 1×. Hardware zoom (`applyConstraints({ advanced: [{ zoom }] })`) is used when the camera offers it; else a
+digital zoom of up to 5× crops the frame. A tap on a pill right after a pinch is ignored, so zooming cannot select
+a code by accident.
+
+### 38. Two-step commit (detect → tap → preview → confirm)
+Detecting a code never does anything: the user must tap its pill. Even then, an answer is not submitted. The server first validates without writing (preview), the intern checks the
 option, and only then does Confirm send the answer. This prevents accidental answers.
 
 ---

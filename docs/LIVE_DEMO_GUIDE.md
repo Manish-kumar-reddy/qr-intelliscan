@@ -74,9 +74,11 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 1. Open the demo assessment and click **Run live**, then turn on **projector mode** (full screen).
 2. Start question 1. Each option shows its own QR code and a countdown.
 3. On the intern phone, follow these steps:
-   - Tap **Scan**.
-   - Point the scan box at one option. If needed, use zoom; on Android, the torch too.
-   - Press the **shutter**.
+   - Tap **Scan**. The full-screen camera opens.
+   - Point it at the projector. Every option QR gets a white outline and a pill: **Select Answer A**, **B**, … Point
+     out that nothing happens yet: detection never chooses for the user.
+   - If needed, pinch to zoom (on Android, the torch too), or press the shutter to freeze the picture.
+   - Tap the pill of the chosen answer.
    - The confirm screen shows the question, the option letter and text, and the time left.
    - Tap **Confirm**. The success screen does not reveal whether the answer is right.
 4. On the laptop, press **+15 s**. Every screen's countdown moves together, because the server holds the
@@ -132,23 +134,27 @@ a physical phone yet. Tick each item on one Android phone (Chrome) and one iPhon
 2. [ ] Zoom changes the picture, and a code read while zoomed in is correct.
 3. [ ] The torch button appears and turns the light on and off. It may not exist on some phones.
 4. [ ] From the back of the room, a projected option QR is read after pressing the shutter, with zoom if needed.
-5. [ ] With two option codes inside the box, the app refuses and asks for one code.
+5. [ ] With all four option codes in view, four outlines and four pills appear (Select Answer A–D), and tapping B
+       opens the confirm screen for B. Pinch zoom works and the page itself does not zoom or scroll.
 6. [ ] Nothing is submitted before you press **Confirm**, and **Cancel** returns to the camera with no answer saved.
 7. [ ] After answering, the camera light/indicator turns off when you leave the page or switch apps.
 8. [ ] Request rescan → trainer approves → scanning again replaces the answer exactly once.
 
 **iPhone (Safari)**
 1. [ ] Camera permission prompt appears, and the rear camera opens.
-2. [ ] Shutter capture reads a projected code. The digital zoom works; Safari normally offers no hardware zoom or
-       torch, so the buttons may not appear.
-3. [ ] Two codes in the box are refused; Cancel and Confirm behave as on Android.
+2. [ ] Projected codes are outlined and tappable (Safari uses the zxing-wasm worker). Pinch zoom works; Safari
+       normally offers no hardware zoom or torch, so those buttons may not appear. The scanner fills the window.
+3. [ ] Several codes give several pills; Cancel and Confirm behave as on Android.
 4. [ ] The camera is released when leaving the page.
 5. [ ] On an iPad or iPhone used as the projector screen: projector mode fills the browser window, because Safari
        blocks real full-screen for web pages. Check that the countdown and End now dialog are fully visible.
 
 **Laptop (Chrome or Edge, built-in webcam)**
-1. [ ] The scan page opens the webcam, and a printed or on-screen code is read after the shutter.
-2. [ ] Projector mode enters full screen and Escape leaves it.
+1. [ ] The scan page opens the webcam full screen; a printed or on-screen code is outlined and opens only after
+       clicking its pill.
+2. [ ] Trackpad pinch and the mouse wheel zoom the camera, not the page; double-clicking the zoom indicator resets.
+3. [ ] A USB/Bluetooth scanner in the **Scanner** tab types the payload and it is accepted.
+4. [ ] Projector mode enters full screen and Escape leaves it.
 
 Record which phone models and browsers were used and any failures. Do not describe the scanner as tested on phones
 until these checks are done.

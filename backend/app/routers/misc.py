@@ -382,7 +382,8 @@ def resolve(body: ResolveIn, user: User = Depends(get_current_user), db: Session
     if kind in ("s", None):
         st = db.scalar(select(InternProfile).where(InternProfile.qr_token == token))
         if st:
-            return {"type": "intern", "path": f"/s/{token}", "label": f"{st.full_name} · {st.intern_code}"}
+            return {"type": "intern", "path": f"/s/{token}", "label": f"{st.full_name} · {st.intern_code}",
+                    "is_own": st.user_id == user.id}
     if kind in ("r", None):
         r = db.scalar(select(MeetingRoom).where(MeetingRoom.qr_token == token))
         if r:
@@ -390,7 +391,9 @@ def resolve(body: ResolveIn, user: User = Depends(get_current_user), db: Session
     if kind in ("a", None):
         o = db.scalar(select(AnswerOption).where(AnswerOption.qr_token == token))
         if o:
-            return {"type": "answer", "path": f"/a/{token}",
+            # The option letter only (what is printed beside the code); never whether it is correct.
+            return {"type": "answer", "path": f"/a/{token}", "letter": o.letter,
+                    "question": o.question.position + 1,
                     "label": f"{o.question.assessment.title} · Q{o.question.position + 1}"}
     is_url = bool(re.match(r"^https?://", body.payload.strip()))
     return {"type": "url" if is_url else "text", "path": None, "label": body.payload[:200]}

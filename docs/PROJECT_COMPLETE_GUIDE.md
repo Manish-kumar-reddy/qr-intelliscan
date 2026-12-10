@@ -25,7 +25,7 @@ assistance.
 | Data access | SQLAlchemy 2 (ORM), Pydantic 2 and pydantic-settings for validation and configuration |
 | Databases | SQLite locally; PostgreSQL 17 on Supabase in the cloud (psycopg 3 driver) |
 | Security | PyJWT (HS256 tokens), bcrypt password hashing |
-| QR and images | `qrcode` + Pillow (generate), jsQR (decode in the browser) |
+| QR and images | `qrcode` + Pillow (generate); native `BarcodeDetector`, zxing-wasm (Web Worker) and jsQR (decode in the browser) |
 | AI | Google Gemini through `google-genai` (cloud, free tier); Ollama (local, optional); OpenAI supported in configuration |
 | Spreadsheets | openpyxl (Excel import/export), defusedxml (safe XML parsing) |
 | HTTP client | httpx (Supabase Storage, Ollama) |
@@ -102,20 +102,26 @@ request.
 - **−15 s / +15 s / +1 min** change the deadline on the server, which every phone follows.
 - Buttons are disabled while a request is in flight, which prevents double clicks, and errors are shown.
 
-### 4.3 Camera scanner (manual capture)
-- **Camera set-up:** the rear camera is requested at 1920×1080 with continuous autofocus where the browser
-  supports it. Hardware zoom is used if available, with a digital zoom (up to 4×) otherwise. A torch button
-  appears if the phone allows it.
-- **Shutter, not automatic reading:** a scan box with the outside darkened. Nothing is read until the intern
-  presses the shutter, and then only the box is decoded, at full resolution with clean-up steps.
-- **Refusals and guidance:** two different codes in the box are refused, and too dark, too bright or blurry
-  photos get specific advice.
-- **Confirm screen:** shows the assessment, session, "Question N of M", the question text, the option letter and
-  text, the time left, and a final-answer warning. Cancel and Confirm.
-- **Server checks and outcome:** the server checks everything again on Confirm. The success screen has no Rescan
-  button and never shows whether the answer was right.
-- **Privacy:** frames are never uploaded or stored; only the decoded URL is sent. The camera is released when
-  leaving the page or switching apps.
+### 4.3 Camera scanner (Lens style: highlight, then tap)
+- **One component everywhere:** global Scan QR, answers, employee and intern attendance, room and ID codes, QR Tools.
+  It opens full screen (the Fullscreen API, or the whole browser window where that is not allowed) and closes with
+  the back button or Esc, releasing the camera.
+- **Camera set-up:** the rear camera at up to 1920×1080 with continuous autofocus where supported; hardware zoom and a
+  torch button when the phone offers them; a front/rear switch.
+- **Multi-QR highlighting:** every code in view gets a white rounded outline and a dark pill with an icon and label
+  (View Employee, View Intern, View Meeting Room, Select Answer A–D, Mark Attendance, a link's domain, View Text,
+  Preview Content). A counter shows how many codes are visible. Nothing is opened or chosen until the user taps a pill.
+- **Zoom:** pinch, trackpad pinch, mouse wheel or `+`/`−`; a small 1.0× indicator, double-click to reset. Outlines stay
+  on the codes at every zoom level.
+- **Shutter = freeze frame:** pauses the picture and decodes it thoroughly, so close or small codes can be tapped
+  calmly; tap again to resume.
+- **Fallbacks:** Upload image (several codes → choose from a list) and a hardware Scanner (keyboard-wedge) tab.
+- **Confirm screen (answers):** shows the assessment, session, "Question N of M", the question text, the option
+  letter and text, the time left, and a final-answer warning. Cancel and Confirm. The server checks everything again
+  on Confirm, and the success screen never shows whether the answer was right.
+- **Safety and privacy:** detection runs on the device (native `BarcodeDetector`, otherwise zxing-wasm in a Web
+  Worker); frames are never uploaded or stored. Pills never show tokens; unsafe schemes such as `javascript:` are
+  blocked; web links open only after a separate click.
 
 ### 4.4 Rescans approved by staff
 - **Requests:**
@@ -243,7 +249,8 @@ message. Open the site a minute before presenting.
 ## 8. Known limitations
 
 - **Camera on real phones:** not yet tested on a physical phone (see LIVE_DEMO_GUIDE.md, "Manual device checks").
-  Behaviour was verified in Chrome with a synthetic fake-camera feed.
+  Behaviour (1–10 codes, tap-to-choose, zoom, freeze, confirm) was verified only in headless Chrome with a synthetic
+  fake-camera feed. Safari, Firefox, trackpads and hardware scanners were not tested on real devices.
   - Torch and hardware zoom depend on the phone and browser. iPhone Safari usually offers neither, so the digital
     zoom is used.
   - iPhone Safari does not allow full-screen for a normal web page. Projector mode then fills the browser window

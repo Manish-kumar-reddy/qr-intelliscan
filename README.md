@@ -14,7 +14,7 @@ QR IntelliScan is a full-stack workplace platform built around QR codes:
 | Layer | Stack |
 |---|---|
 | Backend | FastAPI, SQLAlchemy 2 on SQLite (WAL mode, foreign keys, triggers), PyJWT, bcrypt, `qrcode`, httpx |
-| Frontend | React 19, Vite, Tailwind CSS v4, framer-motion, recharts, jsQR, sonner |
+| Frontend | React 19, Vite, Tailwind CSS v4, framer-motion, recharts, zxing-wasm + native BarcodeDetector + jsQR (QR scanning), sonner |
 | AI | Ollama (free, local), Gemini (free tier) or OpenAI. Structured JSON output is validated, with automatic retries. |
 
 ---
@@ -225,13 +225,18 @@ administrator (Settings → Users).
        pages, using PageUp/PageDown or the arrows. Long questions and answers wrap or scale down.
      - This was checked at 1024×600, 1280×720, 1366×768, 1920×1080 and 3840×2160 with 2–10 options.
    - Interns scan an option using the Scan page, the camera, an image upload or a keyboard-wedge scanner. The answer is confirmed, and the first submission is final.
-   - **Scanner targeting box.** The camera decodes only the square in the middle of the view (60% of the shorter side).
-     - Codes outside the box are ignored.
-     - If more than one QR code is inside the box, the box turns red and the scanner shows "Aim at one QR code".
-       Nothing is submitted.
-     - A code is accepted only when it is the only one present and reads the same on two consecutive frames.
-     - An uploaded photo containing more than one code is refused.
-     - Answers to expired or not-yet-open questions are still rejected by the server.
+   - **Lens scanner (tap to choose).** The scan page opens a full-screen camera that finds every QR code in view.
+     - Each code gets a white rounded outline and a floating pill, for example **Select Answer A**, **Select Answer B**.
+     - Nothing is opened, selected or submitted on detection. The intern taps the pill of the answer they want, sees a
+       confirm screen with the question, letter, option text and time left, and only **Confirm** submits.
+     - Pinch, trackpad pinch or the mouse wheel zooms; the shutter freezes the frame so close codes are easy to tap.
+     - An uploaded photo with several codes shows a list to choose from.
+     - Answers to expired or not-yet-open questions are still rejected by the server, and the first answer is final.
+   - **One scanner everywhere.** The same Lens scanner is used by the global **Scan QR** button, employee and intern
+     attendance, assessment answers, meeting-room and ID codes, and **QR Tools**. Detection runs on the device
+     (native `BarcodeDetector`, otherwise zxing-wasm in a Web Worker, with jsQR as the last resort); no camera frame
+     is sent to the server or to any AI service. Pills never show tokens or private data; `javascript:`, `data:` and
+     similar links are blocked, and web links are never opened automatically.
    - The trainer sees live results, refreshed every 5 seconds, then releases results to interns.
 5. **Meeting rooms:** each room has a permanent door QR code at `/r/<token>`, showing live status and today's schedule.
    Scanning it when signed out opens the sign-in page and returns to the room afterwards.
@@ -1050,13 +1055,15 @@ The tests cover:
 - **Very long answers on small projectors:** a long question with four answers of about 170 characters each can still scroll the centre answer list on screens of 1366×768 or smaller. Keep answers short, or use a 1080p projector.
 - **GPS can be spoofed.** Geofencing deters casual misuse but is not proof of presence. Flagged or low-accuracy readings are rejected or marked according to policy.
 - **Not yet tested on real hardware:**
-  - Camera scanning was not tested on a physical phone. Single-code, two-codes-in-box and code-outside-box cases
-    were verified in Chrome with a synthetic fake-camera feed, and through image upload. Real-world factors were not
+  - Camera scanning was not tested on a physical phone, a laptop webcam, a trackpad or in Safari/Firefox. The Lens
+    scanner (1–10 codes, tap-to-choose, zoom gestures, freeze, answer confirm) was verified only in headless Chrome with
+    a synthetic fake-camera feed, using both the native engine and the zxing-wasm worker. Real-world factors were not
     tested: projector brightness and glare, scanning distance, viewing angle, motion blur, low light and phone
     autofocus. Before using it in a real class, try it from the back row of the actual room.
-  - Detecting two codes in the box depends on the camera resolving both codes. A far-away second code that is too
-    small to decode is not counted as a second code. The screen layout's minimum code gap is designed to make that
-    unlikely.
+  - A code is highlighted only if the camera can actually decode it. Very small or distant codes may appear only
+    after zooming in. Hardware zoom and torch exist only where the phone and browser expose them (usually Android
+    Chrome; iPhone Safari normally offers neither, so the digital zoom is used). Safari does not allow full screen for
+    normal pages, so the scanner fills the browser window instead.
   - Dedicated USB or Bluetooth scanners were not tested; *keyboard-wedge* mode follows the standard behaviour of typing the payload then pressing Enter.
 - **SQLite** suits a single server instance. For multiple instances, move to PostgreSQL by setting `DATABASE_URL`. The cloud deployment already does: PostgreSQL has its own overlap trigger, and the same check is also done in application code.
 - **Login throttling is in-memory, per process.**
