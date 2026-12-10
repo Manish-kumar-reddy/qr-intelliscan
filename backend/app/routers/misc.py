@@ -9,18 +9,19 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import case, func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..config import get_settings
 from ..database import get_db
 from ..models import (
-    ActivityLog, AnswerOption, Assessment, Employee, MeetingRoom, RoomBooking, StudentProfile, Submission, User,
+    ActivityLog, AnswerOption, Assessment, Employee, MeetingRoom, Question, RoomBooking, StudentProfile, Submission,
+    User,
 )
 from ..security import get_current_user, require_admin, require_staff_trainer
 from ..services.ai import AIError, ai_status, generate_structured
 from ..services.company import company_dict
 from ..services.qr import make_png
-from ..services.rooms import booking_out, room_status
+from ..services.rooms import booking_out, room_states
 from ..utils import (
     audit, extract_token, get_setting, iso_utc, now_utc, public_base_url, qr_kind, set_setting,
 )
@@ -101,7 +102,7 @@ def admin_dashboard(response: Response, admin: User = Depends(require_admin), db
 
     def rooms_part(s):
         rooms = list(s.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))
-        return {"states": [room_status(s, r)["state"] for r in rooms],
+        return {"states": list(room_states(s, rooms).values()),
                 "utilization": rooms_router.utilization(days=7, _=admin, db=s)}
 
     def misc_part(s):
@@ -153,6 +154,11 @@ def trainer_dashboard(user: User = Depends(require_staff_trainer), db: Session =
         perf.append({"id": a.id, "title": a.title, "submissions": len(mine),
                      "participants": len({s.student_id for s in mine}),
                      "accuracy": round(100 * sum(s.is_correct for s in mine) / len(mine), 1) if mine else 0})
+    recent_ids = [s.id for s in subs[:10]]
+    if recent_ids:
+        list(db.scalars(select(Submission).where(Submission.id.in_(recent_ids)).options(
+            selectinload(Submission.student),
+            selectinload(Submission.option).selectinload(AnswerOption.question).selectinload(Question.assessment))))
     return {
         "kpis": {
             "total_assessments": len(items), "drafts": sum(a.status == "draft" for a in items),
@@ -173,7 +179,7 @@ def trainer_dashboard(user: User = Depends(require_staff_trainer), db: Session =
 def _rooms_snapshot(db: Session, user: User) -> dict:
     """Live room availability plus the user's own upcoming bookings (trainer dashboard)."""
     now = now_utc()
-    states = [room_status(db, r)["state"] for r in db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True)))]
+    states = list(room_states(db, list(db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))).values())
     mine = list(db.scalars(select(RoomBooking).where(RoomBooking.created_by == user.id,
                                                      RoomBooking.status == "confirmed", RoomBooking.end_at > now)
                            .order_by(RoomBooking.start_at).limit(5)))

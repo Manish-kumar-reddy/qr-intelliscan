@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -298,16 +298,20 @@ def _assert_question_accepting(a: Assessment, q: Question, at: datetime) -> None
                                   f"{to_local(q.closes_at):%I:%M:%S %p}."})
 
 
-def _counts(db: Session, aid: int) -> tuple[int, int]:
-    subs, students = db.execute(select(func.count(Submission.id), func.count(func.distinct(Submission.student_id)))
-                                .where(Submission.assessment_id == aid)).one()
-    return subs, students
+def _stats(db: Session, ids: list[int]) -> dict[int, tuple[int, int, int]]:
+    """{assessment id: (submissions, distinct students, correct)} for many assessments in one query."""
+    if not ids:
+        return {}
+    return {aid: (n, p, int(c or 0)) for aid, n, p, c in db.execute(
+        select(Submission.assessment_id, func.count(Submission.id), func.count(func.distinct(Submission.student_id)),
+               func.sum(case((Submission.is_correct.is_(True), 1), else_=0)))
+        .where(Submission.assessment_id.in_(ids)).group_by(Submission.assessment_id))}
 
 
-def summary_out(db: Session, a: Assessment) -> dict:
-    subs, students = _counts(db, a.id)
-    correct = db.scalar(select(func.count(Submission.id)).where(Submission.assessment_id == a.id,
-                                                                Submission.is_correct.is_(True))) or 0
+def summary_out(db: Session, a: Assessment, stats: tuple[int, int, int] | None = None) -> dict:
+    if stats is None:
+        stats = _stats(db, [a.id]).get(a.id, (0, 0, 0))
+    subs, students, correct = stats
     return {
         "id": a.id, "title": a.title, "description": a.description, "topic": a.topic, "difficulty": a.difficulty,
         "creation_mode": a.creation_mode, "status": a.status, "state": state_of(a), "delivery": a.delivery,
@@ -349,13 +353,16 @@ def list_assessments(user: User = Depends(get_current_user), db: Session = Depen
         stmt = select(Assessment).order_by(Assessment.created_at.desc())
         if user.role == "trainer":
             stmt = stmt.where(Assessment.created_by == user.id)
-        return [summary_out(db, a) for a in db.scalars(stmt)]
+        items = list(db.scalars(stmt.options(selectinload(Assessment.questions), selectinload(Assessment.creator))))
+        stats = _stats(db, [a.id for a in items])
+        return [summary_out(db, a, stats.get(a.id, (0, 0, 0))) for a in items]
     if user.role != "student":
         raise HTTPException(403, "Assessments are available to trainers and students.")
     out = []
     mine = dict(db.execute(select(Submission.assessment_id, func.count(Submission.id))
                            .where(Submission.student_id == user.id).group_by(Submission.assessment_id)).all())
-    for a in db.scalars(select(Assessment).where(Assessment.status != "draft").order_by(Assessment.starts_at.desc())):
+    for a in db.scalars(select(Assessment).where(Assessment.status != "draft").order_by(Assessment.starts_at.desc())
+                        .options(selectinload(Assessment.questions), selectinload(Assessment.creator))):
         out.append({
             "id": a.id, "title": a.title, "description": a.description, "topic": a.topic,
             "difficulty": a.difficulty, "state": state_of(a), "starts_at": iso_utc(a.starts_at),

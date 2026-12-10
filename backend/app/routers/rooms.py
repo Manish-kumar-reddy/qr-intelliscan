@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -95,12 +96,16 @@ def utilization(days: int = 7, _: User = Depends(get_current_user), db: Session 
     end = now_utc()
     start = end - timedelta(days=days)
     available_hours = days * 8 * 5 / 7  # 8 working hours, 5 working days a week
+    rooms = list(db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True)).order_by(MeetingRoom.name)))
+    booked: dict[int, float] = defaultdict(float)
+    for room_id, b_start, b_end in db.execute(
+            select(RoomBooking.room_id, RoomBooking.start_at, RoomBooking.end_at)
+            .where(RoomBooking.room_id.in_([r.id for r in rooms] or [-1]), RoomBooking.status == "confirmed",
+                   RoomBooking.start_at < end, RoomBooking.end_at > start)):
+        booked[room_id] += (min(b_end, end) - max(b_start, start)).total_seconds() / 3600
     out = []
-    for r in db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True)).order_by(MeetingRoom.name)):
-        hours = 0.0
-        for b in db.scalars(select(RoomBooking).where(RoomBooking.room_id == r.id, RoomBooking.status == "confirmed",
-                                                      RoomBooking.start_at < end, RoomBooking.end_at > start)):
-            hours += (min(b.end_at, end) - max(b.start_at, start)).total_seconds() / 3600
+    for r in rooms:
+        hours = booked[r.id]
         out.append({"room_id": r.id, "name": r.name, "booked_hours": round(hours, 1),
                     "utilization_pct": round(min(100, 100 * hours / available_hours), 1)})
     return out

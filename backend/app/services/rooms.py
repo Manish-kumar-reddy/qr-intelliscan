@@ -36,6 +36,24 @@ def booking_out(b: RoomBooking, viewer=None) -> dict:
     return out
 
 
+def room_states(db: Session, rooms: list[MeetingRoom], at: datetime | None = None) -> dict[int, str]:
+    """{room id: available | reserved | occupied} for many rooms in one query - the same rule as room_status():
+    occupied while a booking is running, reserved when one starts within 30 minutes."""
+    at = at or now_utc()
+    states = {r.id: "available" for r in rooms}
+    if not rooms:
+        return states
+    for room_id, start, end in db.execute(
+            select(RoomBooking.room_id, RoomBooking.start_at, RoomBooking.end_at)
+            .where(RoomBooking.room_id.in_(list(states)), RoomBooking.status == "confirmed",
+                   RoomBooking.end_at > at, RoomBooking.start_at <= at + timedelta(minutes=30))):
+        if start <= at < end:
+            states[room_id] = "occupied"
+        elif states[room_id] == "available":
+            states[room_id] = "reserved"
+    return states
+
+
 def room_status(db: Session, room: MeetingRoom, at: datetime | None = None) -> dict:
     at = at or now_utc()
     upcoming = list(db.scalars(

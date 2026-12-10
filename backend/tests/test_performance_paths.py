@@ -76,3 +76,27 @@ def test_stored_settings_are_read_once_per_session(client):
     finally:
         event.remove(engine, "before_cursor_execute", listener)
     assert len(seen) <= 3, len(seen)
+
+
+def test_batched_room_states_match_room_status(client):
+    """The one-query room states used by the dashboards agree with the detailed per-room status."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+
+    from app.database import SessionLocal
+    from app.models import MeetingRoom, RoomBooking, User
+    from app.services.rooms import room_states, room_status
+    from app.utils import now_utc
+    with SessionLocal() as db:
+        rooms = list(db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))
+        assert len(rooms) >= 3
+        owner = db.scalars(select(User)).first()
+        now = now_utc()
+        for room, (a, b) in zip(rooms, [(-10, 20), (15, 45), (90, 120)]):    # running, starts soon, later today
+            db.add(RoomBooking(room_id=room.id, purpose="perf test", created_by=owner.id, status="confirmed",
+                               start_at=now + timedelta(minutes=a), end_at=now + timedelta(minutes=b)))
+        db.commit()
+        states = room_states(db, rooms, now)
+        assert {r.id: room_status(db, r, now)["state"] for r in rooms} == states
+        assert [states[r.id] for r in rooms[:3]] == ["occupied", "reserved", "available"]

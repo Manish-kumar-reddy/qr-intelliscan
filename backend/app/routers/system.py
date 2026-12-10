@@ -34,9 +34,11 @@ staff = require_roles("admin", "tech_support")
 
 
 def _latest(db: Session) -> list[dict]:
+    newest = select(func.max(HealthSample.id)).group_by(HealthSample.component).scalar_subquery()
+    latest = {s.component: s for s in db.scalars(select(HealthSample).where(HealthSample.id.in_(newest)))}
     rows = []
     for key, name in health.COMPONENTS:
-        s = db.scalar(select(HealthSample).where(HealthSample.component == key).order_by(HealthSample.id.desc()))
+        s = latest.get(key)
         rows.append({"key": key, "name": name, "status": s.status if s else "unknown",
                      "detail": s.detail if s else "Not checked yet.", "latency_ms": s.latency_ms if s else None,
                      "checked_at": iso_utc(s.at) if s else None, "trigger": s.trigger if s else None})
