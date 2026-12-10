@@ -57,6 +57,16 @@ def put_settings(body: SettingsIn, request: Request, admin: User = Depends(requi
     return _settings_out(db)
 
 
+@router.post("/mail-check", summary="Check the e-mail connection (Gmail authorisation); sends nothing")
+def mail_check(request: Request, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    out = mailer.check()
+    if not out["ok"]:
+        audit(db, admin, "onboarding.mail_check_failed", f"E-mail connection check failed: {out['message'][:160]}",
+              entity_type="settings", request=request)
+        db.commit()
+    return {**out, "mail": mailer.status()}
+
+
 class TestIn(BaseModel):
     to: str = Field(..., max_length=160)
 

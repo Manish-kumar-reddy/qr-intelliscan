@@ -94,7 +94,10 @@ def status() -> dict:
     else:
         problem = f"Unknown MAIL_PROVIDER '{p}'."
     allowed = allowlist()
+    auth = dict(_auth) if p == "gmail_api" else {"error": None, "error_at": None, "ok_at": None}
     return {"provider": p, "configured": problem is None, "problem": problem, "sender": sender() or None,
+            "healthy": problem is None and not auth["error"], "auth_error": auth["error"],
+            "auth_error_at": auth["error_at"], "auth_ok_at": auth["ok_at"],
             "test_mode": bool(allowed), "allowed_recipients": sorted(allowed),
             "label": {"gmail_api": "Gmail API", "smtp": "SMTP", "outbox": "Local outbox (testing - not sent)",
                       "none": "Not configured"}.get(p, p)}
@@ -148,6 +151,19 @@ def build(mail: Mail) -> EmailMessage:
 # --------------------------------------------------------------------------- Gmail API
 _token_lock = threading.Lock()
 _token: dict = {"value": None, "expires": 0.0}
+# Last known Gmail authorisation state of this process, shown to administrators (never contains secrets).
+_auth: dict = {"error": None, "error_at": None, "ok_at": None}
+
+
+def _auth_failed(message: str) -> None:
+    from ..utils import iso_utc, now_utc
+    _auth.update(error=message, error_at=iso_utc(now_utc()))
+    log.warning("Gmail authorisation problem: %s", message)
+
+
+def _auth_ok() -> None:
+    from ..utils import iso_utc, now_utc
+    _auth.update(error=None, error_at=None, ok_at=iso_utc(now_utc()))
 
 
 def _google_error(r: httpx.Response) -> str:
@@ -178,10 +194,17 @@ def _access_token(client: httpx.Client, force: bool = False) -> str:
             except ValueError:
                 pass
             if body.get("error") in ("invalid_grant", "unauthorized_client", "invalid_client"):
-                raise MailError("Gmail authorisation is no longer valid (expired or revoked). Run the Gmail "
-                                "authorisation step again (docs/EMAIL_SETUP.md).")
-            raise MailError(f"Google sign-in failed ({_google_error(r)}).", retryable=r.status_code >= 500)
+                msg = ("Gmail authorisation is no longer valid (expired or revoked). Run the Gmail authorisation "
+                       "step again and update GMAIL_REFRESH_TOKEN (docs/EMAIL_SETUP.md). If this happens every 7 "
+                       "days, publish the Google OAuth app to 'In production'.")
+                _auth_failed(msg)
+                raise MailError(msg)
+            msg = f"Google sign-in failed ({_google_error(r)})."
+            if r.status_code < 500:
+                _auth_failed(msg)
+            raise MailError(msg, retryable=r.status_code >= 500)
         j = r.json()
+        _auth_ok()
         _token["value"], _token["expires"] = j["access_token"], time.time() + int(j.get("expires_in", 3600))
         return _token["value"]
 
@@ -204,6 +227,20 @@ def _send_gmail(msg: EmailMessage) -> Sent:
                 raise MailError("Gmail's daily sending limit was reached. Try again tomorrow.", retryable=False)
             raise MailError(f"Gmail refused the message ({_google_error(r)}).", retryable=retry)
     raise MailError("Gmail rejected the authorisation.")
+
+
+def check() -> dict:
+    """Connection check for administrators: no message is sent. Never raises."""
+    st = status()
+    if not st["configured"]:
+        return {"ok": False, "message": st["problem"]}
+    if provider() != "gmail_api":
+        return {"ok": True, "message": f"{st['label']} is configured (no live check for this provider)."}
+    try:
+        gmail_check()
+        return {"ok": True, "message": f"Gmail authorisation is valid; e-mails are sent from {sender()}."}
+    except MailError as exc:
+        return {"ok": False, "message": exc.message}
 
 
 def gmail_check() -> dict:

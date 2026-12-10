@@ -110,6 +110,15 @@ def startup_housekeeping() -> None:
         except Exception:
             db.rollback()
             log.exception("Recovery of interrupted deliveries failed")
+        # Check the Gmail authorisation once after start (sends nothing), so an expired or revoked authorisation
+        # is shown to administrators straight away instead of on the next approval.
+        try:
+            from .services import mailer
+            if mailer.provider() == "gmail_api" and mailer.status()["configured"]:
+                import threading
+                threading.Thread(target=mailer.check, name="mail-check", daemon=True).start()
+        except Exception:
+            log.exception("Starting the e-mail connection check failed")
 
 
 async def _timed_ticker(stop: asyncio.Event) -> None:

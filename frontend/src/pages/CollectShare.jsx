@@ -315,6 +315,7 @@ function Submissions({ form, onForm }) {
       if (ok.length) {
         const dv = r.delivery || {}
         const desc = !dv.auto ? 'Automatic e-mail is off - use Send on the Approved tab.'
+          : dv.mail?.auth_error ? `E-mail is failing: ${dv.mail.auth_error} The accounts are created; use Retry after fixing it.`
           : !dv.mail?.configured ? `E-mail is not set up (${dv.mail?.problem || 'see docs/EMAIL_SETUP.md'}). The accounts are created; send the e-mails later from the Approved tab.`
             : `${dv.queued} welcome e-mail${dv.queued === 1 ? '' : 's'} with ID card and activation link queued${dv.skipped?.length ? ` · ${dv.skipped.length} skipped (${dv.skipped[0].message})` : ''}.`
         toast.success(`${ok.length} ${ok.length === 1 ? 'account' : 'accounts'} created · ${ok.map((x) => x.code).slice(0, 3).join(', ')}${ok.length > 3 ? '…' : ''}`, { description: desc, duration: 8000 })

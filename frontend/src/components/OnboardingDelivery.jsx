@@ -15,9 +15,18 @@ const fileBase = (p) => `${p.code}_${(p.full_name || '').replace(/[^A-Za-z0-9]+/
 
 /* ------------------------------------------------------------------ e-mail status + settings card */
 export function DeliveryCard() {
-  const s = useApi('/api/onboarding/settings')
+  const s = useApi('/api/onboarding/settings', { interval: 60000 })
   const [open, setOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
   const d = s.data
+  const check = async () => {
+    setChecking(true)
+    try {
+      const r = await api('/api/onboarding/mail-check', { method: 'POST' })
+      s.setData((x) => ({ ...x, mail: r.mail }))
+      r.ok ? toast.success('E-mail connection OK', { description: r.message }) : toast.error('E-mail connection problem', { description: r.message, duration: 12000 })
+    } catch (e) { toast.error(errText(e)) } finally { setChecking(false) }
+  }
   return (
     <Card data-testid="delivery-card">
       <CardHeader title="Automatic e-mail delivery" icon={MailCheck} description="After approval each person receives one e-mail: account details, a secure activation link, and the ID card and credential slip as PDF files."
@@ -25,11 +34,13 @@ export function DeliveryCard() {
       <CardBody className="space-y-2 text-[13px]">
         {!d ? <Spinner /> : <>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={d.mail.configured ? 'green' : 'amber'} dot>{d.mail.configured ? `E-mail ready · ${d.mail.label}` : 'E-mail not set up'}</Badge>
+            <Badge tone={!d.mail.configured ? 'amber' : d.mail.auth_error ? 'red' : 'green'} dot>{!d.mail.configured ? 'E-mail not set up' : d.mail.auth_error ? `E-mail failing · ${d.mail.label}` : `E-mail ready · ${d.mail.label}`}</Badge>
             {d.mail.test_mode && <Badge tone="violet">Test mode · allow-list only</Badge>}
             <Badge tone={d.settings.auto_email ? 'brand' : 'gray'}>{d.settings.auto_email ? 'Sends on approval' : 'Manual sending'}</Badge>
           </div>
           {!d.mail.configured && <p className="text-[12.5px] text-muted">{d.mail.problem} Approvals still work; e-mails are recorded as failed and can be retried later. See docs/EMAIL_SETUP.md.</p>}
+          {d.mail.auth_error && <Callout tone="red" title="Gmail authorisation problem - e-mails are failing" data-testid="mail-auth-error">{d.mail.auth_error} <span className="block text-[12px] opacity-80">Detected {fmtDateTime(d.mail.auth_error_at)}. Approvals still work; use Retry after fixing it.</span></Callout>}
+          {d.mail.configured && <Button size="sm" variant="ghost" icon={ShieldCheck} loading={checking} onClick={check} data-testid="mail-check">Check connection (sends nothing)</Button>}
           <p className="text-[12.5px] text-muted">Next IDs: <span className="font-mono text-fg">{d.next_ids.employee}</span> (employees) · <span className="font-mono text-fg">{d.next_ids.student}</span> (students). The ID is also the username.</p>
         </>}
       </CardBody>

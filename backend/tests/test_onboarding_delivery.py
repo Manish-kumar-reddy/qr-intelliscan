@@ -421,3 +421,25 @@ def test_gmail_api_transport(monkeypatch):
         mailer.send(mailer.Mail(to="x@corp.example", subject="Hi", text="Body"), sleep=lambda s: None)
     assert "authorisation" in exc.value.message and "rtoken" not in exc.value.message and "csecret" not in exc.value.message
     mailer._token.update(value=None, expires=0)
+
+
+def test_gmail_auth_error_is_reported_to_admins(client, admin, monkeypatch):
+    monkeypatch.setenv("MAIL_PROVIDER", "gmail_api")
+    for k, v in (("MAIL_FROM", "sender@example.test"), ("GMAIL_CLIENT_ID", "id"), ("GMAIL_CLIENT_SECRET", "s3cret"),
+                 ("GMAIL_REFRESH_TOKEN", "r3fresh")):
+        monkeypatch.setenv(k, v)
+    get_settings.cache_clear()
+    monkeypatch.setitem(mailer._token, "value", None)
+    real = httpx.Client
+    def fake(*a, **kw):
+        kw["transport"] = httpx.MockTransport(lambda req: httpx.Response(400, json={"error": "invalid_grant"}))
+        return real(*a, **kw)
+    monkeypatch.setattr(mailer.httpx, "Client", fake)
+    try:
+        r = client.post("/api/onboarding/mail-check", headers=admin).json()
+        assert r["ok"] is False and "no longer valid" in r["message"] and "In production" in r["message"]
+        assert r["mail"]["healthy"] is False and r["mail"]["auth_error"]
+        assert "r3fresh" not in str(r) and "s3cret" not in str(r)
+    finally:
+        mailer._auth.update(error=None, error_at=None, ok_at=None)
+        get_settings.cache_clear()

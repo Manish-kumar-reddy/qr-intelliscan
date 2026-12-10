@@ -72,6 +72,31 @@ MAIL_ALLOWED_RECIPIENTS=your.own.address@gmail.com     # test mode; remove it to
 as *Failed (test mode)* and can be retried after you remove the variable. Remove it only when you are ready to
 e-mail real employees.
 
+### Avoiding the 7-day expiry (OAuth app "In production")
+
+Google expires refresh tokens after **7 days** for apps whose consent screen is **External + Testing**. To keep
+automatic e-mails running without interruption (free, no billing, no verification needed for your own account):
+
+1. <https://console.cloud.google.com/> → select the project → **Google Auth Platform → Audience**.
+2. Under *Publishing status* click **Publish app** → confirm. Status must read **In production**.
+   (`gmail.send` is a *sensitive* scope: unverified apps in production work for up to 100 users and show an
+   "unverified app" warning during authorisation only. Google verification is optional and not needed here.)
+3. **Authorise again** - a refresh token created while the app was in Testing keeps its 7-day limit:
+   `cd backend && .venv/bin/python -m scripts.gmail_authorize --client-file <client_secret.json> --write-env`
+   (choose *Advanced → Go to QR IntelliScan (unsafe)* on the warning screen; it is your own app).
+4. Put the new `GMAIL_REFRESH_TOKEN` on the Render backend (only that variable changes) and restart it.
+5. In the app: **Collect & share → Automatic e-mail delivery → Check connection (sends nothing)**.
+
+Tokens of a production app do not expire on a schedule; they stop only if you revoke access, change the Google
+password (for some account types), or the token is unused for 6 months.
+
+### How problems are reported
+
+- At every backend start the server checks the Gmail authorisation (no e-mail is sent). A failure, and any failed
+  token refresh while sending, shows a red **"Gmail authorisation problem - e-mails are failing"** box on the
+  Automatic e-mail delivery card and in the approval message, plus an audit entry. Approvals always succeed.
+- Each failed e-mail keeps its reason in the delivery history; use **Retry** after fixing the cause.
+
 ### If e-mails start failing
 
 - *"Gmail authorisation is no longer valid"* - the app is still in Testing (7-day expiry) or access was revoked at
