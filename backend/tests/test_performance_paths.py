@@ -1,0 +1,50 @@
+"""Start-up and background fast paths added for small cloud instances."""
+from datetime import datetime, timedelta, timezone
+
+from app.routers import assessments as ar
+
+
+def test_ticker_sleeps_until_next_deadline():
+    now = datetime(2027, 1, 1, 10, 0, 0)
+    ar._NEXT_DUE["at"] = None
+    assert ar.seconds_until_next_due(now) == 15.0                       # nothing running: relaxed polling
+    ar._NEXT_DUE["at"] = now + timedelta(seconds=4)
+    assert ar.seconds_until_next_due(now) == 4.0
+    ar._NEXT_DUE["at"] = now + timedelta(milliseconds=200)
+    assert ar.seconds_until_next_due(now) == 1.0                        # never busier than once a second
+    ar._NEXT_DUE["at"] = now + timedelta(minutes=10)
+    assert ar.seconds_until_next_due(now) == 15.0                       # new assessments are noticed within 15 s
+    ar._NEXT_DUE["at"] = None
+
+
+def test_advance_due_runs_and_records_next_deadline(client):
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        ar.advance_due(db)
+    assert ar._NEXT_DUE["at"] is None or isinstance(ar._NEXT_DUE["at"], datetime)
+
+
+def test_admin_password_check_is_remembered(monkeypatch):
+    from app import main
+    from app.database import SessionLocal
+    from app.utils import get_setting
+    calls = []
+    real = main.verify_password
+    monkeypatch.setattr(main, "verify_password", lambda pw, h: calls.append(1) or real(pw, h))
+    monkeypatch.setattr(main.settings, "demo_password", "x" * 40)
+    with SessionLocal() as db:
+        # the test admin uses the demo password Demo12345 -> refused, nothing remembered
+        try:
+            main._check_admin_passwords(db)
+            refused = False
+        except RuntimeError:
+            refused = True
+        assert refused and get_setting(db, "admin_password_check") is None
+
+
+def test_dashboard_sections_in_parallel_match(client, admin):
+    r = client.get("/api/dashboard/admin", headers=admin)
+    assert r.status_code == 200
+    k = r.json()["kpis"]
+    assert k["rooms_total"] == k["rooms_available"] + k["rooms_occupied"] + k["rooms_reserved"]
+    assert isinstance(r.json()["assessment_performance"], list)

@@ -30,6 +30,24 @@ so the app stays within the 750 free instance hours, which all free services sha
 - Auto-deploy: every push to `main` rebuilds the changed service. Changes under `frontend/` rebuild the frontend,
   and changes under `backend/` rebuild the backend.
 
+## Performance on the free tier
+- **Build:** `pip install -r requirements.txt && python -m compileall -q -j 0 app`. The bytecode is precompiled, so a
+  cold start doesn't compile the app.
+- **Start-up:** about 5 database round trips. The schema check is skipped when a stored schema fingerprint matches
+  this code version. The bcrypt "demo password" check is remembered for the same set of admin password hashes.
+  Monitoring housekeeping runs in the background after the port opens.
+- **Background work:**
+  - The timed-assessment ticker sleeps until the next question opens or closes (1–15 s) instead of querying every
+    second.
+  - Scheduled health checks run every 5 minutes (`HEALTH_CHECK_INTERVAL=300`) and start 45 s after boot.
+- **Frontend:**
+  - Only React is preloaded, and every page, the app shell, charts and the QR scanner load on demand.
+  - Hashed assets are cached for a year.
+  - The HTML opens the API connection and starts waking it while the JavaScript downloads.
+  - Logos are served as screen-sized copies with year-long caching. The originals stay for ID cards.
+- **Not used:** keep-alive pings. A server that has been idle still takes a while to wake on the first visit, and a
+  slim progress bar shows during that time.
+
 ## Render environment (values live only in Render and the macOS Keychain)
 `APP_ENV=production`, `DATABASE_URL`, `DB_POOL_SIZE=3`, `DB_MAX_OVERFLOW=2`, `JWT_SECRET`, `PUBLIC_APP_URL`,
 `CORS_ORIGINS`, `FRONTEND_HEALTH_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `AI_*`,

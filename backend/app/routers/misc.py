@@ -52,22 +52,59 @@ def activity(limit: int = Query(50, le=1000), action: str | None = None, q: str 
 
 
 # --------------------------------------------------------------------------- dashboards
+def _in_parallel(**jobs):
+    """Run independent read-only sections at the same time, each with its own database session. With the database
+    across the network, this turns the sum of the round trips into roughly the longest single section."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from ..database import SessionLocal
+
+    def run(fn):
+        with SessionLocal() as s:
+            return fn(s)
+    with ThreadPoolExecutor(max_workers=min(3, len(jobs))) as ex:
+        futures = {k: ex.submit(run, fn) for k, fn in jobs.items()}
+        return {k: f.result() for k, f in futures.items()}
+
+
 @router.get("/api/dashboard/admin", summary="Executive dashboard metrics (admin)")
 def admin_dashboard(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    today = attendance_router.daily_summary(day=None, _=admin, db=db)
-    rooms = list(db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))
-    states = [room_status(db, r)["state"] for r in rooms]
-    assessments = list(db.scalars(select(Assessment).where(Assessment.status != "draft")
-                                  .order_by(Assessment.published_at.desc())))
-    perf = []
-    for a in assessments[:6][::-1]:
-        n, c, p = db.execute(select(func.count(Submission.id),
-                                    func.coalesce(func.sum(case((Submission.is_correct.is_(True), 1), else_=0)), 0),
-                                    func.count(func.distinct(Submission.student_id)))
-                             .where(Submission.assessment_id == a.id)).one()
-        perf.append({"id": a.id, "title": a.title, "participants": p, "submissions": n,
-                     "accuracy": round(100 * c / n, 1) if n else 0})
-    company = company_dict(db)
+    def assessments_part(s):
+        assessments = list(s.scalars(select(Assessment).where(Assessment.status != "draft")
+                                     .order_by(Assessment.published_at.desc())))
+        recent = assessments[:6][::-1]
+        stats = {aid: (n, c, p) for aid, n, c, p in s.execute(
+            select(Submission.assessment_id, func.count(Submission.id),
+                   func.coalesce(func.sum(case((Submission.is_correct.is_(True), 1), else_=0)), 0),
+                   func.count(func.distinct(Submission.student_id)))
+            .where(Submission.assessment_id.in_([a.id for a in recent])).group_by(Submission.assessment_id))} \
+            if recent else {}
+        perf = []
+        for a in recent:
+            n, c, p = stats.get(a.id, (0, 0, 0))
+            perf.append({"id": a.id, "title": a.title, "participants": p, "submissions": n,
+                         "accuracy": round(100 * c / n, 1) if n else 0})
+        return {"perf": perf, "active": sum(1 for a in assessments if state_of(a) == "active"),
+                "total": s.scalar(select(func.count(Assessment.id))),
+                "students": s.scalar(select(func.count(User.id)).where(User.role == "student",
+                                                                       User.is_active.is_(True)))}
+
+    def rooms_part(s):
+        rooms = list(s.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))
+        return {"states": [room_status(s, r)["state"] for r in rooms],
+                "utilization": rooms_router.utilization(days=7, _=admin, db=s)}
+
+    def misc_part(s):
+        return {"company": company_dict(s),
+                "activity": [activity_out(a) for a in s.scalars(select(ActivityLog).order_by(ActivityLog.id.desc())
+                                                                 .limit(12))]}
+
+    def attendance_part(s):
+        return {"today": attendance_router.daily_summary(day=None, _=admin, db=s),
+                "trend": attendance_router.trend(days=14, _=admin, db=s)}
+
+    r = _in_parallel(att=attendance_part, asm=assessments_part, rooms=rooms_part, misc=misc_part)
+    today, states, company = r["att"]["today"], r["rooms"]["states"], r["misc"]["company"]
     return {
         "kpis": {
             "total_employees": company["registered_headcount"],
@@ -75,19 +112,17 @@ def admin_dashboard(admin: User = Depends(require_admin), db: Session = Depends(
             "present_today": today["present"], "full_today": today["full"], "partial_today": today["partial"],
             "absent_today": today["absent"], "pending_today": today["pending"],
             "attendance_rate": today["attendance_rate"], "is_working_day": today["is_working_day"],
-            "active_assessments": sum(1 for a in assessments if state_of(a) == "active"),
-            "total_assessments": db.scalar(select(func.count(Assessment.id))),
-            "total_students": db.scalar(select(func.count(User.id)).where(User.role == "student",
-                                                                          User.is_active.is_(True))),
-            "rooms_total": len(rooms), "rooms_available": states.count("available"),
+            "active_assessments": r["asm"]["active"],
+            "total_assessments": r["asm"]["total"],
+            "total_students": r["asm"]["students"],
+            "rooms_total": len(states), "rooms_available": states.count("available"),
             "rooms_occupied": states.count("occupied"), "rooms_reserved": states.count("reserved"),
             "open_positions": company["open_positions"],
         },
-        "attendance_trend": attendance_router.trend(days=14, _=admin, db=db),
-        "assessment_performance": perf,
-        "room_utilization": rooms_router.utilization(days=7, _=admin, db=db),
-        "recent_activity": [activity_out(a) for a in db.scalars(select(ActivityLog).order_by(ActivityLog.id.desc())
-                                                                .limit(12))],
+        "attendance_trend": r["att"]["trend"],
+        "assessment_performance": r["asm"]["perf"],
+        "room_utilization": r["rooms"]["utilization"],
+        "recent_activity": r["misc"]["activity"],
         "company_name": company["name"],
     }
 

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
 from ..models import Employee, User
@@ -95,7 +95,7 @@ def list_users(role: str | None = None, q: str | None = Query(None, max_length=8
                user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
     if user.role == "trainer" and role != "student":
         raise HTTPException(403, "Trainers can only list students.")
-    stmt = select(User).order_by(User.full_name)
+    stmt = select(User).options(selectinload(User.employee)).order_by(User.full_name)
     if role:
         stmt = stmt.where(User.role == role)
     if q:

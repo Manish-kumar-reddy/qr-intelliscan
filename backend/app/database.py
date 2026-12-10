@@ -95,10 +95,29 @@ def create_schema() -> None:
             for ddl in SQLITE_TRIGGERS:
                 conn.execute(text(ddl))
     elif engine.url.get_backend_name() == "postgresql":
+        fp = schema_fingerprint()
         with engine.begin() as conn:
+            # Fast path for restarts and cold starts: one query, when the schema already matches this code version.
+            stored = conn.execute(text("SELECT value FROM app_settings WHERE key = 'schema_fingerprint'")).scalar()
+            if stored == fp or stored == f'"{fp}"':
+                return
             # One instance at a time runs the upgrade (a redeploy briefly overlaps the old instance).
             conn.execute(text("SELECT pg_advisory_xact_lock(724100)"))
             _upgrade_postgres(conn)
+            conn.execute(text("DELETE FROM app_settings WHERE key = 'schema_fingerprint'"))
+            conn.execute(text("INSERT INTO app_settings (key, value) VALUES ('schema_fingerprint', CAST(:v AS JSON))"),
+                         {"v": f'"{fp}"'})
+
+
+def schema_fingerprint() -> str:
+    """Changes whenever the tables, the column upgrades or the trigger change (i.e. with each schema-relevant release)."""
+    import hashlib
+
+    from sqlalchemy.schema import CreateTable
+
+    ddl = "\n".join(str(CreateTable(t).compile(engine)) for t in Base.metadata.sorted_tables)
+    raw = ddl + repr(SQLITE_COLUMN_UPGRADES) + PG_BOOKING_FUNCTION + repr(PG_INDEXES)
+    return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
 # PostgreSQL equivalent of the SQLite triggers. A per-room advisory lock serialises concurrent bookings of the same
@@ -116,6 +135,18 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 """
+
+# Foreign keys used in lookups (PostgreSQL does not index foreign keys automatically).
+PG_INDEXES = [
+    "CREATE INDEX IF NOT EXISTS ix_submissions_option_id ON submissions(option_id)",
+    "CREATE INDEX IF NOT EXISTS ix_recovery_events_incident_id ON recovery_events(incident_id)",
+    "CREATE INDEX IF NOT EXISTS ix_ticket_attachments_message_id ON ticket_attachments(message_id)",
+    "CREATE INDEX IF NOT EXISTS ix_form_submissions_employee_id ON form_submissions(employee_id)",
+    "CREATE INDEX IF NOT EXISTS ix_form_submissions_student_id ON form_submissions(student_id)",
+    "CREATE INDEX IF NOT EXISTS ix_form_submissions_user_id ON form_submissions(user_id)",
+    "CREATE INDEX IF NOT EXISTS ix_attendance_records_office_id ON attendance_records(office_id)",
+    "CREATE INDEX IF NOT EXISTS ix_ticket_messages_author_id ON ticket_messages(author_id)",
+]
 
 _PG_TYPES = {"DATETIME": "TIMESTAMP WITHOUT TIME ZONE", "JSON": "JSON"}
 
@@ -144,6 +175,8 @@ def _upgrade_postgres(conn) -> None:
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_room_bookings_created_by ON room_bookings(created_by)"))
     conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_email_ci ON users(lower(email)) "
                       "WHERE email IS NOT NULL AND email <> ''"))
+    for ddl in PG_INDEXES:
+        conn.execute(text(ddl))
 
 
 # Columns added after the first release. create_all() never alters existing tables, so they are added here.

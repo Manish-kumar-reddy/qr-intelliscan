@@ -135,3 +135,28 @@ def image(ref: str | None) -> Image.Image | None:
         return _load(str(p), p.stat().st_mtime_ns).copy()
     except OSError:
         return None
+
+
+WEB_HEIGHT = 160        # the largest on-screen logo is 48 px tall; 160 px stays sharp on 3x phone screens
+
+
+@lru_cache(maxsize=16)
+def _web_png(path: str, mtime: int, square: bool) -> bytes:
+    img = Image.open(path).convert("RGBA")
+    limit = (256, 256) if square else (WEB_HEIGHT * 8, WEB_HEIGHT)
+    if img.width > limit[0] or img.height > limit[1]:
+        img.thumbnail(limit, Image.LANCZOS)                       # proportional, never distorted
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()
+
+
+def web_image(ref: str | None, *, square: bool = False) -> bytes | None:
+    """A screen-sized copy of the logo for browsers (the original is kept for ID cards and print). Cached per file."""
+    p = resolve(ref)
+    if not p:
+        return None
+    try:
+        return _web_png(str(p), p.stat().st_mtime_ns, square)
+    except OSError:
+        return None

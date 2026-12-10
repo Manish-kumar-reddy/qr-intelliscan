@@ -14,7 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..database import SessionLocal, get_db
 from ..models import AnswerOption, Assessment, Question, Submission, User
@@ -149,7 +149,9 @@ def state_of(a: Assessment, at: datetime | None = None) -> str:
 
 
 def _get(db: Session, aid: int) -> Assessment:
-    a = db.get(Assessment, aid)
+    # Questions and their options are used by almost every assessment endpoint: load them in two queries instead
+    # of one per question.
+    a = db.get(Assessment, aid, options=[selectinload(Assessment.questions).selectinload(Question.options)])
     if not a:
         raise HTTPException(404, "Assessment not found.")
     _sync(db, a)
@@ -246,15 +248,36 @@ def _sync(db: Session, a: Assessment, at: datetime | None = None) -> None:
         db.commit()
 
 
+_NEXT_DUE: dict[str, datetime | None] = {"at": None}
+
+
 def advance_due(db: Session, at: datetime | None = None) -> int:
-    """Background ticker body: advance every running timed assessment. Returns how many changed."""
+    """Background ticker body: advance every running timed assessment. Returns how many changed.
+    Also notes the next instant something is due (a start or a question closing) for the ticker's sleep."""
     at = at or now_utc()
     changed = 0
-    for a in db.scalars(select(Assessment).where(Assessment.delivery == "timed", Assessment.status == "published")):
+    soonest: datetime | None = None
+    for a in db.scalars(select(Assessment).options(selectinload(Assessment.questions))
+                        .where(Assessment.delivery == "timed", Assessment.status == "published")):
         changed += advance(a, at)
+        if a.status != "published":
+            continue
+        start = timed_start(a)
+        due = start if start and start > at else min((q.closes_at for q in a.questions
+                                                      if q.closes_at and q.closes_at > at), default=None)
+        if due and (soonest is None or due < soonest):
+            soonest = due
     if changed:
         db.commit()
+    _NEXT_DUE["at"] = soonest
     return changed
+
+
+def seconds_until_next_due(now: datetime | None = None) -> float:
+    due = _NEXT_DUE["at"]
+    if due is None:
+        return 15.0
+    return max(1.0, min(15.0, (due - (now or now_utc())).total_seconds()))
 
 
 def _assert_question_accepting(a: Assessment, q: Question, at: datetime) -> None:

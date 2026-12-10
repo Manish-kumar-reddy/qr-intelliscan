@@ -1,19 +1,30 @@
 import { useEffect, useState } from 'react'
 
-/** Shown while API requests are unusually slow - on the free cloud plan the server sleeps when idle and takes up
- * to a minute to start. Requests keep waiting (and safe ones are retried), so the user only needs to wait. */
+/** Non-blocking progress indicator for slow requests (e.g. the first request after the free cloud server has been
+ * idle). A slim bar along the top edge appears after 1.5 s; only if the wait passes 10 s does a small caption explain
+ * it. Nothing covers the page and nothing needs to be dismissed; screen readers get one polite status message. */
 export function WakeNotice() {
-  const [waking, setWaking] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const [long, setLong] = useState(false)
   useEffect(() => {
-    const on = (e) => setWaking(!!e.detail)
+    const on = (e) => setSlow(!!e.detail)
     window.addEventListener('qris:waking', on)
     return () => window.removeEventListener('qris:waking', on)
   }, [])
-  if (!waking) return null
+  useEffect(() => {
+    if (!slow) { setLong(false); return }
+    const t = setTimeout(() => setLong(true), 8500)
+    return () => clearTimeout(t)
+  }, [slow])
+  if (!slow) return null
   return (
-    <div role="status" aria-live="polite" className="fixed inset-x-0 bottom-4 z-[100] mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-full border border-line bg-surface px-4 py-2 text-[13px] shadow-lg">
-      <span className="size-2.5 shrink-0 animate-pulse rounded-full bg-brand-500" />
-      <span><span className="font-medium">Starting the server…</span> <span className="text-muted">This can take up to a minute after a quiet period. Please keep this page open.</span></span>
+    <div className="pointer-events-none fixed inset-x-0 top-0 z-[100]" role="status" aria-live="polite">
+      <div className="h-[3px] w-full overflow-hidden bg-brand-500/15">
+        <div className="qris-progress h-full w-1/3 rounded-full bg-brand-500" />
+      </div>
+      {long
+        ? <p className="mx-auto mt-2 w-fit rounded-md bg-surface/90 px-2.5 py-1 text-[12px] text-muted shadow-sm ring-1 ring-line backdrop-blur">Connecting to the server… this can take a little longer after a quiet period.</p>
+        : <span className="sr-only">Loading</span>}
     </div>
   )
 }

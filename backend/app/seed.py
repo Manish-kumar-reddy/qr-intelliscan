@@ -111,6 +111,8 @@ def ensure_demo_accounts(db: Session) -> None:
 
 def seed(db: Session) -> None:
     s = get_settings()
+    if s.is_production and get_setting(db, "demo_seeded"):   # cloud trial: seeded once; keep restarts fast
+        return
     ensure_demo_accounts(db)
     if get_setting(db, "demo_seeded"):
         db.commit()

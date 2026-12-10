@@ -4,10 +4,14 @@ import { noteApiError, reportClientError, reportRecovery } from './monitor'
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const TOKEN_KEY = 'qris-token'
 
+/** Last response per GET key, kept in memory only for this tab (never written to storage) so a page you return to
+ * shows instantly while it refreshes. Emptied whenever the signed-in user changes or signs out. */
+export const responseCache = new Map()
+
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
-  set: (t) => localStorage.setItem(TOKEN_KEY, t),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  set: (t) => { responseCache.clear(); localStorage.setItem(TOKEN_KEY, t) },
+  clear: () => { responseCache.clear(); localStorage.removeItem(TOKEN_KEY) },
 }
 
 export class ApiError extends Error {
@@ -63,7 +67,7 @@ const SILENT = ['/api/support/client-errors']   // never report the reporter
 
 // Cold starts: a free cloud instance sleeps when idle and needs up to a minute to wake. Requests slower than
 // SLOW_MS raise a 'qris:waking' event so the UI can say so (see WakeNotice) instead of looking frozen.
-const SLOW_MS = 4000
+const SLOW_MS = 1500
 let slowCount = 0
 const emitWaking = () => window.dispatchEvent(new CustomEvent('qris:waking', { detail: slowCount > 0 }))
 

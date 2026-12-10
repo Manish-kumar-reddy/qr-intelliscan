@@ -194,7 +194,14 @@ def test_logo_upload_validation_serving_remove_and_restore(client, admin, restor
     served = client.get(url)
     assert served.status_code == 200 and served.headers["content-type"] == "image/png"
     im = Image.open(io.BytesIO(served.content))
-    assert im.mode == "RGBA" and im.size == (2400, 800)                     # scaled proportionally, alpha kept
+    assert im.mode == "RGBA" and im.size == (480, 160)                      # screen-sized copy, proportional, alpha kept
+    assert "immutable" in served.headers["cache-control"]                   # versioned URL: cached long-term
+    from app.services import branding as _b
+    from app.services.company import get_company as _gc
+    from app.database import SessionLocal as _S
+    with _S() as _db:
+        orig = _b.image(_gc(_db).logo_dark_path)
+    assert orig.size == (2400, 800)                                          # stored original (ID cards) unchanged
     assert im.getpixel((5, 5))[3] == 128
     with SessionLocal() as db:
         rel = db.get(CompanyInfo, 1).logo_dark_path

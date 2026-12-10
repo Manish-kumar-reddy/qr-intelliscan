@@ -52,12 +52,38 @@ def bootstrap() -> None:
         if settings.is_production:
             # The published default demo password, or a short DEMO_PASSWORD, must never protect an admin in
             # production. A long random DEMO_PASSWORD (dummy-data trial deployments) is a real secret and is allowed.
-            known = ["Demo12345"] + ([settings.demo_password] if len(settings.demo_password) < 16 else [])
-            weak = [u.username for u in db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True)))
-                    if any(verify_password(pw, u.password_hash) for pw in known)]
-            if weak:
-                raise RuntimeError(f"Refusing to start in production: admin account(s) {weak} still use the demo "
-                                   "password. Reset them with `python -m app.manage reset-password <user>`.")
+            _check_admin_passwords(db)
+    # Monitoring housekeeping is not needed to serve requests: in production it runs in the background just after
+    # start-up (see lifespan), so a cold start answers sooner.
+    if not settings.is_production:
+        startup_housekeeping()
+    if not settings.public_app_url:
+        log.warning("PUBLIC_APP_URL is not set - QR codes will use the browser origin. Set it before printing QRs.")
+
+
+def _check_admin_passwords(db) -> None:
+    """Refuse to start in production while an admin still uses a known demo password. bcrypt is deliberately slow
+    (seconds on a small cloud CPU), so the result is remembered for the exact set of admin password hashes: any
+    password change, new admin or different DEMO_PASSWORD runs the full check again."""
+    import hashlib
+
+    from .utils import get_setting, set_setting
+    admins = list(db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True)).order_by(User.id)))
+    known = ["Demo12345"] + ([settings.demo_password] if len(settings.demo_password) < 16 else [])
+    fp = hashlib.sha256(("|".join(f"{u.id}:{u.password_hash}" for u in admins) + "|" + "|".join(known)).encode()
+                        ).hexdigest()
+    if get_setting(db, "admin_password_check") == fp:
+        return
+    weak = [u.username for u in admins if any(verify_password(pw, u.password_hash) for pw in known)]
+    if weak:
+        raise RuntimeError(f"Refusing to start in production: admin account(s) {weak} still use the demo "
+                           "password. Reset them with `python -m app.manage reset-password <user>`.")
+    set_setting(db, "admin_password_check", fp)
+    db.commit()
+
+
+def startup_housekeeping() -> None:
+    with SessionLocal() as db:
         # errors stored on disk while the database was unavailable, and outages seen by the independent monitor
         try:
             n = monitoring.import_pending(db)
@@ -71,27 +97,30 @@ def bootstrap() -> None:
         except Exception:
             db.rollback()
             log.exception("Startup sync of monitoring data failed")
-    if not settings.public_app_url:
-        log.warning("PUBLIC_APP_URL is not set - QR codes will use the browser origin. Set it before printing QRs.")
 
 
 async def _timed_ticker(stop: asyncio.Event) -> None:
     """Advance automatic timed assessments every second, independent of any open browser.
     (Every read and every answer submission also advances them first, so this is a second line of defence.)"""
-    def tick() -> int:
+    def tick() -> float:
         with SessionLocal() as db:
-            return assessments.advance_due(db)
+            assessments.advance_due(db)
+        return assessments.seconds_until_next_due()
     while not stop.is_set():
+        wait = 1.0
         try:
-            await asyncio.to_thread(tick)
+            wait = await asyncio.to_thread(tick)
             health_svc.BACKGROUND["ticker_last"] = time.monotonic()
         except Exception as exc:  # never let the ticker die
             log.exception("Timed assessment ticker failed")
             monitoring.record_error(source="backend", category="background_task", module="timers", severity="high",
                                     message=f"Assessment timer ticker failed: {type(exc).__name__}: {exc}",
                                     stack=traceback.format_exc())
+        # Sleep until the next question opens or closes (1 s minimum, 15 s maximum). Results never depend on this
+        # interval - every opening time is chained from stored timestamps, and every read and answer advances the
+        # assessment first - but idle servers no longer query the database every second.
         try:
-            await asyncio.wait_for(stop.wait(), timeout=1.0)
+            await asyncio.wait_for(stop.wait(), timeout=wait)
         except asyncio.TimeoutError:
             pass
 
@@ -113,7 +142,8 @@ async def _health_loop(stop: asyncio.Event) -> None:
             except Exception:
                 db.rollback()
                 raise
-    await asyncio.sleep(5)
+    # Let a cold-started server answer its first visitors before the (comparatively heavy) checks run.
+    await asyncio.sleep(45 if settings.is_production else 5)
     while not stop.is_set():
         try:
             await asyncio.to_thread(run)
@@ -137,6 +167,8 @@ async def lifespan(_: FastAPI):
     # Tests freeze the clock per request, so the wall-clock ticker and the health loop are disabled there.
     tasks = [asyncio.create_task(_timed_ticker(stop)), asyncio.create_task(_health_loop(stop))] \
         if settings.app_env.lower() != "test" else []
+    if settings.is_production:
+        tasks.append(asyncio.create_task(asyncio.to_thread(startup_housekeeping)))
     log.info("QR IntelliScan %s started (%s)", APP_VERSION, settings.app_env)
     yield
     stop.set()

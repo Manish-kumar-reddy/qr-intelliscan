@@ -44,16 +44,17 @@ def branding_info(db: Session = Depends(get_db)):
 
 
 @router.get("/branding/{slot}.png", summary="Company logo (logo, logo-dark) or square icon (icon)")
-def branding_image(slot: str, db: Session = Depends(get_db)):
+def branding_image(slot: str, v: str | None = None, db: Session = Depends(get_db)):
     field = {"logo": "logo_path", "logo-dark": "logo_dark_path", "icon": "icon_path"}.get(slot)
     if not field:
         raise HTTPException(404, "Unknown logo.")
-    path = branding.resolve(getattr(get_company(db), field))
-    if not path:
+    data = branding.web_image(getattr(get_company(db), field), square=slot == "icon")
+    if not data:
         raise HTTPException(404, "No logo has been set.")
-    # The URL carries a content version (?v=...), so a changed logo is fetched again at once.
-    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=86400",
-                                                               "X-Content-Type-Options": "nosniff"})
+    # The URL carries a content version (?v=...), so a changed logo gets a new URL: versioned responses can be cached
+    # for a year; the bare URL only for a day.
+    cache = "public, max-age=31536000, immutable" if v else "public, max-age=86400"
+    return Response(data, media_type="image/png", headers={"Cache-Control": cache, "X-Content-Type-Options": "nosniff"})
 
 
 @router.get("/employees/{token}", summary="Public employee profile opened by scanning an ID QR")

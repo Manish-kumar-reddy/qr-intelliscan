@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { api } from './api'
+import { api, responseCache } from './api'
 
-/** Fetch JSON from the API with loading/error state; optional polling for near-real-time views. */
+/** Fetch JSON from the API with loading/error state; optional polling for near-real-time views.
+ * A page visited earlier in this tab starts from its last response (shown at once, refreshed immediately). */
 export function useApi(path, { params, interval, enabled = true } = {}) {
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
-  const [loading, setLoading] = useState(enabled)
   const key = path + JSON.stringify(params || {})
+  const [data, setDataState] = useState(() => (enabled ? responseCache.get(key) ?? null : null))
+  const [error, setError] = useState(null)
+  const [loading, setLoading] = useState(enabled && !responseCache.has(key))
   const keyRef = useRef(key)
   keyRef.current = key
 
+  const setData = useCallback((v) => {
+    setDataState((prev) => {
+      const next = typeof v === 'function' ? v(prev) : v
+      if (next !== null && next !== undefined && typeof next === 'object' && !(next instanceof Response)) responseCache.set(keyRef.current, next)
+      return next
+    })
+  }, [])
+
   const load = useCallback(async (silent = false) => {
     if (!enabled || !path) return
-    if (!silent) setLoading(true)
+    const cached = responseCache.has(key)
+    if (cached) setDataState(responseCache.get(key))
+    if (!silent && !cached) setLoading(true)
     try {
       const r = await api(path, { params })
       if (keyRef.current === key) { setData(r); setError(null) }

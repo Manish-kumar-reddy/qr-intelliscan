@@ -242,7 +242,10 @@ export function StatCard({ label, value, icon: Icon, hint, tone = 'brand', loadi
       {loading ? <Skeleton className="mt-2 h-7 w-20" /> : (
         <p className="mt-1 text-[26px] font-semibold tracking-tight tabular">{value ?? '—'}</p>
       )}
-      {(hint || trend) && <p className="mt-0.5 text-xs text-muted">{trend}{hint}</p>}
+      {/* While loading, the hint is a placeholder too: hints are built from the same data, so showing them early
+          would display made-up zeros ("0 present", "0 absent"). */}
+      {loading ? ((hint || trend) && <Skeleton className="mt-1.5 h-3 w-28" />)
+        : (hint || trend) && <p className="mt-0.5 text-xs text-muted">{trend}{hint}</p>}
     </Card>
   )
 }

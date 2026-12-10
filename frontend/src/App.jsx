@@ -3,12 +3,12 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Toaster } from 'sonner'
 import { AppProviders, useAuth, useTheme } from './lib/auth'
 import { ConfirmProvider } from './components/ui/dialog'
-import { AppShell } from './components/layout/AppShell'
 import { Spinner } from './components/ui/primitives'
 import { BrandLogo } from './components/Brand'
 import { EmptyState, Button } from './components/ui/primitives'
 import { ShieldX } from 'lucide-react'
 
+const AppShell = lazy(() => import('./components/layout/AppShell').then((m) => ({ default: m.AppShell })))
 const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Company = lazy(() => import('./pages/Company'))

@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
 from ..models import AttendanceRecord, Employee, OfficeLocation, User
@@ -318,7 +318,8 @@ def report(start: date | None = None, end: date | None = None, department: str |
 def records(start: date | None = None, end: date | None = None, employee_id: int | None = None,
             _: User = Depends(require_admin), db: Session = Depends(get_db)):
     start, end = _range(start, end)
-    stmt = (select(AttendanceRecord).where(AttendanceRecord.work_date.between(start, end))
+    stmt = (select(AttendanceRecord).options(selectinload(AttendanceRecord.employee))
+            .where(AttendanceRecord.work_date.between(start, end))
             .order_by(AttendanceRecord.scanned_at.desc()).limit(5000))
     if employee_id:
         stmt = stmt.where(AttendanceRecord.employee_id == employee_id)
