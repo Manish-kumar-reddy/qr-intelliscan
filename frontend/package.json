@@ -1,0 +1,33 @@
+{
+  "name": "qr-intelliscan-frontend",
+  "private": true,
+  "version": "2.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:https": "VITE_HTTPS=true vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.1",
+    "html-to-image": "^1.11.13",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^1.88.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "recharts": "^3.11.3",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.1"
+  }
+}

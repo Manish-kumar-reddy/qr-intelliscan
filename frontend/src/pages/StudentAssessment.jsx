@@ -1,0 +1,138 @@
+import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowLeft, CheckCircle2, Circle, Clock3, EyeOff, Flag, Hourglass, Radio, ScanLine, TimerOff, Trophy, XCircle } from 'lucide-react'
+import { fmtDuration, useServerPoll, useCountdown } from '../lib/serverClock'
+import { CountdownRing, TimerPill } from '../components/timer'
+import { cn, fmtDateTime, fmtTime, pct } from '../lib/utils'
+import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
+import { AssessmentState } from '../components/status'
+
+export default function StudentAssessment() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  // Live sessions poll faster so a newly started question appears within ~2 s; the countdown itself runs locally on the synced clock.
+  const { data: a, error, reload } = useServerPoll(`/api/assessments/${id}/me`, { interval: 2000 })
+  if (error) return <ErrorState error={error} onRetry={reload} />
+  if (!a) return <Skeleton className="h-80" />
+  const timed = ['timed', 'live'].includes(a.delivery)
+  const focus = timed && a.state !== 'ended'          // during a timed assessment only the active question is shown
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
+        actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>{a.state === 'active' && <Button icon={ScanLine} onClick={() => navigate('/scan')}>Scan answer</Button>}</>} />
+
+      <Card className="mb-4">
+        <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          {a.results_released ? (
+            <div className="flex items-center gap-4">
+              <div className="grid size-16 place-items-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/10"><Trophy className="size-7" /></div>
+              <div><p className="text-sm text-muted">Your score</p><p className="text-3xl font-semibold tabular">{a.score}/{a.total} <span className="text-lg text-muted">· {pct(a.score_pct)}</span></p></div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3 text-[13.5px] text-muted"><EyeOff className="size-5" />Results will be visible after your trainer releases them.</div>
+          )}
+          <div className="sm:ml-auto sm:w-56"><div className="mb-1 flex justify-between text-xs text-muted"><span>Answered</span><span className="tabular">{a.answered}/{a.total}</span></div><Progress value={(100 * a.answered) / (a.total || 1)} /></div>
+        </CardBody>
+      </Card>
+
+      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} scheduled={a.state === 'scheduled'} onScan={() => navigate('/scan')} onExpire={reload} />}
+      {timed && <StatusStrip questions={a.questions} />}
+      {timed && a.state === 'ended' && (
+        <Callout tone="green" icon={Flag} className="mb-4" title="Assessment completed">
+          You answered {a.answered} of {a.total} questions.{a.results_released ? '' : ' Correct answers appear here after your trainer releases the results.'}
+        </Callout>
+      )}
+
+      {!timed && a.state === 'scheduled' && <Callout tone="brand" icon={Clock3} className="mb-4">This assessment starts {fmtDateTime(a.starts_at)}.</Callout>}
+
+      {!focus && <div className="space-y-3">
+        {a.questions.map((q) => {
+          const released = a.results_released
+          const state = !q.answered ? 'none' : released ? (q.is_correct ? 'right' : 'wrong') : 'done'
+          const Icon = { none: Circle, done: CheckCircle2, right: CheckCircle2, wrong: XCircle }[state]
+          return (
+            <Card key={q.id}>
+              <CardBody className="flex gap-3">
+                <Icon className={cn('mt-0.5 size-5 shrink-0', { none: 'text-faint', done: 'text-brand-600', right: 'text-emerald-500', wrong: 'text-rose-500' }[state])} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-xs text-faint">Question {q.number}{q.phase && q.phase !== 'running' && !q.answered && !q.status && <span>· {q.phase === 'ended' ? 'closed' : 'not started'}</span>}</p>
+                  <p className="font-medium">{q.text}</p>
+                  <div className="mt-2 flex flex-wrap gap-2 text-[13px]">
+                    {q.status === 'timed_out' && <Badge tone="amber"><TimerOff className="size-3.5" />Timed out</Badge>}
+                    {q.your_answer ? <Badge tone={released ? (q.is_correct ? 'green' : 'red') : 'brand'}>Your answer: {q.your_answer.letter} · {q.your_answer.text}</Badge> : q.status !== 'timed_out' && <Badge>Not answered</Badge>}
+                    {released && q.correct_answer && !q.is_correct && <Badge tone="green">Correct: {q.correct_answer.letter} · {q.correct_answer.text}</Badge>}
+                    {q.your_answer && <span className="text-xs text-faint">at {fmtTime(q.your_answer.submitted_at)}</span>}
+                  </div>
+                  {released && q.explanation && <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-[13px] text-muted">{q.explanation}</p>}
+                </div>
+              </CardBody>
+            </Card>
+          )
+        })}
+      </div>}
+    </div>
+  )
+}
+
+function LiveCard({ live, scheduled, onScan, onExpire }) {
+  const cur = live?.current
+  const expire = useCallback(() => { setTimeout(onExpire, 300) }, [onExpire])
+  const remaining = useCountdown(cur?.closes_at, { onExpire: expire })
+  const phase = cur ? (remaining === 0 ? 'ended' : 'running') : 'pending'
+  const opensIn = useCountdown(!cur && live?.next?.opens_at ? live.next.opens_at : null, { onExpire: expire })
+  return (
+    <Card className="mb-4 overflow-hidden">
+      <AnimatePresence mode="wait">
+        {cur ? (
+          <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <CardBody className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+              <CountdownRing totalMs={cur.duration_s * 1000} remainingMs={remaining} phase={phase} size={150} />
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center justify-center gap-2 text-xs font-medium uppercase tracking-wider text-brand-600 sm:justify-start dark:text-brand-400"><Radio className="size-3.5" />Live · question {cur.number}</p>
+                <p className="mt-1 text-[17px] font-semibold leading-snug">{cur.text}</p>
+                {cur.answered ? <p className="mt-3 flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-emerald-600 sm:justify-start"><CheckCircle2 className="size-4" />Submitted — {live.next ? (live.auto ? `question ${live.next.number} opens automatically at 00:00.` : 'wait for the next question.') : 'that was the last question.'}</p>
+                  : phase === 'running' ? <Button className="mt-3" size="lg" icon={ScanLine} onClick={onScan}>Scan your answer</Button>
+                  : <p className="mt-3 text-[13.5px] font-medium text-rose-600 dark:text-rose-400">Time’s up — answers for this question are closed.</p>}
+              </div>
+            </CardBody>
+          </motion.div>
+        ) : (
+          <motion.div key="wait" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <CardBody className="flex items-center gap-4">
+              <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/10 dark:text-brand-300"><Hourglass className="size-6" /></div>
+              <div className="flex-1">
+                <p className="font-medium">{live?.auto && live?.next?.opens_at ? `Question ${live.next.number} opens in ${fmtDuration(Math.ceil((opensIn ?? 0) / 1000))}` : scheduled ? 'This assessment has not started yet' : 'Waiting for your trainer to start the next question'}</p>
+                <p className="text-[13px] text-muted">{live?.last_ended ? `Question ${live.last_ended.number} is closed.` : live?.auto ? 'Questions open one after another, each with its own countdown.' : 'The countdown appears here the moment a question starts.'}</p></div>
+              <TimerPill phase="pending" />
+            </CardBody>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </Card>
+  )
+}
+
+const STATUS = {
+  submitted: { label: 'Submitted', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300', icon: CheckCircle2 },
+  timed_out: { label: 'Timed out', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300', icon: TimerOff },
+  active: { label: 'Now', cls: 'bg-brand-600 text-white', icon: Radio },
+  upcoming: { label: 'Upcoming', cls: 'bg-subtle text-muted', icon: Circle },
+}
+
+/** One chip per question: submitted / timed out / active / upcoming. */
+function StatusStrip({ questions }) {
+  if (!questions.some((q) => q.status)) return null
+  return (
+    <div className="mb-4 flex flex-wrap gap-1.5" aria-label="Question status">
+      {questions.map((q) => {
+        const s = STATUS[q.status] || STATUS.upcoming
+        return (
+          <span key={q.id} title={`Question ${q.number}: ${s.label}`} className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-medium', s.cls)}>
+            <s.icon className="size-3.5" />Q{q.number} · {s.label}
+          </span>
+        )
+      })}
+    </div>
+  )
+}

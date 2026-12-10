@@ -1,0 +1,131 @@
+import { Suspense, lazy } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Toaster } from 'sonner'
+import { AppProviders, useAuth, useTheme } from './lib/auth'
+import { ConfirmProvider } from './components/ui/dialog'
+import { AppShell } from './components/layout/AppShell'
+import { Spinner } from './components/ui/primitives'
+import { BrandLogo } from './components/Brand'
+import { EmptyState, Button } from './components/ui/primitives'
+import { ShieldX } from 'lucide-react'
+
+const Login = lazy(() => import('./pages/Login'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Company = lazy(() => import('./pages/Company'))
+const Employees = lazy(() => import('./pages/Employees'))
+const Attendance = lazy(() => import('./pages/Attendance'))
+const Assessments = lazy(() => import('./pages/Assessments'))
+const AssessmentEditor = lazy(() => import('./pages/AssessmentEditor'))
+const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'))
+const LiveSession = lazy(() => import('./pages/LiveSession'))
+const StudentAssessment = lazy(() => import('./pages/StudentAssessment'))
+const ScanAnswer = lazy(() => import('./pages/ScanAnswer'))
+const Rooms = lazy(() => import('./pages/Rooms'))
+const MyBookings = lazy(() => import('./pages/MyBookings'))
+const RoomDetail = lazy(() => import('./pages/RoomDetail'))
+const AIAssistant = lazy(() => import('./pages/AIAssistant'))
+const Reports = lazy(() => import('./pages/Reports'))
+const SettingsPage = lazy(() => import('./pages/Settings'))
+const Account = lazy(() => import('./pages/Account'))
+const Profile = lazy(() => import('./pages/Profile'))
+const QrTools = lazy(() => import('./pages/QrTools'))
+const PublicProfile = lazy(() => import('./pages/public/EmployeeProfile'))
+const EmployeeImport = lazy(() => import('./pages/EmployeeImport'))
+const OnboardingForm = lazy(() => import('./pages/public/OnboardingForm'))
+const StudentProfile = lazy(() => import('./pages/public/StudentProfile'))
+const ChangeTempPassword = lazy(() => import('./pages/ChangeTempPassword'))
+const Help = lazy(() => import('./pages/Help'))
+const TicketDetail = lazy(() => import('./pages/TicketDetail'))
+const SupportDesk = lazy(() => import('./pages/SupportDesk'))
+const SystemHealth = lazy(() => import('./pages/SystemHealth'))
+const IncidentDetail = lazy(() => import('./pages/IncidentDetail'))
+
+function FullPageLoader() {
+  return <div className="grid min-h-[50vh] place-items-center"><div className="flex flex-col items-center gap-4"><BrandLogo className="h-9 opacity-90" fallbackText={false} /><Spinner /></div></div>
+}
+
+/** Requires a signed-in user; preserves the deep link (e.g. a scanned room QR) through login. */
+function RequireAuth({ children, roles }) {
+  const { user, loading } = useAuth()
+  const location = useLocation()
+  if (loading) return <FullPageLoader />
+  if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />
+  if (user.must_change_password) return <ChangeTempPassword />
+  if (roles && !roles.includes(user.role)) return <Forbidden />
+  return children
+}
+
+function Forbidden() {
+  return <EmptyState icon={ShieldX} title="You don't have access to this page" description="Your role does not include this area. Contact an administrator if you need access." action={<Button variant="secondary" onClick={() => (window.location.href = '/')}>Go to overview</Button>} />
+}
+
+/** Backward compatibility for QR codes printed by the prototype (/?profile=… and /?room=…). */
+function LegacyRedirect({ children }) {
+  const p = new URLSearchParams(window.location.search)
+  if (window.location.pathname === '/' && p.get('profile')) return <Navigate to={`/e/${p.get('profile')}`} replace />
+  if (window.location.pathname === '/' && p.get('room')) return <Navigate to={`/r/${p.get('room')}`} replace />
+  return children
+}
+
+function RoleSwitch({ map }) {
+  const { user } = useAuth()
+  const C = map[user.role] || map.default
+  return C ? <C /> : <Forbidden />
+}
+
+function Themed() {
+  const { theme } = useTheme()
+  return <Toaster theme={theme} position="top-right" richColors closeButton toastOptions={{ style: { fontFamily: 'inherit' } }} />
+}
+
+export default function App() {
+  return (
+    <AppProviders>
+      <ConfirmProvider>
+        <BrowserRouter>
+          <Themed />
+          <Suspense fallback={<FullPageLoader />}>
+            <LegacyRedirect>
+              <Routes>
+                <Route path="/login" element={<Login />} />
+                <Route path="/e/:token" element={<PublicProfile />} />
+                <Route path="/s/:token" element={<StudentProfile />} />
+                <Route path="/f/:token" element={<OnboardingForm />} />
+                <Route element={<RequireAuth><AppShell /></RequireAuth>}>
+                  <Route index element={<Dashboard />} />
+                  <Route path="company" element={<RequireAuth roles={['admin']}><Company /></RequireAuth>} />
+                  <Route path="employees" element={<RequireAuth roles={['admin']}><Employees /></RequireAuth>} />
+                  <Route path="employees/import" element={<RequireAuth roles={['admin']}><EmployeeImport /></RequireAuth>} />
+                  <Route path="attendance" element={<RequireAuth roles={['admin', 'employee']}><Attendance /></RequireAuth>} />
+                  <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'student']}><Assessments /></RequireAuth>} />
+                  <Route path="assessments/new" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
+                  <Route path="assessments/:id/edit" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
+                  <Route path="assessments/:id/live" element={<RequireAuth roles={['admin', 'trainer']}><LiveSession /></RequireAuth>} />
+                  <Route path="assessments/:id" element={<RoleSwitch map={{ student: StudentAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
+                  <Route path="scan" element={<RequireAuth roles={['student']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="a/:token" element={<RequireAuth roles={['student']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="rooms" element={<Rooms />} />
+                  <Route path="bookings" element={<RequireAuth roles={['admin', 'trainer']}><MyBookings /></RequireAuth>} />
+                  <Route path="rooms/:id" element={<RoomDetail />} />
+                  <Route path="r/:token" element={<RoomDetail />} />
+                  <Route path="ai" element={<RequireAuth roles={['admin']}><AIAssistant /></RequireAuth>} />
+                  <Route path="reports" element={<RequireAuth roles={['admin']}><Reports /></RequireAuth>} />
+                  <Route path="settings" element={<RequireAuth roles={['admin']}><SettingsPage /></RequireAuth>} />
+                  <Route path="account" element={<Account />} />
+                  <Route path="profile" element={<RequireAuth roles={['employee', 'admin']}><Profile /></RequireAuth>} />
+                  <Route path="qr-tools" element={<QrTools />} />
+                  <Route path="help" element={<Help />} />
+                  <Route path="help/tickets/:id" element={<TicketDetail />} />
+                  <Route path="support" element={<RequireAuth roles={['admin', 'trainer', 'tech_support']}><SupportDesk /></RequireAuth>} />
+                  <Route path="system" element={<RequireAuth roles={['admin', 'tech_support']}><SystemHealth /></RequireAuth>} />
+                  <Route path="system/incidents/:id" element={<RequireAuth roles={['admin', 'tech_support']}><IncidentDetail /></RequireAuth>} />
+                  <Route path="*" element={<EmptyState title="Page not found" description="The page you are looking for doesn't exist." />} />
+                </Route>
+              </Routes>
+            </LegacyRedirect>
+          </Suspense>
+        </BrowserRouter>
+      </ConfirmProvider>
+    </AppProviders>
+  )
+}

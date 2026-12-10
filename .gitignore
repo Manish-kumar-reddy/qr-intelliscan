@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+!.env.example
+backend/.jwt_secret
+
+# Data
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+backend/uploads/
+backend/private_uploads/
+*.bak
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Help desk / monitoring runtime data (never commit or ship)
+backend/logs/
+backend/monitor_data/
+
+# Credentials and personal data (defence in depth)
+*.pem
+*.key
+*.p12
+service-account*.json
+*credentials*.json
+*.sqlite
+*.sqlite3
+*.db
+*.xlsx
+*.xls
+*.csv
+backend/monitor/*.log

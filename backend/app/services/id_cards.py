@@ -1,0 +1,174 @@
+"""Server-rendered employee QR codes and digital ID cards (PNG + print-ready A4 PDF) for bulk download."""
+from __future__ import annotations
+
+import io
+import re
+import zipfile
+
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+from ..config import get_settings
+from ..models import Employee
+from .qr import make_png
+
+W, H = 638, 1012                     # CR80 card (54 x 85.6 mm) at ~300 dpi
+NAVY, NAVY_500, BRAND, BRAND_50, BRAND_700, LINE = "#0B1530", "#5B6B8C", "#4F46E5", "#EEF2FF", "#4338CA", "#DCE3F0"
+
+
+def _font(size: int):
+    return ImageFont.load_default(size=size)
+
+
+def _fit(draw: ImageDraw.ImageDraw, text: str, size: int, max_w: int, min_size: int = 18):
+    while size > min_size and draw.textlength(text, font=_font(size)) > max_w:
+        size -= 2
+    f = _font(size)
+    while draw.textlength(text, font=f) > max_w and len(text) > 4:
+        text = text[:-2].rstrip() + "…"
+    return text, f
+
+
+def _initials(name: str) -> str:
+    parts = [p for p in re.split(r"\s+", name.strip()) if p]
+    return ((parts[0][0] if parts else "?") + (parts[-1][0] if len(parts) > 1 else "")).upper()
+
+
+def _photo(e: Employee, size: int) -> Image.Image:
+    img = None
+    if e.photo_path:
+        from . import storage
+        p = storage.ensure_local(e.photo_path, private=False)
+        if p:
+            try:
+                img = ImageOps.fit(Image.open(p).convert("RGB"), (size, size))
+            except OSError:
+                img = None
+    if img is None:
+        img = Image.new("RGB", (size, size), BRAND)
+        d = ImageDraw.Draw(img)
+        d.text((size / 2, size / 2), _initials(e.full_name), font=_font(int(size * 0.38)), fill="white", anchor="mm")
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(img, (0, 0), mask)
+    return out
+
+
+def qr_png(url: str) -> bytes:
+    return make_png(url, box_size=10, border=2, level="Q")
+
+
+def _paste_logo(card: Image.Image, logo: Image.Image, box: tuple[int, int, int, int]) -> None:
+    """Scale the logo proportionally (never stretched or cropped) to fit the box, vertically centred, left-aligned."""
+    x0, y0, bw, bh = box
+    scale = min(bw / logo.width, bh / logo.height)
+    w, h = max(1, round(logo.width * scale)), max(1, round(logo.height * scale))
+    img = logo.resize((w, h), Image.LANCZOS)
+    card.paste(img, (x0, y0 + (bh - h) // 2), img)
+
+
+def card_image(e: Employee, company_name: str, profile_url: str, site: str = "", *, badge: str = "EMPLOYEE",
+               id_label: str = "Employee ID", logo: Image.Image | None = None) -> Image.Image:
+    """One CR80 card. `logo` is the company logo for dark backgrounds (the header is navy); without one the company
+    name is printed instead."""
+    card = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(card)
+    d.rectangle((0, 0, W, 236), fill=NAVY)
+    d.ellipse((W - 260, -140, W + 120, 200), fill="#1B2A63")
+    if logo is not None:
+        _paste_logo(card, logo, (32, 14, W - 250, 78))
+    else:
+        name, f = _fit(d, company_name or "Company", 34, W - 230)
+        d.text((40, 52), name, font=f, fill="white", anchor="lm")
+    d.rounded_rectangle((W - 186, 34, W - 36, 72), radius=19, fill="#26346B")
+    d.text((W - 111, 53), badge, font=_font(20), fill="white", anchor="mm")
+    ph = 196
+    d.ellipse(((W - ph) / 2 - 10, 140 - 10, (W + ph) / 2 + 10, 140 + ph + 10), fill="white")
+    card.paste(_photo(e, ph), ((W - ph) // 2, 140), _photo(e, ph))
+    y = 140 + ph + 52
+    t, f = _fit(d, e.full_name, 44, W - 80)
+    d.text((W / 2, y), t, font=f, fill=NAVY, anchor="mm", stroke_width=1, stroke_fill=NAVY)
+    t, f = _fit(d, e.designation or "", 27, W - 80)
+    d.text((W / 2, y + 48), t, font=f, fill=NAVY_500, anchor="mm")
+    dept, f = _fit(d, e.department or "", 22, W - 160)
+    tw = d.textlength(dept, font=f)
+    d.rounded_rectangle((W / 2 - tw / 2 - 16, y + 80, W / 2 + tw / 2 + 16, y + 118), radius=10, fill=BRAND_50)
+    d.text((W / 2, y + 99), dept, font=f, fill=BRAND_700, anchor="mm")
+    qr = Image.open(io.BytesIO(qr_png(profile_url))).convert("RGB").resize((300, 300), Image.NEAREST)
+    qy = y + 140
+    d.rounded_rectangle(((W - 330) / 2, qy - 15, (W + 330) / 2, qy + 315), radius=26, outline=LINE, width=3)
+    card.paste(qr, ((W - 300) // 2, qy))
+    ly = H - 120
+    for x in range(40, W - 40, 16):
+        d.line((x, ly, x + 8, ly), fill=LINE, width=2)
+    d.text((40, ly + 30), id_label, font=_font(20), fill="#8A97B4", anchor="lm")
+    d.text((40, ly + 62), e.employee_code, font=_font(28), fill=NAVY, anchor="lm", stroke_width=1, stroke_fill=NAVY)
+    if site:
+        d.text((W - 40, ly + 30), "Scan to verify", font=_font(20), fill="#8A97B4", anchor="rm")
+        s, f = _fit(d, site, 22, 260)
+        d.text((W - 40, ly + 62), s, font=f, fill=NAVY, anchor="rm")
+    else:                                              # no (or only a placeholder) website: nothing invented
+        d.text((W - 40, ly + 46), "Scan to verify", font=_font(22), fill="#8A97B4", anchor="rm")
+    d.rectangle((0, H - 12, W, H), fill=BRAND)
+    return card
+
+
+_PLACEHOLDER = re.compile(r"(^|\.)(example\.(com|org|net)|example|localhost|test|invalid)$", re.I)
+
+
+def card_logo(company) -> Image.Image | None:
+    """The logo printed on the navy card header: the dark-background logo, else the regular one."""
+    from . import branding
+    return branding.image(company.logo_dark_path) or branding.image(company.logo_path)
+
+
+def card_site(website: str | None) -> str:
+    """The company website as printed on a card, or "" when it is empty or a placeholder such as
+    www.example.com (never printed)."""
+    site = re.sub(r"^https?://", "", (website or "").strip(), flags=re.I).rstrip("/")
+    host = site.split("/")[0].split(":")[0].lower()
+    if not host or "." not in host and host != "localhost" or _PLACEHOLDER.search(host):
+        return ""
+    return site
+
+
+def _png(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def safe_name(e: Employee) -> str:
+    return f"{e.employee_code}_{re.sub(r'[^A-Za-z0-9]+', '-', e.full_name).strip('-')[:40]}"
+
+
+def qr_zip(employees: list[Employee], url_for) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for e in employees:
+            z.writestr(f"qr/{safe_name(e)}.png", qr_png(url_for(e)))
+    return buf.getvalue()
+
+
+def cards_zip(employees: list[Employee], company_name: str, url_for, site: str = "", *, badge: str = "EMPLOYEE",
+              id_label: str = "Employee ID", logo: Image.Image | None = None) -> bytes:
+    """Individual PNG cards plus one A4 PDF with 9 cards per page (cut along the card edges)."""
+    buf = io.BytesIO()
+    pages: list[Image.Image] = []
+    pw, ph_, cw, ch = 1240, 1754, 319, 506          # A4 and CR80 at 150 dpi
+    gx, gy = (pw - 3 * cw) // 4, (ph_ - 3 * ch) // 4
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, e in enumerate(employees):
+            card = card_image(e, company_name, url_for(e), site, badge=badge, id_label=id_label, logo=logo)
+            z.writestr(f"id-cards/{safe_name(e)}.png", _png(card))
+            if i % 9 == 0:
+                pages.append(Image.new("RGB", (pw, ph_), "white"))
+            r, c = divmod(i % 9, 3)
+            x, y = gx + c * (cw + gx), gy + r * (ch + gy)
+            pages[-1].paste(card.resize((cw, ch), Image.LANCZOS), (x, y))
+            ImageDraw.Draw(pages[-1]).rectangle((x - 1, y - 1, x + cw, y + ch), outline="#C8D0E0")
+        if pages:
+            pdf = io.BytesIO()
+            pages[0].save(pdf, format="PDF", save_all=True, append_images=pages[1:], resolution=150)
+            z.writestr("id-cards-print-A4.pdf", pdf.getvalue())
+    return buf.getvalue()

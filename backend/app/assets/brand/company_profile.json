@@ -1,0 +1,69 @@
+{
+  "_about": "Verified public information about AI Samrat Private Limited, copied from the official website https://aisamrat.com/ on 2026-12-09. Used only to create the company profile in a new database or when an administrator applies it with `python -m app.manage apply-company-profile`. Fields the website does not publish are left empty on purpose (phone number, employee count, other branches): administrators add them on the Company page.",
+  "_sources": {
+    "name, legal_name": "https://aisamrat.com/ (page title and footer: © 2026 AI Samrat Pvt Ltd), https://aisamrat.com/about.html (AI Samrat Private Limited)",
+    "tagline": "https://aisamrat.com/ (header: Intelligent AI Solutions)",
+    "description": "https://aisamrat.com/about.html",
+    "mission": "https://aisamrat.com/about.html (Our Mission)",
+    "vision": "https://aisamrat.com/about.html (Founder & Managing Director section)",
+    "services": "https://aisamrat.com/services.html",
+    "products": "https://aisamrat.com/products.html",
+    "contact_email": "https://aisamrat.com/contact.html",
+    "headquarters, branches": "https://aisamrat.com/contact.html (address and Get Directions link)",
+    "careers_url, hiring": "https://aisamrat.com/careers.html",
+    "social_links": "https://aisamrat.com/ footer (Instagram and LinkedIn; the X and YouTube icons link only to the generic x.com and youtube.com home pages, so they are not included)",
+    "logos": "https://aisamrat.com/assets/images/ai-samrat-logo-main.png, logo-white.png, favicon.png"
+  },
+  "name": "AI SAMRAT",
+  "legal_name": "AI Samrat Private Limited",
+  "tagline": "Intelligent AI Solutions",
+  "description": "AI Samrat was founded on the conviction that technology must solve tangible business challenges. We architect strategic AI systems and scalable enterprise architectures that deliver measurable ROI for organizations navigating complex digital landscapes. By bridging cutting-edge artificial intelligence with operational discipline, we help businesses operate with precision, reduce inefficiencies, and build sustainable technological resilience.",
+  "mission": "To deliver practical, scalable and technology-driven solutions that create measurable value for businesses and organisations.",
+  "vision": "At AI Samrat Private Limited, our vision is to build innovative technology solutions that help businesses evolve, operate smarter, and create sustainable growth.",
+  "website": "https://aisamrat.com",
+  "contact_email": "info@aisamrat.com",
+  "contact_phone": null,
+  "headquarters": "5th Floor, Neil Tower, Neil Rao Towers, Plot No. 117, Road No. 3, EPIP Phase 1, Whitefield, Bengaluru – 560066, Karnataka",
+  "reported_headcount": null,
+  "show_headcount_public": false,
+  "branches": [
+    {
+      "city": "Bengaluru",
+      "label": "Head office",
+      "address": "5th Floor, Neil Tower, Neil Rao Towers, Plot No. 117, Road No. 3, EPIP Phase 1, Whitefield, Bengaluru – 560066, Karnataka",
+      "maps_url": "https://www.google.com/maps/dir/?api=1&destination=Neil+Rao+Towers,+Plot+No.+117,+Road+No.+3,+EPIP+Phase+1,+Whitefield,+Bengaluru,+Karnataka+560066"
+    }
+  ],
+  "services": [
+    "Software Development",
+    "Product Development",
+    "AI Solutions",
+    "Digital Solutions",
+    "Emerging Technologies",
+    "Cybersecurity Solutions"
+  ],
+  "products": [
+    {
+      "name": "Sales Reminder",
+      "description": "Real-Estate Sales CRM. Sales Reminder helps builders and sales teams track leads, schedule callbacks, log conversations, and close more deals with clarity.",
+      "url": "https://aisamrat.com/products.html"
+    },
+    {
+      "name": "AI Samrat HRMS",
+      "description": "Custom-built workforce management with role-based portals, shift tracking, and progressive leave policies.",
+      "url": "https://aisamrat.com/products.html"
+    }
+  ],
+  "careers_url": "https://aisamrat.com/careers.html",
+  "hiring": [
+    {"role": "Machine Learning Engineer", "openings": null, "notes": "Bengaluru · Full-time · 3+ Years Experience"},
+    {"role": "Senior Frontend Developer", "openings": null, "notes": "Bengaluru · Full-time · 5+ Years Experience"}
+  ],
+  "social_links": [
+    {"platform": "LinkedIn", "url": "https://www.linkedin.com/company/ai-samrat/"},
+    {"platform": "Instagram", "url": "https://www.instagram.com/aisamrat_pvtltd"}
+  ],
+  "logo_path": "builtin:ai-samrat-logo.png",
+  "logo_dark_path": "builtin:ai-samrat-logo-white.png",
+  "icon_path": "builtin:ai-samrat-icon.png"
+}

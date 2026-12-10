@@ -1,0 +1,87 @@
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ClipboardList, PlusCircle, ScanLine, Trophy, Wand2 } from 'lucide-react'
+import { useAuth } from '../lib/auth'
+import { useApi } from '../lib/hooks'
+import { fmtDateTime, pct, plural } from '../lib/utils'
+import { Badge, Button, Card, CardBody, EmptyState, ErrorState, PageHeader, Progress, Skeleton, Tabs } from '../components/ui/primitives'
+import { DataTable } from '../components/ui/table'
+import { AssessmentState } from '../components/status'
+
+const MODE = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI-assisted', tone: 'violet' }, ai_generated: { label: 'AI-generated', tone: 'brand' } }
+
+export default function Assessments() {
+  const { user } = useAuth()
+  return user.role === 'student' ? <StudentList /> : <TrainerList />
+}
+
+function TrainerList() {
+  const navigate = useNavigate()
+  const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })
+  const [tab, setTab] = useState('all')
+  const rows = useMemo(() => (data || []).filter((a) => tab === 'all' || a.state === tab), [data, tab])
+  if (error) return <ErrorState error={error} onRetry={reload} />
+  const count = (s) => (data || []).filter((a) => a.state === s).length
+  return (
+    <>
+      <PageHeader title="Assessments" description="Create questions manually with AI-generated distractors, or generate full assessments with AI. Students answer by scanning option QR codes."
+        actions={<><Button variant="secondary" icon={Wand2} onClick={() => navigate('/assessments/new?mode=ai')}>Generate with AI</Button><Button icon={PlusCircle} onClick={() => navigate('/assessments/new')}>New assessment</Button></>} />
+      <Card>
+        <div className="border-b border-line p-3">
+          <Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All', count: data?.length ?? 0 }, { value: 'active', label: 'Live', count: count('active') }, { value: 'scheduled', label: 'Scheduled', count: count('scheduled') }, { value: 'draft', label: 'Drafts', count: count('draft') }, { value: 'ended', label: 'Ended', count: count('ended') }]} />
+        </div>
+        <DataTable rows={rows} loading={loading} onRowClick={(a) => navigate(a.status === 'draft' ? `/assessments/${a.id}/edit` : `/assessments/${a.id}`)}
+          searchKeys={['title', 'topic']} searchPlaceholder="Search assessments…" initialSort={{ key: 'created_at', dir: 'desc' }}
+          empty={<EmptyState icon={ClipboardList} title="No assessments here" action={<Button size="sm" onClick={() => navigate('/assessments/new')}>Create assessment</Button>} />}
+          columns={[
+            { key: 'title', header: 'Assessment', cell: (a) => <div><p className="font-medium">{a.title}</p><p className="text-xs text-muted">{a.topic || '—'} · {plural(a.question_count, 'question')}</p></div> },
+            { key: 'state', header: 'Status', cell: (a) => <AssessmentState state={a.state} /> },
+            { key: 'creation_mode', header: 'Mode', className: 'hidden md:table-cell', cell: (a) => <Badge tone={MODE[a.creation_mode]?.tone}>{MODE[a.creation_mode]?.label}</Badge> },
+            { key: 'participant_count', header: 'Students', cell: (a) => <span className="tabular">{a.participant_count}</span> },
+            { key: 'accuracy', header: 'Accuracy', className: 'hidden sm:table-cell', cell: (a) => (a.accuracy === null ? <span className="text-faint">—</span> : <div className="flex w-28 items-center gap-2"><Progress value={a.accuracy} tone={a.accuracy >= 70 ? 'green' : a.accuracy >= 40 ? 'amber' : 'red'} /><span className="text-xs tabular">{pct(a.accuracy)}</span></div>) },
+            { key: 'starts_at', header: 'Window', className: 'hidden lg:table-cell', cell: (a) => <span className="text-xs text-muted">{a.starts_at ? fmtDateTime(a.starts_at) : 'Immediately'}{a.ends_at && ` → ${fmtDateTime(a.ends_at)}`}</span> },
+            { key: 'results_released', header: 'Results', className: 'hidden lg:table-cell', cell: (a) => (a.results_released ? <Badge tone="green">Released</Badge> : <Badge>Hidden</Badge>) },
+            { key: 'created_at', header: 'Created', className: 'hidden xl:table-cell', cell: (a) => <span className="text-xs text-muted">{fmtDateTime(a.created_at)}</span> },
+          ]} />
+      </Card>
+    </>
+  )
+}
+
+function StudentList() {
+  const navigate = useNavigate()
+  const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })
+  if (error) return <ErrorState error={error} onRetry={reload} />
+  const groups = [
+    { key: 'active', title: 'Live now', items: (data || []).filter((a) => a.state === 'active') },
+    { key: 'scheduled', title: 'Upcoming', items: (data || []).filter((a) => a.state === 'scheduled') },
+    { key: 'ended', title: 'Completed', items: (data || []).filter((a) => a.state === 'ended') },
+  ]
+  return (
+    <>
+      <PageHeader title="My assessments" description="Answers are submitted by scanning QR codes. Your first scan for each question is final." actions={<Button icon={ScanLine} onClick={() => navigate('/scan')}>Scan answer</Button>} />
+      {loading && !data ? <Skeleton className="h-40" /> : groups.map((g) => (
+        <section key={g.key} className="mb-6">
+          <h2 className="mb-3 text-sm font-semibold">{g.title} <span className="text-muted">({g.items.length})</span></h2>
+          {g.items.length === 0 ? <Card><EmptyState icon={ClipboardList} title={`No ${g.title.toLowerCase()} assessments`} className="py-8" /></Card> : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {g.items.map((a) => (
+                <Card key={a.id} className="cursor-pointer transition hover:-translate-y-0.5 hover:shadow-pop" onClick={() => navigate(`/assessments/${a.id}`)}>
+                  <CardBody>
+                    <div className="flex items-start justify-between gap-2"><p className="font-semibold">{a.title}</p><AssessmentState state={a.state} /></div>
+                    <p className="mt-1 text-xs text-muted">{a.created_by} · {plural(a.question_count, 'question')}{a.difficulty && ` · ${a.difficulty}`}</p>
+                    <div className="mt-4 flex items-center gap-3"><Progress value={(100 * a.answered) / (a.question_count || 1)} /><span className="shrink-0 text-xs tabular text-muted">{a.answered}/{a.question_count}</span></div>
+                    <div className="mt-3 flex items-center justify-between text-xs text-muted">
+                      <span>{a.state === 'scheduled' ? `Starts ${fmtDateTime(a.starts_at)}` : a.ends_at ? `Ends ${fmtDateTime(a.ends_at)}` : 'No end time'}</span>
+                      {a.results_released && <Badge tone="green"><Trophy className="size-3" />Results</Badge>}
+                    </div>
+                  </CardBody>
+                </Card>
+              ))}
+            </div>
+          )}
+        </section>
+      ))}
+    </>
+  )
+}

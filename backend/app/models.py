@@ -1,0 +1,637 @@
+"""Relational schema for QR IntelliScan.
+
+All datetimes are stored as naive UTC. Dates for attendance are office-local (IST) calendar dates.
+"""
+from __future__ import annotations
+
+import secrets
+from datetime import date, datetime, timezone
+
+from sqlalchemy import (
+    JSON, Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String,
+    Text, UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def new_token() -> str:
+    """Unguessable, URL-safe identifier used inside QR codes (~128 bits)."""
+    return secrets.token_urlsafe(16)
+
+
+# tech_support is optional: only an administrator can create or assign it (see routers/users.py).
+ROLES = ("admin", "employee", "trainer", "student", "tech_support")
+ROLE_CHECK = "role IN ('admin','employee','trainer','student','tech_support')"
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint(ROLE_CHECK, name="ck_user_role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(160))
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(16), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Tokens issued before this moment are rejected (set on password change / admin reset).
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Accounts created by bulk onboarding start with a temporary password that must be changed at first sign-in.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
+    temp_password_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    employee: Mapped["Employee | None"] = relationship(back_populates="user", uselist=False)
+
+
+class Employee(Base):
+    __tablename__ = "employees"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), unique=True)
+    full_name: Mapped[str] = mapped_column(String(120), index=True)
+    designation: Mapped[str] = mapped_column(String(120))
+    department: Mapped[str] = mapped_column(String(80), index=True)
+    branch: Mapped[str | None] = mapped_column(String(120))
+    work_email: Mapped[str | None] = mapped_column(String(160))
+    work_phone: Mapped[str | None] = mapped_column(String(40))
+    # Confidential (never exposed on the public profile)
+    personal_phone: Mapped[str | None] = mapped_column(String(40))
+    show_email_public: Mapped[bool] = mapped_column(Boolean, default=True)
+    show_phone_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    # A personal mailbox (gmail.com, outlook.com, ...) is never shown publicly unless an administrator approves it.
+    personal_email_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    # Photo on the public QR verification page (the ID card always shows it).
+    show_photo_public: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    photo_path: Mapped[str | None] = mapped_column(String(255))
+    qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
+    joined_on: Mapped[date | None] = mapped_column(Date)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    user: Mapped[User | None] = relationship(back_populates="employee")
+
+
+class CompanyInfo(Base):
+    __tablename__ = "company_info"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(160))
+    tagline: Mapped[str | None] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    website: Mapped[str | None] = mapped_column(String(200))
+    contact_email: Mapped[str | None] = mapped_column(String(160))
+    contact_phone: Mapped[str | None] = mapped_column(String(40))
+    headquarters: Mapped[str | None] = mapped_column(String(200))
+    # Headcount reported by management (may include people not yet registered in the system).
+    reported_headcount: Mapped[int | None] = mapped_column(Integer)
+    branches: Mapped[list] = mapped_column(JSON, default=list)   # [{city, address}]
+    services: Mapped[list] = mapped_column(JSON, default=list)   # [str]
+    hiring: Mapped[list] = mapped_column(JSON, default=list)     # [{role, openings|null, notes}]
+    legal_name: Mapped[str | None] = mapped_column(String(200))
+    mission: Mapped[str | None] = mapped_column(Text)
+    vision: Mapped[str | None] = mapped_column(Text)
+    careers_url: Mapped[str | None] = mapped_column(String(300))
+    products: Mapped[list | None] = mapped_column(JSON, default=list)       # [{name, description, url}]
+    social_links: Mapped[list | None] = mapped_column(JSON, default=list)   # [{platform, url}]
+    # Branding images: "builtin:<file>" (bundled), "branding/<hex>.png" (uploaded) or empty. See services/branding.py
+    logo_path: Mapped[str | None] = mapped_column(String(255))
+    logo_dark_path: Mapped[str | None] = mapped_column(String(255))
+    icon_path: Mapped[str | None] = mapped_column(String(255))
+    # Public QR profile: the employee count is private unless an administrator approves it.
+    show_headcount_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    public_sections: Mapped[dict | None] = mapped_column(JSON)              # {section: bool}; missing = shown
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class AIProposal(Base):
+    """AI-prepared change set awaiting administrator approval."""
+    __tablename__ = "ai_proposals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(32))  # company_update
+    instruction: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|applied|rejected
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(80))
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class OfficeLocation(Base):
+    __tablename__ = "office_locations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    radius_m: Mapped[float] = mapped_column(Float, default=150)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AttendanceRecord(Base):
+    __tablename__ = "attendance_records"
+    __table_args__ = (
+        UniqueConstraint("employee_id", "work_date", "window", name="uq_attendance_once_per_window"),
+        Index("ix_attendance_date", "work_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    work_date: Mapped[date] = mapped_column(Date)
+    window: Mapped[str] = mapped_column(String(16))  # morning|afternoon|evening
+    scanned_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)  # server time (UTC)
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    accuracy_m: Mapped[float | None] = mapped_column(Float)
+    distance_m: Mapped[float | None] = mapped_column(Float)
+    office_id: Mapped[int | None] = mapped_column(ForeignKey("office_locations.id", ondelete="SET NULL"))
+    location_status: Mapped[str] = mapped_column(String(16))  # verified|flagged
+    note: Mapped[str | None] = mapped_column(String(255))
+
+    employee: Mapped[Employee] = relationship()
+
+
+class Assessment(Base):
+    __tablename__ = "assessments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+    topic: Mapped[str | None] = mapped_column(String(160))
+    difficulty: Mapped[str | None] = mapped_column(String(16))
+    creation_mode: Mapped[str] = mapped_column(String(16), default="manual")  # manual|ai_assisted|ai_generated
+    status: Mapped[str] = mapped_column(String(16), default="draft", index=True)  # draft|published|closed
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime)
+    results_released: Mapped[bool] = mapped_column(Boolean, default=False)
+    # self_paced: students answer any question while the assessment is open.
+    # live: the trainer starts each question; it accepts answers only until its countdown reaches 00:00.
+    delivery: Mapped[str] = mapped_column(String(16), default="self_paced", server_default="self_paced")
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    questions: Mapped[list["Question"]] = relationship(
+        back_populates="assessment", cascade="all, delete-orphan", order_by="Question.position"
+    )
+    creator: Mapped[User] = relationship()
+
+
+class Question(Base):
+    __tablename__ = "questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text)
+    explanation: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(String(16), default="manual")  # manual|ai_assisted|ai_generated
+    # Live countdown. Any duration from 1 s to 99:59 chosen by the trainer; timestamps are server-side UTC.
+    time_limit_s: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime)
+    closes_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    assessment: Mapped[Assessment] = relationship(back_populates="questions")
+    options: Mapped[list["AnswerOption"]] = relationship(
+        back_populates="question", cascade="all, delete-orphan", order_by="AnswerOption.position"
+    )
+
+
+class AnswerOption(Base):
+    __tablename__ = "answer_options"
+    __table_args__ = (UniqueConstraint("question_id", "position", name="uq_option_position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(String(500))
+    is_correct: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Random token; reveals nothing about correctness.
+    qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
+
+    question: Mapped[Question] = relationship(back_populates="options")
+
+    @property
+    def letter(self) -> str:
+        return chr(65 + self.position)
+
+
+class Submission(Base):
+    __tablename__ = "submissions"
+    __table_args__ = (UniqueConstraint("student_id", "question_id", name="uq_one_answer_per_question"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    option_id: Mapped[int] = mapped_column(ForeignKey("answer_options.id", ondelete="CASCADE"))
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    is_correct: Mapped[bool] = mapped_column(Boolean)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    channel: Mapped[str] = mapped_column(String(16), default="camera")  # camera|link|scanner
+
+    option: Mapped[AnswerOption] = relationship()
+    student: Mapped[User] = relationship()
+
+
+class MeetingRoom(Base):
+    __tablename__ = "meeting_rooms"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    room_number: Mapped[str] = mapped_column(String(32), unique=True)
+    floor: Mapped[str | None] = mapped_column(String(32))
+    capacity: Mapped[int] = mapped_column(Integer)
+    facilities: Mapped[list] = mapped_column(JSON, default=list)
+    image_path: Mapped[str | None] = mapped_column(String(255))
+    qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class RoomBooking(Base):
+    __tablename__ = "room_bookings"
+    __table_args__ = (
+        CheckConstraint("end_at > start_at", name="ck_booking_interval"),
+        Index("ix_booking_room_time", "room_id", "start_at", "end_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int] = mapped_column(ForeignKey("meeting_rooms.id", ondelete="CASCADE"))
+    purpose: Mapped[str] = mapped_column(String(200))
+    organizer: Mapped[str | None] = mapped_column(String(120))
+    attendees: Mapped[int | None] = mapped_column(Integer)
+    start_at: Mapped[datetime] = mapped_column(DateTime)
+    end_at: Mapped[datetime] = mapped_column(DateTime)
+    status: Mapped[str] = mapped_column(String(16), default="confirmed")  # confirmed|cancelled
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    # Snapshot of who booked it, so history stays accurate if the account is later renamed or re-roled.
+    booked_by_name: Mapped[str | None] = mapped_column(String(120))
+    booked_by_role: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    room: Mapped[MeetingRoom] = relationship()
+    creator: Mapped[User] = relationship(foreign_keys=[created_by])
+    canceller: Mapped[User | None] = relationship(foreign_keys=[cancelled_by])
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[dict | list | str | int | float | bool | None] = mapped_column(JSON)
+
+
+class ActivityLog(Base):
+    __tablename__ = "activity_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    entity_type: Mapped[str | None] = mapped_column(String(32))
+    entity_id: Mapped[str | None] = mapped_column(String(64))
+    summary: Mapped[str] = mapped_column(String(300))
+    details: Mapped[dict | None] = mapped_column(JSON)
+    ip_address: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+    actor: Mapped[User | None] = relationship()
+
+
+class ImportBatch(Base):
+    """One bulk employee import: who ran it, when, from where, and what happened to every row (no passwords)."""
+    __tablename__ = "import_batches"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    source: Mapped[str] = mapped_column(String(16))            # csv | xlsx | google_sheets
+    filename: Mapped[str | None] = mapped_column(String(255))
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    created: Mapped[int] = mapped_column(Integer, default=0)
+    updated: Mapped[int] = mapped_column(Integer, default=0)
+    linked: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    rejected: Mapped[int] = mapped_column(Integer, default=0)
+    results: Mapped[list] = mapped_column(JSON, default=list)        # [{row, status, employee_id, ...}]
+    rejected_rows: Mapped[list] = mapped_column(JSON, default=list)  # [{row, values, errors}]
+
+    actor: Mapped[User | None] = relationship()
+
+
+class StudentProfile(Base):
+    """QR identity for a student login (created only when an administrator approves a submission)."""
+    __tablename__ = "student_profiles"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    student_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    full_name: Mapped[str] = mapped_column(String(120))
+    program: Mapped[str] = mapped_column(String(120))
+    batch: Mapped[str | None] = mapped_column(String(60))
+    institution: Mapped[str | None] = mapped_column(String(160))
+    roll_number: Mapped[str | None] = mapped_column(String(40), index=True)
+    phone: Mapped[str | None] = mapped_column(String(40))          # confidential: never public
+    photo_path: Mapped[str | None] = mapped_column(String(255))
+    show_photo_public: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    user: Mapped[User] = relationship()
+
+
+class CollectionForm(Base):
+    """A shareable request for onboarding details (built-in form and/or a Google Form responder link)."""
+    __tablename__ = "collection_forms"
+    __table_args__ = (CheckConstraint("audience IN ('employee','student')", name="ck_collection_audience"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    audience: Mapped[str] = mapped_column(String(16), index=True)   # fixed at creation; decides the account role
+    title: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str | None] = mapped_column(Text)
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
+    status: Mapped[str] = mapped_column(String(16), default="open")  # open | closed
+    field_config: Mapped[dict] = mapped_column(JSON, default=dict)  # field -> required | optional | hidden
+    deadline: Mapped[datetime | None] = mapped_column(DateTime)
+    max_responses: Mapped[int | None] = mapped_column(Integer)
+    google_form_url: Mapped[str | None] = mapped_column(String(500))
+    google_sheet_url: Mapped[str | None] = mapped_column(String(500))
+    revocations: Mapped[int] = mapped_column(Integer, default=0)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    submissions: Mapped[list["FormSubmission"]] = relationship(back_populates="form", cascade="all, delete-orphan",
+                                                                passive_deletes=True)
+
+
+class FormSubmission(Base):
+    """Details received through a collection form. Private: visible to administrators only."""
+    __tablename__ = "form_submissions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    form_id: Mapped[int] = mapped_column(ForeignKey("collection_forms.id", ondelete="CASCADE"), index=True)
+    reference: Mapped[str] = mapped_column(String(16), unique=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|approved|rejected
+    source: Mapped[str] = mapped_column(String(16), default="form")                 # form | file | google_form
+    source_ref: Mapped[str | None] = mapped_column(String(80), index=True)
+    values: Mapped[dict] = mapped_column(JSON, default=dict)
+    errors: Mapped[list] = mapped_column(JSON, default=list)
+    duplicates: Mapped[list] = mapped_column(JSON, default=list)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    photo_path: Mapped[str | None] = mapped_column(String(255))     # PRIVATE store until approval
+    photo_public: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    review_note: Mapped[str | None] = mapped_column(String(300))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"))
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("student_profiles.id", ondelete="SET NULL"))
+
+    form: Mapped[CollectionForm] = relationship(back_populates="submissions")
+    reviewer: Mapped[User | None] = relationship(foreign_keys=[reviewed_by])
+
+
+class PhotoRequest(Base):
+    """An employee's request to change their profile photo. The QR token never changes."""
+    __tablename__ = "photo_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id", ondelete="CASCADE"), index=True)
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    photo_path: Mapped[str | None] = mapped_column(String(255))     # PRIVATE store until approval
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|approved|rejected|cancelled
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    employee: Mapped[Employee] = relationship()
+
+
+# =========================================================================== help desk, monitoring & incidents
+TICKET_STATUSES = ("open", "assigned", "in_progress", "waiting_user", "resolved", "closed", "reopened")
+INCIDENT_STATUSES = ("open", "investigating", "fix_in_progress", "fixed_pending_verification", "resolved", "closed",
+                     "reopened")
+
+
+class Incident(Base):
+    """One underlying system problem. Many error events and many user tickets can point at the same incident, so a
+    recurring failure is tracked once while every user keeps their own conversation."""
+    __tablename__ = "incidents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    fingerprint: Mapped[str | None] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    category: Mapped[str] = mapped_column(String(32), index=True)
+    module: Mapped[str] = mapped_column(String(32), index=True)
+    severity: Mapped[str] = mapped_column(String(16), default="medium")       # low | medium | high | critical
+    status: Mapped[str] = mapped_column(String(32), default="open", index=True)
+    source: Mapped[str] = mapped_column(String(16), default="backend")         # backend | frontend | monitor | user
+    occurrences: Mapped[int] = mapped_column(Integer, default=0)
+    first_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    last_seen: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    affected_versions: Mapped[list] = mapped_column(JSON, default=list)
+    fixed_version: Mapped[str | None] = mapped_column(String(32))
+    root_cause: Mapped[str | None] = mapped_column(Text)                       # verified cause, written by a person
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+    verification_evidence: Mapped[str | None] = mapped_column(Text)
+    ai_analysis: Mapped[dict | None] = mapped_column(JSON)                     # suspected only - never "verified"
+    ai_analysed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reopen_count: Mapped[int] = mapped_column(Integer, default=0)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    assignee: Mapped[User | None] = relationship()
+    notes: Mapped[list["IncidentNote"]] = relationship(back_populates="incident", cascade="all, delete-orphan",
+                                                       order_by="IncidentNote.id")
+
+
+class IncidentNote(Base):
+    __tablename__ = "incident_notes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("incidents.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    kind: Mapped[str] = mapped_column(String(16), default="note")    # note | status | fix | verification | ai | system
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    incident: Mapped[Incident] = relationship(back_populates="notes")
+    author: Mapped[User | None] = relationship()
+
+
+class ErrorEvent(Base):
+    """A sanitized error occurrence (no passwords, tokens, keys, GPS or request bodies)."""
+    __tablename__ = "error_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    source: Mapped[str] = mapped_column(String(16), index=True)        # backend | frontend | monitor | integration
+    category: Mapped[str] = mapped_column(String(32), index=True)
+    module: Mapped[str] = mapped_column(String(32), index=True)
+    severity: Mapped[str] = mapped_column(String(16), default="medium")
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    method: Mapped[str | None] = mapped_column(String(8))
+    path: Mapped[str | None] = mapped_column(String(200))              # templated: ids and tokens replaced
+    message: Mapped[str] = mapped_column(String(500))
+    stack: Mapped[str | None] = mapped_column(Text)
+    request_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    app_version: Mapped[str | None] = mapped_column(String(32))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    user_role: Mapped[str | None] = mapped_column(String(16))
+    fingerprint: Mapped[str] = mapped_column(String(64), index=True)
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), index=True)
+
+
+class RecoveryEvent(Base):
+    __tablename__ = "recovery_events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    kind: Mapped[str] = mapped_column(String(32), index=True)   # ai_fallback | retry | frontend_recovery | restart ...
+    component: Mapped[str] = mapped_column(String(32), index=True)
+    outcome: Mapped[str] = mapped_column(String(16), index=True)  # recovered | failed | gave_up
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    detail: Mapped[str | None] = mapped_column(String(500))
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"))
+
+
+class HealthSample(Base):
+    __tablename__ = "health_samples"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    component: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(16))     # operational | degraded | unavailable | not_configured | unknown
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    detail: Mapped[str | None] = mapped_column(String(500))
+    trigger: Mapped[str] = mapped_column(String(16), default="scheduled")   # scheduled | manual
+
+
+class SupportTicket(Base):
+    __tablename__ = "support_tickets"
+    __table_args__ = (UniqueConstraint("requester_id", "client_token", name="uq_ticket_client_token"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    number: Mapped[str] = mapped_column(String(16), unique=True, index=True)
+    requester_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    requester_role: Mapped[str | None] = mapped_column(String(16), index=True)
+    guest_name: Mapped[str | None] = mapped_column(String(120))        # sign-in page requests (no account session)
+    guest_contact: Mapped[str | None] = mapped_column(String(160))
+    subject: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(32), index=True)
+    module: Mapped[str] = mapped_column(String(32), index=True)
+    priority: Mapped[str] = mapped_column(String(16), default="normal", index=True)   # low|normal|high|critical
+    status: Mapped[str] = mapped_column(String(16), default="open", index=True)
+    team: Mapped[str] = mapped_column(String(16), default="admin", index=True)   # admin | trainer | technical | ai
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    routing_reason: Mapped[str | None] = mapped_column(String(300))
+    related_assessment_id: Mapped[int | None] = mapped_column(ForeignKey("assessments.id", ondelete="SET NULL"))
+    incident_id: Mapped[int | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"), index=True)
+    diagnostics: Mapped[dict | None] = mapped_column(JSON)              # sanitized
+    source: Mapped[str] = mapped_column(String(16), default="app")      # app | assistant | login | automatic
+    client_token: Mapped[str | None] = mapped_column(String(64))       # idempotency: one ticket per submit
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    first_response_at: Mapped[datetime | None] = mapped_column(DateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reopen_count: Mapped[int] = mapped_column(Integer, default=0)
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    rating: Mapped[int | None] = mapped_column(Integer)
+    rating_comment: Mapped[str | None] = mapped_column(String(1000))
+    resolution_confirmed: Mapped[bool | None] = mapped_column(Boolean)
+
+    requester: Mapped[User | None] = relationship(foreign_keys=[requester_id])
+    assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
+    incident: Mapped[Incident | None] = relationship()
+    messages: Mapped[list["TicketMessage"]] = relationship(back_populates="ticket", cascade="all, delete-orphan",
+                                                           order_by="TicketMessage.id")
+    attachments: Mapped[list["TicketAttachment"]] = relationship(back_populates="ticket",
+                                                                 cascade="all, delete-orphan",
+                                                                 order_by="TicketAttachment.id")
+
+
+class TicketMessage(Base):
+    __tablename__ = "ticket_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id", ondelete="CASCADE"), index=True)
+    author_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    author_role: Mapped[str | None] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(16), default="message")   # message | status | system
+    internal: Mapped[bool] = mapped_column(Boolean, default=False)       # private note: support staff only
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    ticket: Mapped[SupportTicket] = relationship(back_populates="messages")
+    author: Mapped[User | None] = relationship()
+
+
+class TicketAttachment(Base):
+    __tablename__ = "ticket_attachments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    ticket_id: Mapped[int] = mapped_column(ForeignKey("support_tickets.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("ticket_messages.id", ondelete="SET NULL"))
+    uploaded_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    path: Mapped[str] = mapped_column(String(255))           # private storage, never under /uploads
+    filename: Mapped[str] = mapped_column(String(160))
+    size: Mapped[int] = mapped_column(Integer)
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    ticket: Mapped[SupportTicket] = relationship(back_populates="attachments")
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str | None] = mapped_column(String(500))
+    link: Mapped[str | None] = mapped_column(String(200))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    user_role: Mapped[str | None] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(16), index=True)        # feedback | feature
+    module: Mapped[str] = mapped_column(String(32), default="general")
+    rating: Mapped[int | None] = mapped_column(Integer)
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="new")   # new | reviewed | planned | done | declined
+    admin_note: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+    user: Mapped[User | None] = relationship()

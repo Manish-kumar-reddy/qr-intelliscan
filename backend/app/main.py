@@ -1,0 +1,276 @@
+"""QR IntelliScan API entry point."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+import traceback
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import select
+
+from .config import APP_VERSION, BACKEND_DIR, get_settings
+from .database import SessionLocal, create_schema
+from .models import User
+from .routers import (
+    assessments, attendance, auth, collect, company, employee_import, employees, help, misc, public, rooms, support,
+    system, users,
+)
+from .security import verify_password
+from .services import health as health_svc
+from .services import monitor_sync, monitoring
+from .services.ai import AIError
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s [%(request_id)s]: %(message)s")
+for _h in logging.getLogger().handlers:
+    _h.addFilter(monitoring.RequestIdFilter())
+log = logging.getLogger("qr_intelliscan")
+for _noisy in ("google_genai", "google_genai.models", "httpx"):      # request lines only at WARNING (never keys)
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+settings = get_settings()
+
+
+def bootstrap() -> None:
+    from .migrate_legacy import migrate
+    from .seed import seed
+
+    create_schema()
+    with SessionLocal() as db:
+        if settings.legacy_db.exists():
+            stats = migrate(db, settings.legacy_db)
+            log.info("Legacy migration: %s", stats)
+        if settings.should_seed_demo:
+            seed(db)
+        if settings.is_production:
+            # The published default demo password, or a short DEMO_PASSWORD, must never protect an admin in
+            # production. A long random DEMO_PASSWORD (dummy-data trial deployments) is a real secret and is allowed.
+            known = ["Demo12345"] + ([settings.demo_password] if len(settings.demo_password) < 16 else [])
+            weak = [u.username for u in db.scalars(select(User).where(User.role == "admin", User.is_active.is_(True)))
+                    if any(verify_password(pw, u.password_hash) for pw in known)]
+            if weak:
+                raise RuntimeError(f"Refusing to start in production: admin account(s) {weak} still use the demo "
+                                   "password. Reset them with `python -m app.manage reset-password <user>`.")
+        # errors stored on disk while the database was unavailable, and outages seen by the independent monitor
+        try:
+            n = monitoring.import_pending(db)
+            m = monitor_sync.sync(db)
+            purged = monitoring.purge_old(db)
+            db.commit()
+            if n or m["imported"]:
+                log.warning("Imported %s pending error(s) and %s monitor event(s)", n, m["imported"])
+            if any(purged.values()):
+                log.info("Retention clean-up: %s", purged)
+        except Exception:
+            db.rollback()
+            log.exception("Startup sync of monitoring data failed")
+    if not settings.public_app_url:
+        log.warning("PUBLIC_APP_URL is not set - QR codes will use the browser origin. Set it before printing QRs.")
+
+
+async def _timed_ticker(stop: asyncio.Event) -> None:
+    """Advance automatic timed assessments every second, independent of any open browser.
+    (Every read and every answer submission also advances them first, so this is a second line of defence.)"""
+    def tick() -> int:
+        with SessionLocal() as db:
+            return assessments.advance_due(db)
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(tick)
+            health_svc.BACKGROUND["ticker_last"] = time.monotonic()
+        except Exception as exc:  # never let the ticker die
+            log.exception("Timed assessment ticker failed")
+            monitoring.record_error(source="backend", category="background_task", module="timers", severity="high",
+                                    message=f"Assessment timer ticker failed: {type(exc).__name__}: {exc}",
+                                    stack=traceback.format_exc())
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=1.0)
+        except asyncio.TimeoutError:
+            pass
+
+
+async def _health_loop(stop: asyncio.Event) -> None:
+    """Scheduled health checks (no Gemini calls - those are made only by Run diagnostics), import of monitor events,
+    and retention clean-up. A failing check opens an incident; recovery is recorded when it passes again."""
+    def run() -> None:
+        with SessionLocal() as db:
+            try:
+                health_svc.run_all(db, trigger="scheduled")
+                monitor_sync.sync(db)
+                monitoring.import_pending(db)
+                if int(time.time()) % 3600 < settings.health_interval_s:
+                    monitoring.purge_old(db)
+                    from .services import support_retention
+                    support_retention.purge(db)
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+    await asyncio.sleep(5)
+    while not stop.is_set():
+        try:
+            await asyncio.to_thread(run)
+        except Exception as exc:
+            log.exception("Health monitor loop failed")
+            monitoring.record_error(source="backend", category="background_task", module="monitoring",
+                                    severity="high", message=f"Health loop failed: {type(exc).__name__}: {exc}",
+                                    stack=traceback.format_exc())
+        health_svc.BACKGROUND["health_loop_last"] = time.monotonic()
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=max(15, settings.health_interval_s))
+        except asyncio.TimeoutError:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    monitoring.configure_logging()
+    bootstrap()
+    stop = asyncio.Event()
+    # Tests freeze the clock per request, so the wall-clock ticker and the health loop are disabled there.
+    tasks = [asyncio.create_task(_timed_ticker(stop)), asyncio.create_task(_health_loop(stop))] \
+        if settings.app_env.lower() != "test" else []
+    log.info("QR IntelliScan %s started (%s)", APP_VERSION, settings.app_env)
+    yield
+    stop.set()
+    for task in tasks:
+        await task
+
+
+app = FastAPI(
+    title="QR IntelliScan API",
+    version=APP_VERSION,
+    description="AI-powered QR identity, attendance, assessments and meeting-room booking. "
+                "Authenticate via POST /api/auth/login and use the token with the Authorize button.",
+    lifespan=lifespan,
+)
+app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization",
+                                                                                         "Content-Type",
+                                                                                         "X-App-Origin",
+                                                                                         "X-Request-ID"],
+                   expose_headers=["X-Request-ID"])
+
+_RID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+
+
+@app.middleware("http")
+async def observe(request: Request, call_next):
+    """Correlation id, response time and capture of unhandled exceptions (answered as a JSON 500 with the
+    reference, never a stack trace)."""
+    rid = request.headers.get("x-request-id", "")
+    rid = rid if _RID.match(rid) else uuid.uuid4().hex[:16]
+    token = monitoring.request_id_var.set(rid)
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        category, module, severity = monitoring.classify_exception(exc, request.url.path)
+        log.exception("Unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
+        user_role = None
+        rec = await asyncio.to_thread(
+            monitoring.record_error, source="backend", category=category, module=module, severity=severity,
+            message=f"{type(exc).__name__}: {exc}", stack="".join(traceback.format_exception(exc)), status_code=500,
+            method=request.method, path=request.url.path, request_id=rid, user_role=user_role)
+        response = JSONResponse({"detail": "The server encountered an error. It was recorded automatically "
+                                           f"(reference {rid}).", "reason": "server_error", "request_id": rid,
+                                 "incident": rec.get("incident")}, status_code=500)
+    finally:
+        monitoring.request_id_var.reset(token)
+    ms = (time.perf_counter() - started) * 1000
+    monitoring.record_request(request.url.path, response.status_code, ms)
+    response.headers["X-Request-ID"] = rid
+    return response
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
+# --------------------------------------------------------------------------- consistent error format
+@app.exception_handler(HTTPException)
+async def http_error(_: Request, exc: HTTPException):
+    if isinstance(exc.detail, dict):
+        body = {"detail": exc.detail.get("message", "Request failed"), **exc.detail}
+    else:
+        body = {"detail": exc.detail}
+    return JSONResponse(body, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    first = errors[0] if errors else {}
+    loc = " → ".join(str(x) for x in first.get("loc", []) if x not in ("body", "query", "path"))
+    msg = str(first.get("msg", "Invalid input")).removeprefix("Value error, ")
+    return JSONResponse({"detail": f"{loc}: {msg}" if loc else msg, "errors": [
+        {"loc": e.get("loc"), "msg": e.get("msg")} for e in errors]}, status_code=422)
+
+
+@app.exception_handler(AIError)
+async def ai_error(_: Request, exc: AIError):
+    return JSONResponse({"detail": exc.message, "reason": "ai_unavailable"}, status_code=exc.status_code)
+
+
+# --------------------------------------------------------------------------- routes
+for r in (auth, users, employees, employee_import, collect, public, company, attendance, assessments, rooms, misc,
+          support, help, system):
+    app.include_router(r.router)
+app.include_router(collect.public_router)
+
+@app.get("/uploads/{rel:path}", include_in_schema=False)
+def uploads(rel: str):
+    """Public uploads (approved photos, logos). A file missing on this server's disk (e.g. after a cloud restart)
+    is restored from the permanent store. Pending photos live elsewhere and are never served here."""
+    from .services import storage
+    p = storage.ensure_local(rel, private=False)
+    if not p:
+        raise HTTPException(404, "Not found")
+    return FileResponse(p, headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/api/health", tags=["Public"], summary="Liveness: the API process answers")
+def health():
+    return {"status": "ok", "environment": settings.app_env, "version": APP_VERSION}
+
+
+@app.get("/api/health/ready", tags=["Public"], summary="Readiness: the API can query its database")
+def ready():
+    """Used by the independent monitor. Reveals only up/down, never configuration."""
+    from sqlalchemy import text as sql_text
+
+    from .database import engine
+    try:
+        with engine.connect() as c:
+            c.execute(sql_text("SELECT 1"))
+    except Exception:
+        return JSONResponse({"status": "degraded", "database": "unavailable", "version": APP_VERSION},
+                            status_code=503)
+    return {"status": "ok", "database": "ok", "version": APP_VERSION}
+
+
+# Serve the production frontend build from the same origin when it exists (single-service deploy).
+FRONTEND_DIST = (BACKEND_DIR.parent / "frontend" / "dist").resolve()
+if FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith(("api/", "uploads/", "docs", "openapi.json")):
+            raise HTTPException(404, "Not found")
+        target = (FRONTEND_DIST / path).resolve()
+        if path and FRONTEND_DIST in target.parents and target.is_file():
+            return FileResponse(target)
+        return FileResponse(FRONTEND_DIST / "index.html")
