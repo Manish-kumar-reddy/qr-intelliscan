@@ -19,6 +19,15 @@ QR IntelliScan is a full-stack workplace platform built around QR codes:
 
 ---
 
+**Documentation:**
+- [Complete guide](docs/PROJECT_COMPLETE_GUIDE.md)
+- [Source code map](docs/SOURCE_CODE_MAP.md)
+- [Database and API](docs/DATABASE_AND_API_GUIDE.md)
+- [Programming concepts](docs/PROGRAMMING_CONCEPTS.md)
+- [Viva Q&A](docs/TECHNICAL_VIVA.md)
+- [Live demo guide](docs/LIVE_DEMO_GUIDE.md)
+- [Cloud deployment](docs/DEPLOYMENT.md)
+
 ## 1. Quick start (macOS)
 
 Requirements: Python 3.11+, Node 18+ (20+ recommended), and optionally [Ollama](https://ollama.com) for free local AI.
@@ -84,7 +93,7 @@ qr-intelliscan/
 │   │   ├── migrate_legacy.py   # one-time import from the original prototype DB
 │   │   ├── seed.py             # development demo data
 │   │   └── manage.py           # CLI: create-admin, reset-password, list-users
-│   └── tests/                  # pytest suite (68 tests)
+│   └── tests/                  # pytest suite (362 tests, SQLite and PostgreSQL)
 └── frontend/
     ├── vite.config.js          # /api and /uploads proxy, optional HTTPS
     └── src/
@@ -1043,15 +1052,17 @@ The tests cover:
     small to decode is not counted as a second code. The screen layout's minimum code gap is designed to make that
     unlikely.
   - Dedicated USB or Bluetooth scanners were not tested; *keyboard-wedge* mode follows the standard behaviour of typing the payload then pressing Enter.
-- **SQLite** suits a single server instance. For multiple instances, move to PostgreSQL by setting `DATABASE_URL`. The overlap triggers are SQLite-specific, though the same check is also done in application code.
+- **SQLite** suits a single server instance. For multiple instances, move to PostgreSQL by setting `DATABASE_URL`. The cloud deployment already does: PostgreSQL has its own overlap trigger, and the same check is also done in application code.
 - **Login throttling is in-memory, per process.**
 - **Live timers rely on the server clock.** Devices correct their own clock offset, so device clock drift does not
   matter. A student whose network is slow may see the Submit button still enabled for a moment after the server's
   deadline, but the server's receive time is what counts.
 - **Small local AI models can make factual mistakes.** Every AI output passes through human review before it takes effect.
-- **Gemini was verified with a placeholder key only.** Google's endpoint answered and the invalid-key handling
-  worked. Answer quality with a real key still needs checking with `scripts.gemini_check` after you add yours.
-  Free-tier limits vary by model and project, so adjust `GEMINI_MAX_RPM` and `GEMINI_MAX_RPD` if Google reports 429s.
+- **Gemini free tier is sometimes overloaded.** With the real key on the deployed site, Google returned HTTP 503
+  for some models at busy times. The app tries every free-tier model in the chain, with bounded retries. It names
+  the model that answered, and computes simple arithmetic locally. If every model is busy, it says so clearly.
+  Free-tier limits vary by model and project, so adjust `GEMINI_MAX_RPM` and `GEMINI_MAX_RPD` if Google reports
+  429s.
 - **Google Sheets import was tested against a mocked Google API**, not a real service account. The Apps Script for
   the Google Form was not executed. Photo import from Drive is best-effort; if it fails, the employee is still
   imported and a note is added.

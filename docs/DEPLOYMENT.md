@@ -24,6 +24,9 @@ so the app stays within the 750 free instance hours, which all free services sha
 - AI: Gemini on the free tier (`AI_PROVIDER=gemini`). Ollama cannot run on a free cloud instance, so
   `AI_PRIVATE_PROVIDER=none` and `AI_FALLBACK_PROVIDER=none`. Private-data AI tasks therefore stay off in the cloud
   and fall back to the guides, so no private data is sent to Gemini.
+- Gemini models: `AI_MODEL` is tried first, then every default free-tier model (`gemini-3.5-flash-lite`,
+  `gemini-3.1-flash-lite`, `gemini-3.8-flash`, `gemma-4-26b-a4b-it`), skipping any that is cooling down after a
+  503/504/429. Each response names the model that answered. Simple arithmetic distractors never call Gemini.
 - Google Sheets: the service-account key is a Render **secret file** (`/etc/secrets/service-account.json`), never in Git.
 - Monitoring: the in-app health checks and incidents work (System Health page). The macOS launchd monitor
   (`backend/monitor`) is for the local install only.
