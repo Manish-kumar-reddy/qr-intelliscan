@@ -107,6 +107,16 @@ account (well under the 100-user limit), so publishing it **In production withou
 "unverified app" screen appears only to the administrator while authorising. Verification would require a domain
 you own (a purchase - out of the ₹0 budget).
 
+### Rotating the Gmail authorisation (done 10 December 2026 after publishing)
+
+The OAuth app is **In production** and was re-authorised, so the refresh token no longer expires after 7 days. To
+rotate it in future (revoked access, new sender account):
+1. `cd backend && .venv/bin/python -m scripts.gmail_authorize --client-file <client_secret.json> --write-env`
+   - this also writes `MAIL_ALLOWED_RECIPIENTS=<sender>` (test mode) into `backend/.env`; clear that line again
+   for real onboarding.
+2. Copy only `GMAIL_REFRESH_TOKEN` from the Keychain to the Render backend (Environment) and restart it.
+3. Compare values by hash, never by printing them; then **Check connection (sends nothing)** in the app.
+
 ### How problems are reported
 
 - At every backend start the server checks the Gmail authorisation (no e-mail is sent). A failure, and any failed
