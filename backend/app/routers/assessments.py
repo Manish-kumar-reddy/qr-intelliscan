@@ -17,8 +17,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import SessionLocal, get_db
-from ..models import AnswerOption, Assessment, Question, Submission, User
+from ..models import AnswerOption, Assessment, Question, RescanGrant, Submission, User
 from ..security import get_current_user, require_roles, require_staff_trainer
+from ..services import assessment_sessions as sess
 from ..services import distractors as dx
 from ..services import question_gen as qgen
 from ..services.ai import AIError, ai_status, generate_structured
@@ -214,7 +215,11 @@ def advance(a: Assessment, at: datetime) -> bool:
     the next request, or after the server was idle - closing the browser cannot pause or reset anything.
     Returns True if anything changed. Idempotent, so concurrent callers converge on the same values.
     """
-    if a.delivery != "timed" or a.status != "published":
+    if a.status != "published":
+        return False
+    if a.delivery == "live":
+        return _close_finished_live(a, at)
+    if a.delivery != "timed":
         return False
     start = timed_start(a)
     if start is None or at < start or not a.questions:
@@ -243,6 +248,19 @@ def advance(a: Assessment, at: datetime) -> bool:
     return True
 
 
+def _close_finished_live(a: Assessment, at: datetime) -> bool:
+    """A trainer-paced session is complete once every question has run and its countdown has ended: close it, so it
+    never stays "Live" with nothing left to run (it can then be run again as a new session)."""
+    if not a.questions or any(q.closes_at is None or q.closes_at > at for q in a.questions):
+        return False
+    last = max(q.closes_at for q in a.questions)
+    a.status = "closed"
+    if not a.ends_at or a.ends_at > last:
+        a.ends_at = last
+    log.info("Live assessment %s closed: all %d questions have ended", a.id, len(a.questions))
+    return True
+
+
 def _sync(db: Session, a: Assessment, at: datetime | None = None) -> None:
     if advance(a, at or now_utc()):
         db.commit()
@@ -258,11 +276,11 @@ def advance_due(db: Session, at: datetime | None = None) -> int:
     changed = 0
     soonest: datetime | None = None
     for a in db.scalars(select(Assessment).options(selectinload(Assessment.questions))
-                        .where(Assessment.delivery == "timed", Assessment.status == "published")):
+                        .where(Assessment.delivery.in_(TIMED_MODES), Assessment.status == "published")):
         changed += advance(a, at)
         if a.status != "published":
             continue
-        start = timed_start(a)
+        start = timed_start(a) if a.delivery == "timed" else None
         due = start if start and start > at else min((q.closes_at for q in a.questions
                                                       if q.closes_at and q.closes_at > at), default=None)
         if due and (soonest is None or due < soonest):
@@ -308,11 +326,51 @@ def _stats(db: Session, ids: list[int]) -> dict[int, tuple[int, int, int]]:
         .where(Submission.assessment_id.in_(ids)).group_by(Submission.assessment_id))}
 
 
-def summary_out(db: Session, a: Assessment, stats: tuple[int, int, int] | None = None) -> dict:
+def actions_for(a: Assessment, at: datetime | None = None) -> list[str]:
+    """What a trainer can do with this session right now - the single source for the buttons on every screen."""
+    at = at or now_utc()
+    st = state_of(a, at)
+    started = [q for q in a.questions if q.opened_at]
+    acts: list[str] = []
+    if a.status == "draft":
+        acts += ["edit", "publish"]
+    elif st in ("scheduled", "active"):
+        if a.delivery == "timed":
+            acts.append("open_live")
+        elif not started:
+            acts.append("run_live")
+        else:
+            acts.append("resume_live")
+        acts.append("close")
+    else:
+        acts.append("run_again")
+    if a.status != "draft":
+        acts += ["results", "sessions"]
+    acts.append("duplicate")
+    return acts
+
+
+def live_progress(a: Assessment, at: datetime | None = None) -> dict:
+    at = at or now_utc()
+    return {"total": len(a.questions), "started": sum(1 for q in a.questions if q.opened_at),
+            "ended": sum(1 for q in a.questions if question_phase(q, at) == "ended"),
+            "running": next((q.position + 1 for q in a.questions if question_phase(q, at) == "running"), None)}
+
+
+def summary_out(db: Session, a: Assessment, stats: tuple[int, int, int] | None = None,
+                session_count: int | None = None) -> dict:
     if stats is None:
         stats = _stats(db, [a.id]).get(a.id, (0, 0, 0))
+    if session_count is None:
+        key = sess.series_key(a)
+        session_count = db.scalar(select(func.count(Assessment.id)).where(
+            (Assessment.series_id == key) | (Assessment.id == key))) or 1
     subs, students, correct = stats
+    at = now_utc()
     return {
+        "series_id": sess.series_key(a), "session_no": a.session_no or 1, "session_label": a.session_label,
+        "session_count": session_count, "audience": a.audience, "audience_summary": sess.audience_summary(a),
+        "actions": actions_for(a, at), "live_progress": live_progress(a, at),
         "id": a.id, "title": a.title, "description": a.description, "topic": a.topic, "difficulty": a.difficulty,
         "creation_mode": a.creation_mode, "status": a.status, "state": state_of(a), "delivery": a.delivery,
         "starts_at": iso_utc(a.starts_at), "ends_at": iso_utc(a.ends_at), "results_released": a.results_released,
@@ -355,7 +413,8 @@ def list_assessments(user: User = Depends(get_current_user), db: Session = Depen
             stmt = stmt.where(Assessment.created_by == user.id)
         items = list(db.scalars(stmt.options(selectinload(Assessment.questions), selectinload(Assessment.creator))))
         stats = _stats(db, [a.id for a in items])
-        return [summary_out(db, a, stats.get(a.id, (0, 0, 0))) for a in items]
+        counts = Counter(sess.series_key(a) for a in db.scalars(select(Assessment)))
+        return [summary_out(db, a, stats.get(a.id, (0, 0, 0)), counts.get(sess.series_key(a), 1)) for a in items]
     if user.role != "student":
         raise HTTPException(403, "Assessments are available to trainers and students.")
     out = []
@@ -363,11 +422,14 @@ def list_assessments(user: User = Depends(get_current_user), db: Session = Depen
                            .where(Submission.student_id == user.id).group_by(Submission.assessment_id)).all())
     for a in db.scalars(select(Assessment).where(Assessment.status != "draft").order_by(Assessment.starts_at.desc())
                         .options(selectinload(Assessment.questions), selectinload(Assessment.creator))):
+        if not sess.is_participant(db, a, user):
+            continue
         out.append({
             "id": a.id, "title": a.title, "description": a.description, "topic": a.topic,
             "difficulty": a.difficulty, "state": state_of(a), "starts_at": iso_utc(a.starts_at),
             "ends_at": iso_utc(a.ends_at), "question_count": len(a.questions), "answered": mine.get(a.id, 0),
             "results_released": a.results_released, "created_by": a.creator.full_name if a.creator else None,
+            "session_no": a.session_no or 1, "session_label": a.session_label,
         })
     return out
 
@@ -524,7 +586,7 @@ def _results(db: Session, a: Assessment) -> dict:
         questions.append(qs)
     n = len(subs)
     correct = sum(int(s.is_correct) for s in subs)
-    total_students = db.scalar(select(func.count(User.id)).where(User.role == "student", User.is_active.is_(True)))
+    total_students = sess.participant_count(db, a)
     return {
         "assessment": summary_out(db, a), "generated_at": iso_utc(now_utc()),
         "total_students": total_students, "participants": len(students), "submissions": n,
@@ -575,54 +637,127 @@ def _option_from_payload(db: Session, payload: str) -> AnswerOption:
     return o
 
 
-def _assert_open(a: Assessment) -> None:
+def _assert_open(a: Assessment, db: Session | None = None, q: Question | None = None,
+                 at: datetime | None = None) -> None:
     st = state_of(a)
     if st == "draft":
         raise HTTPException(404, "This assessment is not available.")
     if st == "scheduled":
         raise HTTPException(409, f"“{a.title}” has not started yet.")
     if st == "ended":
+        newer = None
+        if db is not None and a.series_id:
+            newer = db.scalar(select(Assessment).where(Assessment.series_id == a.series_id,
+                                                       Assessment.session_no > (a.session_no or 1),
+                                                       Assessment.status == "published")
+                              .order_by(Assessment.session_no.desc()).limit(1))
+        if newer is not None and state_of(newer) != "ended":
+            raise HTTPException(409, {"reason": "old_session", "message":
+                                      f"This QR code belongs to an earlier session of “{a.title}” (session "
+                                      f"{a.session_no}) and no longer accepts answers. Scan the codes shown for the "
+                                      f"current session."})
+        if q is not None and a.delivery in TIMED_MODES and question_phase(q, at) == "ended":
+            _assert_question_accepting(a, q, at or now_utc())         # "Time is up for question N" is more precise
         raise HTTPException(409, f"“{a.title}” has ended and no longer accepts answers.")
+
+
+def _accepting(a: Assessment, q: Question, at: datetime) -> bool:
+    """Whether this question takes answers from every participant at this instant."""
+    return state_of(a, at) == "active" and (a.delivery not in TIMED_MODES or question_phase(q, at) == "running")
+
+
+def _usable_grant(db: Session, user: User, a: Assessment, q: Question, at: datetime) -> RescanGrant | None:
+    """The student's approved, still-valid rescan permission for this question (expiring it if its time is over)."""
+    g = sess.find_open(db, user.id, q.id)
+    if g is None:
+        return None
+    accepting = _accepting(a, q, at)
+    sess.refresh(db, g, a, q, at, accepting)
+    return g if sess.grant_window_valid(g, a, q, at, accepting) else None
+
+
+def _scan_context(db: Session, payload: str, user: User, at: datetime):
+    """Shared checks for preview and submit, so what the student confirms is exactly what the server accepts."""
+    o = _option_from_payload(db, payload)
+    q = o.question
+    a = q.assessment
+    _sync(db, a, at)
+    if a.status == "draft":
+        raise HTTPException(404, "This assessment is not available.")
+    sess.assert_participant(db, a, user)
+    existing = db.scalar(select(Submission).where(Submission.student_id == user.id, Submission.question_id == q.id))
+    grant = _usable_grant(db, user, a, q, at)
+    if grant is None:
+        _assert_open(a, db, q, at)
+        _assert_question_accepting(a, q, at)
+    return o, q, a, existing, grant
+
+
+def _timing(q: Question, a: Assessment, grant: RescanGrant | None, at: datetime) -> dict | None:
+    if grant is not None and grant.window_until is not None:     # the student's own rescan window
+        start = grant.decided_at or at
+        return {"duration_s": max(1, int((grant.window_until - start).total_seconds())), "phase": "running",
+                "opened_at": iso_ms(start), "closes_at": iso_ms(grant.window_until),
+                "remaining_ms": max(0, int((grant.window_until - at).total_seconds() * 1000)), "individual": True}
+    if a.delivery in TIMED_MODES:
+        return {"duration_s": q.time_limit_s, **timing_out(q, at)}
+    return None
+
+
+def _duplicate_error(db: Session, user: User, q: Question, existing: Submission) -> HTTPException:
+    g = sess.find_open(db, user.id, q.id)
+    hint = (" Your rescan request is waiting for your trainer." if g is not None and g.status == "pending" else
+            " If you scanned the wrong code by mistake, use “Request rescan” and your trainer can allow one more scan.")
+    return HTTPException(409, {"reason": "duplicate",
+                               "message": f"You already answered question {q.position + 1} with option "
+                                          f"{existing.option.letter}. Answers cannot be changed.{hint}"})
 
 
 @router.get("/scan/preview", summary="Describe a scanned answer QR before submitting (student)")
 def scan_preview(payload: str, user: User = Depends(require_student), db: Session = Depends(get_db)):
-    o = _option_from_payload(db, payload)
-    q = o.question
-    a = q.assessment
     at = now_utc()
-    _sync(db, a, at)
-    _assert_open(a)
-    _assert_question_accepting(a, q, at)
-    existing = db.scalar(select(Submission).where(Submission.student_id == user.id, Submission.question_id == q.id))
+    o, q, a, existing, grant = _scan_context(db, payload, user, at)
+    db.commit()                                   # persists a lazily expired rescan permission
     return {
-        "server_now": iso_ms(at), "delivery": a.delivery,
-        "timing": {"duration_s": q.time_limit_s, **timing_out(q, at)} if a.delivery in TIMED_MODES else None,
-        "assessment": {"id": a.id, "title": a.title}, "question": {"id": q.id, "number": q.position + 1,
-                                                                  "text": q.text, "total": len(a.questions)},
+        "server_now": iso_ms(at), "delivery": a.delivery, "timing": _timing(q, a, grant, at),
+        "assessment": {"id": a.id, "title": a.title, "session_no": a.session_no or 1,
+                       "session_label": a.session_label},
+        "question": {"id": q.id, "number": q.position + 1, "text": q.text, "total": len(a.questions)},
         "option": {"letter": o.letter, "text": o.text},  # never includes correctness
         "already_answered": ({"letter": existing.option.letter, "text": existing.option.text,
                               "submitted_at": iso_utc(existing.submitted_at)} if existing else None),
+        "rescan": ({"id": grant.id, "window_until": iso_utc(grant.window_until)} if grant is not None else None),
     }
 
 
-@router.post("/scan", summary="Submit an answer by scanning an option QR (student)")
+@router.post("/scan", summary="Submit a confirmed answer (student)")
 def submit(body: ScanIn, request: Request, user: User = Depends(require_student), db: Session = Depends(get_db)):
-    o = _option_from_payload(db, body.qr_payload)
-    q = o.question
-    a = q.assessment
-    at = now_utc()  # one server timestamp decides both the deadline check and the recorded submission time
-    _sync(db, a, at)
-    _assert_open(a)
-    _assert_question_accepting(a, q, at)
-    existing = db.scalar(select(Submission).where(Submission.student_id == user.id, Submission.question_id == q.id))
-    if existing:
-        raise HTTPException(409, {"reason": "duplicate",
-                                  "message": f"You already answered question {q.position + 1} with option "
-                                             f"{existing.option.letter}. Answers cannot be changed."})
-    sub = Submission(assessment_id=a.id, question_id=q.id, option_id=o.id, student_id=user.id,
-                     is_correct=o.is_correct, submitted_at=at, channel=body.channel)
-    db.add(sub)
+    at = now_utc()  # one server timestamp decides the deadline checks and the recorded submission time
+    o, q, a, existing, grant = _scan_context(db, body.qr_payload, user, at)
+    if existing and grant is None:
+        raise _duplicate_error(db, user, q, existing)
+    if grant is not None:
+        # Exactly one more confirmed answer: the conditional UPDATE inside consume() lets only one request win.
+        if not sess.consume(db, grant, o, at):
+            db.rollback()
+            raise HTTPException(409, {"reason": "rescan_used", "message": "This rescan permission has already been "
+                                      "used or withdrawn."})
+        if existing:
+            previous = existing.option.letter
+            existing.option_id, existing.is_correct, existing.submitted_at, existing.channel = o.id, o.is_correct, at, body.channel
+            sub = existing
+        else:
+            previous = None
+            sub = Submission(assessment_id=a.id, question_id=q.id, option_id=o.id, student_id=user.id,
+                             is_correct=o.is_correct, submitted_at=at, channel=body.channel)
+            db.add(sub)
+        audit(db, user, "assessment.rescan_used", f"Q{q.position + 1} of “{a.title}”: "
+              f"{previous or 'no answer'} → {o.letter} (authorised rescan #{grant.id})", entity_type="assessment",
+              entity_id=a.id, details={"grant_id": grant.id}, request=request)
+    else:
+        sub = Submission(assessment_id=a.id, question_id=q.id, option_id=o.id, student_id=user.id,
+                         is_correct=o.is_correct, submitted_at=at, channel=body.channel)
+        db.add(sub)
     try:
         db.commit()  # UNIQUE(student_id, question_id) guarantees first-answer-wins under races
     except IntegrityError:
@@ -631,6 +766,7 @@ def submit(body: ScanIn, request: Request, user: User = Depends(require_student)
     answered = db.scalar(select(func.count(Submission.id)).where(Submission.student_id == user.id,
                                                                  Submission.assessment_id == a.id))
     return {"ok": True, "assessment": {"id": a.id, "title": a.title}, "question_number": q.position + 1,
+            "question_id": q.id, "replaced": grant is not None and existing is not None,
             "option": {"letter": o.letter, "text": o.text}, "submitted_at": iso_utc(sub.submitted_at),
             "progress": {"answered": answered, "total": len(a.questions)}}
 
@@ -640,8 +776,17 @@ def my_assessment(aid: int, user: User = Depends(require_student), db: Session =
     a = _get(db, aid)
     if a.status == "draft":
         raise HTTPException(404, "Assessment not found.")
+    sess.assert_participant(db, a, user)
     subs = {s.question_id: s for s in db.scalars(select(Submission).where(Submission.student_id == user.id,
                                                                           Submission.assessment_id == a.id))}
+    at_now = now_utc()
+    latest_grant: dict[int, RescanGrant] = {}
+    for g in db.scalars(select(RescanGrant).where(RescanGrant.student_id == user.id, RescanGrant.assessment_id == a.id)
+                        .order_by(RescanGrant.requested_at)):
+        if g.status in sess.OPEN:
+            sess.refresh(db, g, a, g.question, at_now, _accepting(a, g.question, at_now))
+        latest_grant[g.question_id] = g
+    db.commit()
     released = a.results_released
     questions = []
     for q in a.questions:
@@ -649,6 +794,10 @@ def my_assessment(aid: int, user: User = Depends(require_student), db: Session =
         item = {"id": q.id, "number": q.position + 1, "text": q.text,
                 "answered": bool(s), "your_answer": {"letter": s.option.letter, "text": s.option.text,
                                                      "submitted_at": iso_utc(s.submitted_at)} if s else None}
+        g = latest_grant.get(q.id)
+        item["rescan"] = {"id": g.id, "status": g.status, "window_until": iso_utc(g.window_until),
+                          "reason": g.reason} if g is not None else None
+        item["can_request_rescan"] = bool(s) and not released and (g is None or g.status not in sess.OPEN)
         if released:
             correct = next((o for o in q.options if o.is_correct), None)
             item.update({"is_correct": s.is_correct if s else False,
@@ -681,7 +830,7 @@ def my_assessment(aid: int, user: User = Depends(require_student), db: Session =
                 "last_ended": {"number": last.position + 1, "closes_at": iso_ms(last.closes_at)} if last else None,
                 "completed": st == "ended"}
     return {"id": a.id, "title": a.title, "description": a.description, "state": state_of(a),
-            "delivery": a.delivery, "live": live,
+            "delivery": a.delivery, "live": live, "session_no": a.session_no or 1, "session_label": a.session_label,
             "starts_at": iso_utc(a.starts_at), "ends_at": iso_utc(a.ends_at), "results_released": released,
             "answered": len(subs), "total": len(a.questions), "score": score,
             "score_pct": round(100 * score / len(a.questions), 1) if released and a.questions else None,
@@ -728,7 +877,7 @@ def live_out(db: Session, a: Assessment, request: Request | None, at: datetime |
     at = at or now_utc()
     per_option = dict(db.execute(select(Submission.option_id, func.count(Submission.id))
                                  .where(Submission.assessment_id == a.id).group_by(Submission.option_id)).all())
-    enrolled = db.scalar(select(func.count(User.id)).where(User.role == "student", User.is_active.is_(True))) or 0
+    enrolled = sess.participant_count(db, a)
     running = _running_question(a, at)
     questions = []
     for q in a.questions:
@@ -745,6 +894,8 @@ def live_out(db: Session, a: Assessment, request: Request | None, at: datetime |
     start = timed_start(a)
     return {
         "server_now": iso_ms(at), "id": a.id, "title": a.title, "status": a.status, "state": state_of(a, at),
+        "session_no": a.session_no or 1, "session_label": a.session_label, "actions": actions_for(a, at),
+        "audience_summary": sess.audience_summary(a),
         "delivery": a.delivery, "auto": a.delivery == "timed",
         "starts_at": iso_ms(start if a.delivery == "timed" else a.starts_at),
         "next_opens_at": iso_ms(running.closes_at if running else start) if (pending and a.delivery == "timed"

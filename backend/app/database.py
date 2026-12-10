@@ -146,6 +146,7 @@ PG_INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_form_submissions_user_id ON form_submissions(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_attendance_records_office_id ON attendance_records(office_id)",
     "CREATE INDEX IF NOT EXISTS ix_ticket_messages_author_id ON ticket_messages(author_id)",
+    "CREATE INDEX IF NOT EXISTS ix_assessments_series_id ON assessments(series_id)",
 ]
 
 _PG_TYPES = {"DATETIME": "TIMESTAMP WITHOUT TIME ZONE", "JSON": "JSON"}
@@ -197,7 +198,9 @@ SQLITE_COLUMN_UPGRADES = {
     ],
     "student_profiles": [("photo_path", "VARCHAR(255)"), ("show_photo_public", "BOOLEAN NOT NULL DEFAULT 1")],
     "form_submissions": [("photo_path", "VARCHAR(255)"), ("photo_public", "BOOLEAN NOT NULL DEFAULT 1")],
-    "assessments": [("delivery", "VARCHAR(16) NOT NULL DEFAULT 'self_paced'")],
+    "assessments": [("delivery", "VARCHAR(16) NOT NULL DEFAULT 'self_paced'"), ("series_id", "INTEGER"),
+                    ("session_no", "INTEGER NOT NULL DEFAULT 1"), ("session_label", "VARCHAR(120)"),
+                    ("audience", "JSON")],
     "questions": [
         ("time_limit_s", "INTEGER NOT NULL DEFAULT 30"),
         ("opened_at", "DATETIME"),

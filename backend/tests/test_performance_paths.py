@@ -92,7 +92,7 @@ def test_batched_room_states_match_room_status(client):
         rooms = list(db.scalars(select(MeetingRoom).where(MeetingRoom.is_active.is_(True))))
         assert len(rooms) >= 3
         owner = db.scalars(select(User)).first()
-        now = now_utc()
+        now = now_utc() + timedelta(days=400)        # clear of the demo bookings around today
         for room, (a, b) in zip(rooms, [(-10, 20), (15, 45), (90, 120)]):    # running, starts soon, later today
             db.add(RoomBooking(room_id=room.id, purpose="perf test", created_by=owner.id, status="confirmed",
                                start_at=now + timedelta(minutes=a), end_at=now + timedelta(minutes=b)))

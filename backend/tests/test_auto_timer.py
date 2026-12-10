@@ -85,7 +85,7 @@ def test_publish_opens_q1_then_each_question_follows_automatically(client, train
     assert [q["status"] for q in m["questions"]] == ["submitted", "timed_out", "timed_out"]
     assert m["ends_at"] == "2031-06-01T04:32:16Z"
     r = scan(client, s0, q3["options"][0])
-    assert r.status_code == 409 and "ended" in r.json()["detail"]
+    assert r.status_code == 409 and ("ended" in str(r.json()["detail"]) or "Time is up for question 3" in str(r.json()["detail"]))
     # Correct answers stay hidden until the trainer releases results.
     assert "correct_answer" not in str(m) and m["score"] is None
 

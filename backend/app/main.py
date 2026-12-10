@@ -25,8 +25,8 @@ from .config import APP_VERSION, BACKEND_DIR, get_settings
 from .database import SessionLocal, create_schema
 from .models import User
 from .routers import (
-    assessments, attendance, auth, collect, company, employee_import, employees, help, misc, public, rooms, support,
-    system, users,
+    assessments, attendance, auth, collect, company, employee_import, employees, help, misc, public, rooms, sessions,
+    support, system, users,
 )
 from .security import verify_password
 from .services import health as health_svc
@@ -276,8 +276,8 @@ async def ai_error(_: Request, exc: AIError):
 
 
 # --------------------------------------------------------------------------- routes
-for r in (auth, users, employees, employee_import, collect, public, company, attendance, assessments, rooms, misc,
-          support, help, system):
+for r in (auth, users, employees, employee_import, collect, public, company, attendance, sessions, assessments, rooms,
+          misc, support, help, system):
     app.include_router(r.router)
 app.include_router(collect.public_router)
 

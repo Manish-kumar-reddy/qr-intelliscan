@@ -44,7 +44,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.main import app  # noqa: E402
 
 CLOCK_MODULES = ["app.utils", "app.routers.attendance", "app.routers.assessments", "app.routers.rooms",
-                 "app.services.rooms", "app.routers.misc", "app.routers.company"]
+                 "app.services.rooms", "app.routers.misc", "app.routers.company", "app.routers.sessions",
+                 "app.services.assessment_sessions"]
 
 
 @pytest.fixture(scope="session")

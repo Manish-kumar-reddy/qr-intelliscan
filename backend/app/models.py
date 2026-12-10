@@ -184,6 +184,15 @@ class Assessment(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Reusable assessments: every run ("session") is its own row with its own copy of the questions, QR tokens,
+    # timers, participants, answers, rescans and result release. Sessions of the same assessment share series_id
+    # (the id of the first session); a stand-alone assessment has series_id NULL and counts as session 1.
+    series_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    session_no: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    session_label: Mapped[str | None] = mapped_column(String(120))       # e.g. "Class A - Monday"
+    # Who may take this session: NULL = every active student, or {"mode": "batches" | "programs" | "students",
+    # "values": [...]} (student profile batch / programme names, or user ids).
+    audience: Mapped[dict | None] = mapped_column(JSON)
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan", order_by="Question.position"
@@ -245,6 +254,44 @@ class Submission(Base):
 
     option: Mapped[AnswerOption] = relationship()
     student: Mapped[User] = relationship()
+
+
+class RescanGrant(Base):
+    """Permission for one student to replace (or, if they missed it, make) one answer - requested by the student or
+    granted directly by staff. Approval allows exactly one more confirmed submission for that student, session and
+    question; using it records the replacement here, so the original answer stays in the audit history.
+
+    open_key is "<student>:<question>" while the grant is pending or approved and NULL otherwise; its UNIQUE index
+    lets the database itself refuse a second open request or grant for the same answer."""
+    __tablename__ = "rescan_grants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|approved|rejected|expired|used|cancelled
+    origin: Mapped[str] = mapped_column(String(16), default="student")              # student|staff
+    reason: Mapped[str | None] = mapped_column(Text)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decision_note: Mapped[str | None] = mapped_column(String(300))
+    # Individual answer window when the question itself has already closed; NULL = only while the question is open.
+    window_until: Mapped[datetime | None] = mapped_column(DateTime)
+    original_option_id: Mapped[int | None] = mapped_column(ForeignKey("answer_options.id", ondelete="SET NULL"))
+    original_letter: Mapped[str | None] = mapped_column(String(4))
+    original_text: Mapped[str | None] = mapped_column(String(500))
+    original_submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    replacement_option_id: Mapped[int | None] = mapped_column(ForeignKey("answer_options.id", ondelete="SET NULL"))
+    replacement_letter: Mapped[str | None] = mapped_column(String(4))
+    replacement_text: Mapped[str | None] = mapped_column(String(500))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    open_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+
+    student: Mapped[User] = relationship(foreign_keys=[student_id])
+    decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])
+    question: Mapped["Question"] = relationship()
+    assessment: Mapped[Assessment] = relationship()
 
 
 class MeetingRoom(Base):

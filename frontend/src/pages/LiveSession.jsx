@@ -63,12 +63,26 @@ export default function LiveSession() {
     setTimeout(() => live.reload(), 1200)
   }, [live])
 
+  // Projector mode puts the whole page in full screen and lets the stage cover it. (Making only the stage element
+  // full screen hid every dialog and toast - they render at the end of <body> - so "End now", whose confirmation
+  // is a dialog, appeared to do nothing.) Browsers without the Fullscreen API (iPhone Safari) still get the overlay.
   useEffect(() => {
-    const onFs = () => setFull(document.fullscreenElement === stage.current)
+    const onFs = () => { if (!document.fullscreenElement) setFull(false) }
+    const onKey = (e) => { if (e.key === 'Escape' && !document.fullscreenElement) setFull(false) }
     document.addEventListener('fullscreenchange', onFs)
-    return () => document.removeEventListener('fullscreenchange', onFs)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('fullscreenchange', onFs); document.removeEventListener('keydown', onKey) }
   }, [])
-  const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen?.())
+  useEffect(() => () => { if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}) }, [])
+  const toggleFull = () => {
+    if (full) {
+      setFull(false)
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+    } else {
+      setFull(true)
+      document.documentElement.requestFullscreen?.().catch(() => {})
+    }
+  }
 
   if (live.error && !d) return <ErrorState error={live.error} onRetry={live.reload} />
   if (!d || !q) return <Skeleton className="h-[70vh]" />
@@ -102,7 +116,7 @@ export default function LiveSession() {
 
       <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
         {/* ---------------------------------------------------------------- stage */}
-        <div ref={stage} className={cn('flex flex-col rounded-2xl border border-line bg-surface shadow-card', full && 'h-dvh overflow-hidden rounded-none border-0 bg-canvas p-3')}>
+        <div ref={stage} className={cn('flex flex-col rounded-2xl border border-line bg-surface shadow-card', full && 'fixed inset-0 z-40 h-dvh overflow-hidden rounded-none border-0 bg-canvas p-3')}>
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
             <div className="flex items-center gap-2">
               <BrandLogo className="h-6 shrink-0" fallbackText={false} />
