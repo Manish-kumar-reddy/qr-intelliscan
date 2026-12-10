@@ -24,12 +24,15 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
 
 ## 2. Accounts used in the demo
 
-| Account | Use |
+| Account (username) | Use |
 |---|---|
-| Admin | Dashboard, employees, attendance reports, rooms, System Health |
-| Trainer | Assessments, live projector, rescans |
-| Intern (phone) | Scanning answers, requesting a rescan |
-| Employee (optional) | QR + GPS attendance (works only inside an attendance window and near the office location) |
+| Admin (`admin`) | Dashboard, employees, interns (Add intern, Complete details), attendance reports, rooms, System Health |
+| Trainer (`trainer`) | Assessments, live projector, rescans, intern attendance (if allowed) |
+| Intern (`intern`, "Demo Intern", phone) | Scanning answers, requesting a rescan, My ID Card (emerald), intern attendance, Assessment Results |
+| Employee (`employee`, optional) | QR + GPS attendance (works only inside an attendance window and near the office location) |
+
+The demo intern's details are demo data (college "Demo data - not a real person"). `student` still signs in to the
+same demo intern account.
 
 Do not show passwords on the projector. Sign in before the session starts.
 

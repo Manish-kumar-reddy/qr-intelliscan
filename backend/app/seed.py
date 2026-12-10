@@ -99,6 +99,7 @@ def _assessment(db: Session, creator: User, title: str, topic: str, items, *, st
 
 def ensure_demo_accounts(db: Session) -> None:
     pw = get_settings().demo_password
+    upgrade_demo_intern(db)                     # rename a legacy 'student' first, so 'intern' is never duplicated
     for username, name, role in DEMO_ACCOUNTS:
         _user(db, username, name, role, pw)
     emp_user = db.scalar(select(User).where(User.username == "employee"))
@@ -106,13 +107,49 @@ def ensure_demo_accounts(db: Session) -> None:
         db.add(Employee(employee_code="EMP-0999", user_id=emp_user.id, full_name=emp_user.full_name,
                         designation="Software Engineer", department="Engineering",
                         work_email="employee@company.example", joined_on=date.today() - timedelta(days=200)))
-    intern_user = db.scalar(select(User).where(User.username == "intern", User.role == "intern"))
-    if intern_user and not db.scalar(select(InternProfile.id).where(InternProfile.user_id == intern_user.id)):
-        db.add(InternProfile(user_id=intern_user.id, intern_code="INT-0999", full_name=intern_user.full_name,
-                             program="", department="Engineering", designation="Software Engineering Intern",
-                             institution="Demo College", joined_on=date.today() - timedelta(days=30),
-                             end_on=date.today() + timedelta(days=150)))
+    upgrade_demo_intern(db)
     db.flush()
+
+
+DEMO_INTERN_NAMES = ("Demo Student", "Demo Intern")
+
+
+def upgrade_demo_intern(db: Session) -> bool:
+    """Idempotent, safe on every start-up (production included); returns True when something changed.
+
+    1. Databases seeded before the Student -> Intern rename have the demo account 'student' / "Demo Student". It is
+       renamed in place to 'intern' / "Demo Intern": same row, so its password, answers and history stay. (Signing
+       in as 'student' still works: see routers/auth.py.) Only that demo account is touched, and never when an
+       'intern' user already exists, so no duplicate is created.
+    2. The demo intern gets a complete intern record with the next AISINT ID and its own QR token. Every detail is
+       demo data and says so (college "Demo data - not a real person").
+    No other account is changed and nothing is e-mailed.
+    """
+    from .services import idgen
+    changed = False
+    intern_user = db.scalar(select(User).where(User.username == "intern"))
+    old = db.scalar(select(User).where(User.username == "student", User.role == "intern",
+                                       User.full_name.in_(DEMO_INTERN_NAMES)))
+    if old is not None and intern_user is None:
+        old.username, old.full_name = "intern", "Demo Intern"
+        audit(db, None, "demo.intern_renamed", "Demo account 'student' renamed to 'intern' (Demo Intern)",
+              entity_type="user", entity_id=old.id)
+        db.flush()
+        intern_user, changed = old, True
+    if (intern_user is not None and intern_user.role == "intern" and intern_user.full_name in DEMO_INTERN_NAMES
+            and not db.scalar(select(InternProfile.id).where(InternProfile.user_id == intern_user.id))):
+        intern_user.full_name = "Demo Intern"
+        code = idgen.allocate(db, "intern", check_username=False)
+        today = local_now().date()
+        db.add(InternProfile(user_id=intern_user.id, intern_code=code, full_name="Demo Intern", program="",
+                             department="Engineering", designation="Software Engineering Intern (Demo)",
+                             institution="Demo data - not a real person", batch="Demo",
+                             joined_on=today - timedelta(days=30), end_on=today + timedelta(days=150)))
+        db.flush()
+        audit(db, None, "demo.intern_linked", f"Demo intern record {code} created (demo data)", entity_type="user",
+              entity_id=intern_user.id)
+        changed = True
+    return changed
 
 
 def seed(db: Session) -> None:

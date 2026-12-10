@@ -63,6 +63,15 @@ export function SelfAttendance({ base = '/api/attendance', who = 'employee' }) {
   const t = today.data
   const shiftMonth = (d) => { const [y, m] = month.split('-').map(Number); const n = new Date(Date.UTC(y, m - 1 + d, 1)); setMonth(n.toISOString().slice(0, 7)) }
 
+  if (today.error?.data?.reason === 'not_linked') {
+    return (
+      <>
+        <PageHeader title="Attendance" />
+        <EmptyState icon={UserX} title={`No ${who} record linked yet`} description={today.error.message} />
+      </>
+    )
+  }
+
   return (
     <>
       <PageHeader title="Attendance" description={`Scan your own ${who} ID QR during each window. Location is verified against the office geofence using server time.`} />

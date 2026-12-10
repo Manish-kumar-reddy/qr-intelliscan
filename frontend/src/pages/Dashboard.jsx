@@ -32,6 +32,7 @@ function AdminDashboard() {
 
   const quick = [
     { label: 'Add employee', icon: UserPlus, to: '/employees?new=1' },
+    { label: 'Add intern', icon: GraduationCap, to: '/interns?new=1' },
     { label: 'Book a room', icon: DoorOpen, to: '/rooms' },
     { label: 'New assessment', icon: PlusCircle, to: '/assessments/new' },
     { label: 'Ask AI assistant', icon: Bot, to: '/ai' },

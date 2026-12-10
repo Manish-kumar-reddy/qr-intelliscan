@@ -48,6 +48,9 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     username = body.username.strip()
     login_throttle.check(request, username)
     user = db.scalar(select(User).where(func.lower(User.username) == username.lower()))
+    if user is None and username.lower() == "student":
+        # Backward compatibility: the demo account 'student' was renamed to 'intern' (same account and password).
+        user = db.scalar(select(User).where(User.username == "intern", User.role == "intern"))
     if not user or not verify_password(body.password, user.password_hash):
         login_throttle.fail(request, username)
         raise HTTPException(401, "Invalid username or password.")

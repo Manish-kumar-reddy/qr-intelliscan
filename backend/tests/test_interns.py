@@ -6,10 +6,11 @@ from datetime import date
 
 import pytest
 from PIL import Image
-from sqlalchemy import create_engine, delete, select, text
+from sqlalchemy import create_engine, delete, func, select, text
 
 from app.database import SessionLocal
 from app.models import InternAttendanceRecord, InternProfile, User
+from app.routers.interns import missing_fields
 from app.services import collect as col
 from app.utils import set_setting
 
@@ -17,6 +18,13 @@ from .conftest import login
 from .test_collect import make_form, stu_values, submit, subs, tag
 
 OFFICE = (17.4435, 78.3772)
+
+
+def demo_code() -> str:
+    """The demo intern's ID (the next AISINT number when the test database was seeded)."""
+    with SessionLocal() as db:
+        return db.scalar(select(InternProfile.intern_code).join(User, User.id == InternProfile.user_id)
+                         .where(User.username == "intern"))
 MONDAY = "2026-12-07"
 
 
@@ -103,7 +111,7 @@ def test_old_public_intern_path_still_works(client):
     old = client.get(f"/api/public/students/{token}")
     assert new.status_code == old.status_code == 200
     body = new.json()["intern"]
-    assert body["intern_code"] == "INT-0999" and body["department"] == "Engineering"
+    assert body["intern_code"] == demo_code() and body["department"] == "Engineering"
     assert "blood_group" not in body and "phone" not in body and "roll_number" not in body
 
 
@@ -145,7 +153,7 @@ def test_intern_card_is_emerald_and_employee_card_is_navy():
 # --------------------------------------------------------------------------- my ID card
 def test_my_intern_id_card(client, intern, employee):
     me = client.get("/api/interns/me", headers=intern)
-    assert me.status_code == 200 and me.json()["intern_code"] == "INT-0999"
+    assert me.status_code == 200 and me.json()["intern_code"] == demo_code()
     assert me.json()["qr_url"].startswith("https://intelliscan.test/s/")
     pdf = client.get("/api/interns/me/id-card.pdf", headers=intern)
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
@@ -156,14 +164,14 @@ def test_my_intern_id_card(client, intern, employee):
 
 def test_admin_intern_list_and_bulk_exports(client, admin, trainer):
     rows = client.get("/api/interns", headers=admin).json()
-    demo = next(r for r in rows if r["intern_code"] == "INT-0999")
+    demo = next(r for r in rows if r["intern_code"] == demo_code())
     assert "email_delivery" in demo and demo["is_active"]
     assert client.get("/api/interns", headers=trainer).status_code == 403
     z = client.get(f"/api/interns/exports/id-cards.zip?ids={demo['id']}", headers=admin)
     names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
-    assert names == ["id-cards/INT-0999_Demo-Intern.png", "id-cards-print-A4.pdf"]
+    assert names == [f"id-cards/{demo_code()}_Demo-Intern.png", "id-cards-print-A4.pdf"]
     q = client.get(f"/api/interns/exports/qr.zip?ids={demo['id']}", headers=admin)
-    assert zipfile.ZipFile(io.BytesIO(q.content)).namelist() == ["qr/INT-0999_Demo-Intern.png"]
+    assert zipfile.ZipFile(io.BytesIO(q.content)).namelist() == [f"qr/{demo_code()}_Demo-Intern.png"]
     assert client.get("/api/interns/exports/qr.zip?ids=999999", headers=admin).status_code == 404
 
 
@@ -237,7 +245,7 @@ def test_custom_internship_schedule(client, admin, intern, trainer, freeze, clea
     assert today["required"] == 2 and today["completed"] == 1 and today["status"] == "partial"
     assert [c["state"] for c in today["checkpoints"]] == ["completed", "missed"]
     summ = client.get("/api/intern-attendance/summary", params={"day": MONDAY}, headers=trainer).json()
-    row = next(x for x in summ["rows"] if x["intern_code"] == "INT-0999")
+    row = next(x for x in summ["rows"] if x["intern_code"] == demo_code())
     assert row["missed"] == ["Evening"] and row["status"] == "partial"
     month = client.get("/api/intern-attendance/me/month", params={"month": "2026-12"}, headers=intern).json()
     day = next(d for d in month["days"] if d["date"] == MONDAY)
@@ -257,21 +265,21 @@ def test_reports_and_csv(client, admin, intern, freeze, clean):
     scan(client, intern, my_qr(client, intern))
     freeze(f"{MONDAY} 19:00")
     rep = client.get("/api/intern-attendance/report", params={"start": MONDAY, "end": MONDAY}, headers=admin).json()
-    row = next(x for x in rep["rows"] if x["intern_code"] == "INT-0999")
+    row = next(x for x in rep["rows"] if x["intern_code"] == demo_code())
     assert (row["checkpoints"], row["expected_checkpoints"], row["missed_checkpoints"]) == (1, 3, 2)
     assert row["percentage"] == 33.3
     csv_ = client.get("/api/intern-attendance/export.csv", params={"start": MONDAY, "end": MONDAY}, headers=admin)
-    assert csv_.status_code == 200 and "INT-0999" in csv_.text and "Afternoon; Evening" in csv_.text
+    assert csv_.status_code == 200 and demo_code() in csv_.text and "Afternoon; Evening" in csv_.text
     hist = client.get("/api/intern-attendance/me/history", headers=intern).json()
     assert hist and "intern_id" in hist[0]
     month = client.get(f"/api/intern-attendance/interns/{row['intern_id']}/month", params={"month": "2026-12"},
                        headers=admin).json()
-    assert month["intern_code"] == "INT-0999"
+    assert month["intern_code"] == demo_code()
 
 
 def test_days_outside_the_internship_are_not_counted(client, admin, intern, freeze, clean):
     with SessionLocal() as db:
-        p = db.scalar(select(InternProfile).where(InternProfile.intern_code == "INT-0999"))
+        p = db.scalar(select(InternProfile).where(InternProfile.intern_code == demo_code()))
         old = p.end_on
         p.end_on = date(2026, 12, 4)
         db.commit()
@@ -279,7 +287,7 @@ def test_days_outside_the_internship_are_not_counted(client, admin, intern, free
         freeze(f"{MONDAY} 10:05")
         assert scan(client, intern, my_qr(client, intern)).json()["reason"] == "internship_ended"
         summ = client.get("/api/intern-attendance/summary", params={"day": MONDAY}, headers=admin).json()
-        assert all(r["intern_code"] != "INT-0999" for r in summ["rows"])
+        assert all(r["intern_code"] != demo_code() for r in summ["rows"])
     finally:
         with SessionLocal() as db:
             db.get(InternProfile, p.id).end_on = old
@@ -330,3 +338,123 @@ def test_resolve_labels_for_lens_scanner(client, intern, admin):
         assert theirs["is_own"] is False
     txt = client.post("/api/qr/resolve", json={"payload": "hello world"}, headers=intern).json()
     assert txt["type"] == "text" and txt["path"] is None
+
+
+# --------------------------------------------------------------------------- demo account upgrade, legacy linking
+def test_legacy_demo_student_is_renamed_in_place(tmp_path):
+    """A database seeded before the rename: 'student' / Demo Student becomes 'intern' / Demo Intern (same row, same
+    password hash) and gets a complete AISINT demo record; a second run changes nothing."""
+    from sqlalchemy.orm import Session as S
+    from app.database import Base
+    from app.seed import upgrade_demo_intern
+    eng = create_engine(f"sqlite:///{tmp_path / 'legacy.db'}")
+    Base.metadata.create_all(eng)
+    with S(eng) as db:
+        db.add_all([User(username="student", full_name="Demo Student", role="intern", password_hash="h1"),
+                    User(username="student01", full_name="Rahul Kumar", role="intern", password_hash="h2")])
+        db.commit()
+        assert upgrade_demo_intern(db) is True
+        db.commit()
+        u = db.scalar(select(User).where(User.username == "intern"))
+        assert u.full_name == "Demo Intern" and u.password_hash == "h1" and u.id == 1
+        assert db.scalar(select(func.count()).select_from(User).where(User.username == "student")) == 0
+        p = db.scalar(select(InternProfile).where(InternProfile.user_id == u.id))
+        assert p.intern_code.startswith("AISINT") and p.institution.startswith("Demo data") and not missing_fields(p)
+        assert db.scalar(select(InternProfile).where(InternProfile.user_id == 2)) is None   # legacy: untouched
+        assert db.scalar(select(User.username).where(User.id == 2)) == "student01"
+        assert upgrade_demo_intern(db) is False
+
+
+def test_no_duplicate_intern_when_both_names_exist(tmp_path):
+    from sqlalchemy.orm import Session as S
+    from app.database import Base
+    from app.seed import upgrade_demo_intern
+    eng = create_engine(f"sqlite:///{tmp_path / 'both.db'}")
+    Base.metadata.create_all(eng)
+    with S(eng) as db:
+        db.add_all([User(username="intern", full_name="Demo Intern", role="intern", password_hash="a"),
+                    User(username="student", full_name="Demo Student", role="intern", password_hash="b")])
+        db.commit()
+        upgrade_demo_intern(db)
+        db.commit()
+        assert sorted(db.scalars(select(User.username))) == ["intern", "student"]     # nothing renamed
+        assert db.scalar(select(func.count()).select_from(InternProfile)) == 1
+
+
+def test_login_alias_student_signs_in_as_demo_intern(client):
+    r = client.post("/api/auth/login", json={"username": "student", "password": "Demo12345"})
+    assert r.status_code == 200 and r.json()["user"]["username"] == "intern"
+    assert client.post("/api/auth/login", json={"username": "student", "password": "wrong"}).status_code == 401
+
+
+def test_link_legacy_intern_account(client, admin, intern):
+    from app.models import Submission
+    t = tag()
+    with SessionLocal() as db:
+        u = User(username=f"legacy{t}", full_name="Legacy Person", role="intern",
+                 password_hash=db.scalar(select(User.password_hash).where(User.username == "intern")))
+        db.add(u)
+        db.commit()
+        uid, h = u.id, u.password_hash
+    me = login(client, f"legacy{t}")
+    assert client.get("/api/interns/me", headers=me).status_code == 404
+    att = client.get("/api/intern-attendance/me/today", headers=me)
+    assert att.status_code == 404 and "Interns page" in att.json()["detail"]
+    un = client.get("/api/interns/unlinked", headers=admin).json()
+    assert any(x["user_id"] == uid and x["username"] == f"legacy{t}" for x in un)
+    assert client.get("/api/interns/unlinked", headers=intern).status_code == 403
+    # Link with only what is known: the name. Nothing else is invented.
+    r = client.post("/api/interns/link", json={"user_id": uid}, headers=admin)
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["intern_code"].startswith("AISINT") and p["username"] == f"legacy{t}"
+    assert p["department"] is None and p["joined_on"] is None and p["institution"] is None
+    assert set(p["missing"]) == {"Department", "Designation", "Date of joining", "Internship end date"}
+    assert client.post("/api/interns/link", json={"user_id": uid}, headers=admin).status_code == 409
+    assert not any(x["user_id"] == uid for x in client.get("/api/interns/unlinked", headers=admin).json())
+    # Profile and attendance work now; the ID card waits for the missing details.
+    assert client.get("/api/interns/me", headers=me).json()["missing"]
+    assert client.get("/api/intern-attendance/me/today", headers=me).status_code == 200
+    card = client.get("/api/interns/me/id-card.pdf", headers=me)
+    assert card.status_code == 409 and "Department" in card.json()["detail"] and card.json()["missing"]
+    bad = client.patch(f"/api/interns/{p['id']}", headers=admin,
+                       json={"joined_on": "2026-12-01", "end_on": "2026-11-01"})
+    assert bad.status_code == 422
+    ok = client.patch(f"/api/interns/{p['id']}", headers=admin, json={
+        "department": "Engineering", "designation": "Intern", "joined_on": "2026-12-01", "end_on": "2027-05-31"})
+    assert ok.status_code == 200 and ok.json()["missing"] == []
+    assert client.get("/api/interns/me/id-card.pdf", headers=me).content[:4] == b"%PDF"
+    assert client.patch(f"/api/interns/{p['id']}", headers=intern, json={"department": "X"}).status_code == 403
+    with SessionLocal() as db:
+        u = db.get(User, uid)
+        assert u.username == f"legacy{t}" and u.password_hash == h
+        assert db.scalar(select(func.count()).select_from(InternProfile).where(InternProfile.user_id == uid)) == 1
+    # Employees are not interns.
+    emp = db_user_id("employee")
+    assert client.post("/api/interns/link", json={"user_id": emp}, headers=admin).status_code == 404
+
+
+def db_user_id(username):
+    with SessionLocal() as db:
+        return db.scalar(select(User.id).where(User.username == username))
+
+
+def test_add_intern_creates_account_without_sending_mail(client, admin, intern):
+    import os
+    from pathlib import Path
+    box = Path(os.environ["MAIL_OUTBOX_DIR"])
+    before = len(list(box.glob("*"))) if box.exists() else 0
+    t = tag()
+    body = {"full_name": f"New Intern {t}", "email": f"new{t}@intern.test", "department": "AI & Data",
+            "designation": "ML Intern", "joined_on": "2026-12-01", "end_on": "2027-05-31", "institution": "Test College"}
+    r = client.post("/api/interns", json=body, headers=admin)
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["intern_code"].startswith("AISINT") and p["missing"] == [] and p["username"]
+    assert p["credential_method"] in ("activation", "temporary_password")
+    assert (box.exists() and len(list(box.glob("*")))) == before or not box.exists()
+    assert client.post("/api/interns", json=body, headers=admin).status_code == 409          # same e-mail
+    assert client.post("/api/interns", json={**body, "email": f"x{t}@intern.test", "end_on": "2026-01-01"},
+                       headers=admin).status_code == 422
+    assert client.post("/api/interns", json=body, headers=intern).status_code == 403
+    assert client.get(f"/api/public/interns/{p['qr_token']}").status_code == 200

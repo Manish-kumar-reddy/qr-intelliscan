@@ -36,9 +36,12 @@ Rec = InternAttendanceRecord
 
 # --------------------------------------------------------------------------- access
 def _my_intern(user: User, db: Session) -> InternProfile:
-    p = db.scalar(select(InternProfile).where(InternProfile.user_id == user.id)) if user.role == "intern" else None
-    if p is None:
+    if user.role != "intern":
         raise HTTPException(403, "Intern attendance is only available to intern accounts.")
+    p = db.scalar(select(InternProfile).where(InternProfile.user_id == user.id))
+    if p is None:
+        raise HTTPException(404, {"reason": "not_linked", "message": "Your intern account has no intern record yet. "
+                                  "An administrator can create it on the Interns page."})
     if not user.is_active:
         raise HTTPException(403, "Your account is inactive.")
     return p

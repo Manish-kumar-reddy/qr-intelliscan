@@ -71,6 +71,11 @@ Once everything is running:
 | `trainer` | Trainer | `Demo12345` |
 | `intern` | Intern | `Demo12345` |
 
+The demo intern (`intern`, "Demo Intern") has a complete emerald intern ID card with an AISINT ID and its own QR
+code; its college reads "Demo data - not a real person". Databases seeded before the Intern module had this account
+as `student` / "Demo Student": it is renamed in place on start-up (same password, answers and history), and signing
+in as `student` still works.
+
 Demo data is seeded only when `APP_ENV=development`. All other accounts are created by an administrator; there is no sign-up page. In production the server **refuses to start** if any admin account still uses the demo password.
 
 ---
@@ -1111,6 +1116,13 @@ Old API values (`role: "student"`, `audience: "student"`, session mode `"student
   missed checkpoints, monthly percentage, history and a CSV report. Admins always have access; trainers have access
   when the schedule allows it.
 - **Intern menu:** Overview, Attendance, My ID Card, Assessments, Assessment Results, QR Tools, Account, Help & Support.
+- **Adding and linking interns (Interns page):** **Add intern** (also a dashboard quick action) creates the account,
+  the next AISINT ID and a QR identity without sending any e-mail. Intern accounts from before the Intern module that
+  have no intern record are listed at the top, with **Create intern record** (one) or **Create records for all**.
+  Linking keeps the username, password, answers and history, and uses only the name already on the account plus any
+  details the admin enters: nothing is guessed. Such records show **Details needed** until the department,
+  designation and internship dates are filled in (**Complete details**); the intern's ID card appears after that,
+  while My ID Card, attendance and assessments work straight away.
 - **Select All:** the onboarding, Employees and Interns tables have a header checkbox that selects every matching row
   across all pages. Bulk actions are e-mail, ID cards and QR codes. E-mails already being sent are left out, and
   previously sent e-mails are resent only after you confirm.

@@ -53,6 +53,9 @@ def bootstrap() -> None:
             log.info("Legacy migration: %s", stats)
         if settings.should_seed_demo:
             seed(db)
+        from .seed import upgrade_demo_intern
+        if upgrade_demo_intern(db):           # legacy demo 'student' -> 'intern' + its demo intern record
+            db.commit()
         if settings.is_production:
             # The published default demo password, or a short DEMO_PASSWORD, must never protect an admin in
             # production. A long random DEMO_PASSWORD (dummy-data trial deployments) is a real secret and is allowed.
