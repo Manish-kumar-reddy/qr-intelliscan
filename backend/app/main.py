@@ -1,10 +1,14 @@
 """QR IntelliScan API entry point."""
 from __future__ import annotations
 
-import asyncio
-import logging
-import re
 import time
+
+_IMPORT_T0 = time.monotonic()        # boot diagnostics (see _boot_timing)
+
+import asyncio  # noqa: E402
+import logging  # noqa: E402
+import os  # noqa: E402
+import re  # noqa: E402
 import traceback
 import uuid
 from contextlib import asynccontextmanager
@@ -159,8 +163,21 @@ async def _health_loop(stop: asyncio.Event) -> None:
             pass
 
 
+def _boot_timing(t_boot: float) -> str:
+    """'process 1.2 s, imports 3.4 s, start-up 0.5 s' - where a cold start spends its time (Linux only for the first)."""
+    parts = []
+    try:
+        ticks = int(open("/proc/self/stat").read().rsplit(")", 1)[1].split()[19])
+        parts.append(f"interpreter start {_IMPORT_T0 - ticks / os.sysconf('SC_CLK_TCK'):.1f} s")
+    except (OSError, ValueError, IndexError):
+        pass
+    parts += [f"app imports {_IMPORTS_DONE - _IMPORT_T0:.1f} s", f"start-up {time.monotonic() - t_boot:.1f} s"]
+    return ", ".join(parts)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    t_boot = time.monotonic()
     monitoring.configure_logging()
     bootstrap()
     stop = asyncio.Event()
@@ -169,7 +186,7 @@ async def lifespan(_: FastAPI):
         if settings.app_env.lower() != "test" else []
     if settings.is_production:
         tasks.append(asyncio.create_task(asyncio.to_thread(startup_housekeeping)))
-    log.info("QR IntelliScan %s started (%s)", APP_VERSION, settings.app_env)
+    log.info("QR IntelliScan %s started (%s) - %s", APP_VERSION, settings.app_env, _boot_timing(t_boot))
     yield
     stop.set()
     for task in tasks:
@@ -308,3 +325,5 @@ if FRONTEND_DIST.exists():
         if path and FRONTEND_DIST in target.parents and target.is_file():
             return FileResponse(target)
         return FileResponse(FRONTEND_DIST / "index.html")
+
+_IMPORTS_DONE = time.monotonic()
