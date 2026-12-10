@@ -503,7 +503,7 @@ def incident_report(db: Session, i: Incident) -> str:
     L += [f"- {r['at']} {r['kind']} → {r['outcome']} ({r['attempts']} attempt(s)) {r['detail'] or ''}"
           for r in d["recoveries"]] or ["- none recorded"]
     L += ["", "## How to use this report", "",
-          "1. Open the project in your IDE or Claude Code / ChatGPT and attach this file.",
+          "1. Open the project in your IDE (or an AI coding assistant) and attach this file.",
           "2. Start from the stack frames above (paths are relative to the project; `<project>` = repository root).",
           "3. Reproduce with the request path and method, on a copy of the database - never the production one.",
           "4. Fix the code, add a regression test, run `cd backend && .venv/bin/pytest -q` and the frontend build.",
