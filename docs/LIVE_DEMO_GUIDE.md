@@ -57,6 +57,11 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 ### 4.2 Employee QR identity
 1. **Employees** → open one dummy employee → show the QR code and ID card.
 2. Scan the employee QR with any phone camera. The public verification page opens and shows only approved fields.
+3. In the app, press **Scan QR** (a large window on the laptop, full screen on a phone). Tap **View Employee** on the
+   card: the profile opens directly, with no extra pop-up. Attendance is never recorded from here.
+4. Attendance: sign in as `employee` (or `intern`), open **Attendance** → **Open camera** and show your own ID card.
+   It is recorded automatically (green tick with the time) and the camera closes. A colleague's card shows
+   "Not your ID card". Location must be allowed and inside the office radius, during an open window.
 
 ### 4.3 Rooms
 1. **Rooms**: point out the live status of each room.

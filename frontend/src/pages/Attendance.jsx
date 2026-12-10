@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bar, BarChart, CartesianGrid, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -60,6 +60,22 @@ export function SelfAttendance({ base = '/api/attendance', who = 'employee' }) {
     setPhase('result')
   }
 
+  // Camera on the Attendance page: the user's own ID card is processed automatically (no tap, no pop-up). The
+  // scanner shows the outcome itself; the server still checks identity, geofence, time, window and duplicates.
+  const pending = useRef(null)
+  const scannerClosed = () => { if (pending.current) { setResult(pending.current); setPhase('result'); pending.current = null } }
+  const autoProcess = async (payload) => {
+    const loc = await getPosition()
+    try {
+      const r = await api(`${base}/scan`, { method: 'POST', body: { qr_payload: payload, ...(loc.error ? { location_error: loc.error } : loc) } })
+      today.setData(r.today); cal.reload(true); history.reload(true)
+      pending.current = { ok: true, ...r }        // shown on the page once the scanner closes itself
+      return { ok: true, title: `${r.window?.label || 'Attendance'} check-in recorded`, message: `${fmtTime(r.record.scanned_at)}${r.record.distance_m != null ? ` · ${r.record.distance_m} m from office` : ''}${r.location_status === 'flagged' ? ' · flagged for review (outside the geofence)' : ''}` }
+    } catch (e) {
+      return { ok: false, title: 'Attendance not recorded', message: e.message }
+    }
+  }
+
   const t = today.data
   const shiftMonth = (d) => { const [y, m] = month.split('-').map(Number); const n = new Date(Date.UTC(y, m - 1 + d, 1)); setMonth(n.toISOString().slice(0, 7)) }
 
@@ -83,7 +99,7 @@ export function SelfAttendance({ base = '/api/attendance', who = 'employee' }) {
               {phase === 'scan' && (
                 <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   {t && !t.current_window && <Callout tone="gray" icon={Clock3} className="mb-3">No window is open right now. {t.next_window && <>Next: <b>{t.next_window.label}</b> at {fmtDateTime(t.next_window.opens_at)}.</>} You can still scan — the server will confirm.</Callout>}
-                  <QrScanner onResult={onScan} intent="attendance" title={`Scan your own ${who} ID`} hint={`Open the camera and tap the QR on your own ${who} ID card. Location is checked after you tap.`} />
+                  <QrScanner onResult={onScan} onProcess={autoProcess} onCancel={scannerClosed} intent="attendance" title={`Scan your own ${who} ID`} hint={`Open the camera and show your own ${who} ID card. It is recorded automatically once location and time are verified.`} />
                   <p className="mt-3 flex items-start gap-2 text-xs text-muted"><MapPin className="mt-0.5 size-3.5 shrink-0" />Your browser will ask for location permission after scanning.</p>
                 </motion.div>
               )}

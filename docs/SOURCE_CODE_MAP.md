@@ -22,7 +22,7 @@ shown here; it will still be correct even if the line has moved.
 | `backend/tests/` | pytest suite (405 tests, run on SQLite and on PostgreSQL) |
 | `frontend/src/App.jsx` | All page routes and role guards |
 | `frontend/src/pages/` | One file per screen |
-| `frontend/src/components/` | Reusable parts: Lens QR scanner, timers, dialogs, session/rescan UI, layout |
+| `frontend/src/components/` | Reusable parts: Lens QR scanner (attendance / assessment / general modes), timers, dialogs, session/rescan UI, layout |
 | `frontend/src/lib/` | API client, sign-in state, server clock, QR worker (zxing-wasm), QR labels, image-file decoding |
 
 ## Page routes ([App.jsx](../frontend/src/App.jsx#L91))
@@ -70,11 +70,11 @@ downloads a page's code only when it is opened.
 
 | Step | Where |
 |---|---|
-| Scan page opens the full-screen Lens camera at once (`autoStart`) | [ScanAnswer.jsx](../frontend/src/pages/ScanAnswer.jsx#L56) → [QrScanner.jsx](../frontend/src/components/QrScanner.jsx#L19) → [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L86) |
-| Camera opens (rear, 1920×1080 ideal, continuous focus, hardware zoom/torch if offered) | [`startCamera`](../frontend/src/components/LensScanner.jsx#L199) |
-| Every visible QR is found, outlined and given a pill | [detection loop](../frontend/src/components/LensScanner.jsx#L264), [`grab`](../frontend/src/components/LensScanner.jsx#L158), [`detectCanvas`](../frontend/src/components/LensScanner.jsx#L175), [`ingest`](../frontend/src/components/LensScanner.jsx#L112), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L72) |
-| Pills read "Select Answer A/B/C/D" (letter only, never correctness) | [`resolveOnce`](../frontend/src/components/LensScanner.jsx#L27) → `POST /api/qr/resolve` → [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33) |
-| Intern taps one pill; nothing happens on detection alone | [`choose`](../frontend/src/components/LensScanner.jsx#L374) |
+| Scan page opens the full-screen Lens camera at once (`autoStart`) | [ScanAnswer.jsx](../frontend/src/pages/ScanAnswer.jsx#L56) → [QrScanner.jsx](../frontend/src/components/QrScanner.jsx#L19) → [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L95) |
+| Camera opens (rear, 1920×1080 ideal, continuous focus, hardware zoom/torch if offered) | [`startCamera`](../frontend/src/components/LensScanner.jsx#L240) |
+| Every visible QR is found, outlined and given a pill | [detection loop](../frontend/src/components/LensScanner.jsx#L306), [`grab`](../frontend/src/components/LensScanner.jsx#L199), [`detectCanvas`](../frontend/src/components/LensScanner.jsx#L216), [`ingest`](../frontend/src/components/LensScanner.jsx#L145), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L81) |
+| Pills read "Select Answer A/B/C/D" (letter only, never correctness) | [`resolveOnce`](../frontend/src/components/LensScanner.jsx#L36) → `POST /api/qr/resolve` → [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33) |
+| Intern taps one pill; nothing happens on detection alone | [`choose`](../frontend/src/components/LensScanner.jsx#L446) |
 | Preview (no write) | [ScanAnswer.jsx `preview`](../frontend/src/pages/ScanAnswer.jsx#L26) → `GET /api/assessments/scan/preview` → [`scan_preview`](../backend/app/routers/assessments.py#L705) |
 | Shared checks: token, participant, session, time, duplicate, rescan | [`_scan_context`](../backend/app/routers/assessments.py#L667), [`_assert_open`](../backend/app/routers/assessments.py#L628), [`_usable_grant`](../backend/app/routers/assessments.py#L657), [`_duplicate_error`](../backend/app/routers/assessments.py#L695) |
 | Confirm screen with countdown | [`ConfirmTimed`](../frontend/src/pages/ScanAnswer.jsx#L118) |
@@ -89,18 +89,31 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 
 | Step | Where |
 |---|---|
-| Full screen (Fullscreen API, otherwise a fixed full-viewport layer); page scroll locked | [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L228) |
-| Engine choice: native `BarcodeDetector` if the browser has it, otherwise a Web Worker | [`hasNativeQr`](../frontend/src/components/LensScanner.jsx#L33) |
+| Full screen (Fullscreen API, otherwise a fixed full-viewport layer); page scroll locked | [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L95) |
+| Engine choice: native `BarcodeDetector` if the browser has it, otherwise a Web Worker | [`hasNativeQr`](../frontend/src/components/LensScanner.jsx#L42) |
 | Worker: zxing-wasm (many codes per frame), jsQR multi-pass as last resort | [qrWorker.js `zxing`](../frontend/src/lib/qrWorker.js#L18), [`jsqrMulti`](../frontend/src/lib/qrWorker.js#L26) |
-| Visible region of the video copied to a canvas (object-cover crop + digital zoom) | [`grab`](../frontend/src/components/LensScanner.jsx#L158) |
-| Corner points mapped to screen; tracks keyed by payload, smoothed each animation frame | [`ingest`](../frontend/src/components/LensScanner.jsx#L112), [rAF smoothing](../frontend/src/components/LensScanner.jsx#L135) |
-| Rounded white outline per code | [`outlinePath`](../frontend/src/components/LensScanner.jsx#L46) |
-| Pill placement, real text width, compact pills when crowded | [`textWidth`](../frontend/src/components/LensScanner.jsx#L65), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L72) |
-| Labels and safety (unsafe schemes blocked; no tokens shown) | [qrLabel.js `classify`](../frontend/src/lib/qrLabel.js#L13), [`refine`](../frontend/src/lib/qrLabel.js#L33), [`safeHttpUrl`](../frontend/src/lib/qrLabel.js#L45) |
-| Pinch, trackpad pinch, wheel, Safari gesture events, keyboard | [gesture effect](../frontend/src/components/LensScanner.jsx#L300), [`applyZoom`](../frontend/src/components/LensScanner.jsx#L282) |
-| Shutter freezes the frame (thorough decode, codes stay tappable) | [`freezeOn`](../frontend/src/components/LensScanner.jsx#L335) |
+| Visible region of the video copied to a canvas (object-cover crop + digital zoom) | [`grab`](../frontend/src/components/LensScanner.jsx#L199) |
+| Corner points mapped to screen; tracks keyed by payload, smoothed each animation frame | [`ingest`](../frontend/src/components/LensScanner.jsx#L145), [rAF smoothing](../frontend/src/components/LensScanner.jsx#L175) |
+| Rounded white outline per code | [`outlinePath`](../frontend/src/components/LensScanner.jsx#L55) |
+| Pill placement, real text width, compact pills when crowded | [`textWidth`](../frontend/src/components/LensScanner.jsx#L74), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L81) |
+| Labels and safety (unsafe schemes blocked; no tokens shown) | [qrLabel.js `classify`](../frontend/src/lib/qrLabel.js#L13), [`refine`](../frontend/src/lib/qrLabel.js#L33), [`safeHttpUrl`](../frontend/src/lib/qrLabel.js#L49) |
+| Pinch, trackpad pinch, wheel, Safari gesture events, keyboard | [gesture effect](../frontend/src/components/LensScanner.jsx#L371), [`applyZoom`](../frontend/src/components/LensScanner.jsx#L325) |
+| Shutter freezes the frame (thorough decode, codes stay tappable) | [`freezeOn`](../frontend/src/components/LensScanner.jsx#L407) |
 | Upload image (several codes → a choice list) | [qrFile.js `decodeImageFile`](../frontend/src/lib/qrFile.js#L3), [QrScanner.jsx `onFile`](../frontend/src/components/QrScanner.jsx#L30) |
 | Server label lookup (answer letter, own ID card) | [misc.py `resolve`](../backend/app/routers/misc.py#L374) |
+| Desktop: large centred 16:9 modal over a blurred page, optional full screen; phones: immersive | [layout](../frontend/src/components/LensScanner.jsx#L462), [`toggleFull`](../frontend/src/components/LensScanner.jsx#L350) |
+| Attendance mode: own ID processed automatically once; others labelled "Not your ID card" | [`fire`](../frontend/src/components/LensScanner.jsx#L127), [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33), [Attendance.jsx `autoProcess`](../frontend/src/pages/Attendance.jsx#L67) |
+| General mode: tap routes directly (profile, room, answer confirm, link, text preview) | [UniversalScan.jsx](../frontend/src/components/layout/UniversalScan.jsx) |
+| Hardware (keyboard-wedge) scanner inside the camera view | [wedge listener](../frontend/src/components/LensScanner.jsx#L352) |
+
+## Flow 2c: Interns without a record, Add intern, demo intern
+
+| Step | Where |
+|---|---|
+| Legacy demo `student` renamed to `intern` in place + complete AISINT demo record (start-up, idempotent) | [seed.py `upgrade_demo_intern`](../backend/app/seed.py), called from [main.py `bootstrap`](../backend/app/main.py) |
+| `student` still signs in (alias to the demo intern) | [auth.py `login`](../backend/app/routers/auth.py) |
+| Intern accounts with no record; create one (name only, nothing invented); edit details; Add intern | [interns.py `unlinked`, `link_existing`, `update_intern`, `create_intern`](../backend/app/routers/interns.py) → [Interns.jsx `InternForm`](../frontend/src/pages/Interns.jsx) |
+| ID card waits for department, designation and both dates | [interns.py `missing_fields`](../backend/app/routers/interns.py), [InternIdCard.jsx](../frontend/src/pages/InternIdCard.jsx) |
 
 ## Flow 3: Running a live session (projector)
 

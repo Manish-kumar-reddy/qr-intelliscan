@@ -1,56 +1,45 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowRight, Link2, ScanLine, Type } from 'lucide-react'
+import { FileQuestion, Type } from 'lucide-react'
 import { api } from '../../lib/api'
 import { Dialog } from '../ui/dialog'
-import { Badge, Button, Callout } from '../ui/primitives'
-import { QrScanner } from '../QrScanner'
 import { CopyButton } from '../Qr'
+import { LensScanner } from '../LensScanner'
 import { safeHttpUrl } from '../../lib/qrLabel'
 
-const TYPE = { employee: 'Employee ID', intern: 'Intern ID', room: 'Meeting room', answer: 'Assessment answer', url: 'Web link', text: 'Text' }
-
-/** Global "Scan QR" decoder: identifies any QR and routes to the right workflow. */
+/**
+ * Global "Scan QR" (general mode). Every code in view is outlined with a pill; tapping a pill acts at once, with no
+ * intermediate result pop-up:
+ * - Employee / Intern ID → the permitted public profile (never attendance: that only happens on the Attendance page);
+ * - Assessment answer → the answer confirmation (/a/<token>), where only Confirm submits;
+ * - Meeting room → the room page with its booking options;
+ * - Website → opened in a new tab (noopener) after the deliberate tap; unsafe schemes are blocked by the scanner;
+ * - Plain text / unknown → a small preview with Copy.
+ * The server lookup (/api/qr/resolve) decides the destination; access rules still apply on the destination page.
+ */
 export function UniversalScan({ open, onClose }) {
   const navigate = useNavigate()
-  const [result, setResult] = useState(null)
-  const [busy, setBusy] = useState(false)
+  const [preview, setPreview] = useState(null)
 
-  const onScan = async (payload) => {
-    setBusy(true)
-    try {
-      const r = await api('/api/qr/resolve', { method: 'POST', body: { payload } })
-      setResult({ ...r, raw: payload })
-    } catch (e) {
-      setResult({ type: 'error', label: e.message, raw: payload })
-    } finally { setBusy(false) }
+  const onSelect = async (payload, info) => {
+    if (info?.path) { onClose(); navigate(info.path); return }
+    if (info?.kind === 'url' && safeHttpUrl(payload)) { onClose(); window.open(safeHttpUrl(payload), '_blank', 'noopener,noreferrer'); return }
+    let r = null
+    if (info?.app) { try { r = await api('/api/qr/resolve', { method: 'POST', body: { payload } }) } catch { r = null } }
+    if (r?.path) { onClose(); navigate(r.path); return }
+    onClose()
+    setPreview({ payload, kind: info?.kind === 'text' ? 'text' : 'unknown' })
   }
 
-  const close = () => { setResult(null); onClose() }
-  const go = (path) => { close(); navigate(path) }
-
   return (
-    <Dialog open={open} onClose={close} title="Scan a QR code" description="Employee IDs, meeting rooms, assessment answers or any QR content." icon={ScanLine}>
-      {!result ? <QrScanner autoStart onResult={onScan} busy={busy} title="Scan QR codes" onCancel={close} /> : (
-        <div className="space-y-4">
-          <div className="rounded-xl border border-line bg-subtle/50 p-4">
-            <div className="mb-2 flex items-center gap-2"><Badge tone={result.type === 'error' ? 'red' : 'brand'}>{TYPE[result.type] || 'Unknown'}</Badge></div>
-            <p className="break-words text-sm font-medium">{result.label}</p>
-            {['url', 'text'].includes(result.type) && <p className="mt-2 break-all font-mono text-xs text-muted">{result.raw}</p>}
-          </div>
-          {result.type === 'employee' && result.is_own && (
-            <Callout tone="brand" title="This is your ID card">To mark attendance, open the Attendance page and scan it there with location enabled.</Callout>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="secondary" onClick={() => setResult(null)}>Scan another</Button>
-            {result.type === 'employee' && result.is_own && <Button variant="secondary" onClick={() => go('/attendance')}>Mark attendance</Button>}
-            {result.path && <Button icon={ArrowRight} onClick={() => go(result.path)}>Open</Button>}
-            {result.type === 'url' && safeHttpUrl(result.raw) && <Button icon={Link2} onClick={() => window.open(safeHttpUrl(result.raw), '_blank', 'noopener,noreferrer')}>Open link</Button>}
-            {result.type === 'text' && <CopyButton value={result.raw} label="Copy text" />}
-          </div>
-        </div>
-      )}
-      {!result && <p className="mt-3 flex items-center gap-1.5 text-xs text-muted"><Type className="size-3.5" />Decoded content is checked against the database before any action.</p>}
-    </Dialog>
+    <>
+      <LensScanner open={open} onClose={onClose} onSelect={onSelect} title="Scan QR codes" />
+      <Dialog open={!!preview} onClose={() => setPreview(null)} icon={preview?.kind === 'text' ? Type : FileQuestion}
+        title={preview?.kind === 'text' ? 'Text in this QR code' : 'QR content preview'}
+        description="Shown as text only; nothing was opened."
+        footer={preview && <CopyButton value={preview.payload} label="Copy text" />}>
+        {preview && <p className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-subtle p-3 font-mono text-xs" data-testid="qr-text-preview">{preview.payload}</p>}
+      </Dialog>
+    </>
   )
 }

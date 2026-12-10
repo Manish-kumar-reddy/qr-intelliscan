@@ -397,6 +397,18 @@ Two-finger pinch (pointer events), trackpad pinch (`ctrl+wheel`, Safari gesture 
 the camera reports it; otherwise a digital zoom of up to 5×. A small indicator shows the zoom, and a double-click or
 double-tap on it resets to 1×.
 
+**89b. Why is attendance automatic but answers are not?**
+Attendance has exactly one valid code, the user's own ID card, which the server identifies; the scanner records it
+without a tap, once, and every rule (identity, geofence, server time, window, duplicates) is still checked on the
+server. An assessment shows several valid codes, so the intern must choose one deliberately and then confirm.
+
+**89c. What happens when you scan an ID card from the Scan QR button?**
+It opens the permitted profile directly. The general scanner never records attendance.
+
+**89d. How is the scanner laid out on a laptop?**
+As a large centred 16:9 modal (about 82% of the width) over a dimmed, blurred page, with an optional full-screen
+button. Phones keep the immersive full-screen camera.
+
 **89a. What does a pill say, and is it safe?**
 View Employee, View Intern, View Meeting Room, Select Answer A–D, Mark Attendance (own ID card on the attendance
 page), a shortened domain for web links, View Text or Preview Content. The letter comes from the server and never

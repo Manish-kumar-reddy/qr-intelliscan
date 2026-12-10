@@ -266,6 +266,20 @@ resets to 1×. Hardware zoom (`applyConstraints({ advanced: [{ zoom }] })`) is u
 digital zoom of up to 5× crops the frame. A tap on a pill right after a pinch is ignored, so zooming cannot select
 a code by accident.
 
+### 37e. Three scanner modes from one component
+- **Attendance mode** (Attendance page): the server lookup says whether a detected ID card is the signed-in user's
+  own (`is_own`). Only that card is processed, automatically and exactly once (a ref guards against repeated
+  requests). The browser's GPS position and the server's clock, window, geofence and duplicate checks decide the
+  outcome; the scanner shows a green tick with the time, or the reason and Try again, and closes itself on success.
+  Other people's cards and unrelated codes get a "Not your ID card" label that does nothing.
+- **Assessment mode** (Scan answer): detection never selects; the intern taps "Select Answer B", the confirmation
+  shows at once, and only Confirm submits (see 38).
+- **General mode** (Scan QR button): tapping a pill routes straight to the destination the server resolved:
+  profile, room, answer confirmation; links open in a new tab with `noopener`; text is previewed. It never records
+  attendance.
+- **Responsive layout:** a fine pointer and a wide window mean a laptop, so the camera opens as a centred 16:9 modal
+  over a blurred page, with an optional full-screen button; phones get the immersive full-screen view.
+
 ### 38. Two-step commit (detect → tap → preview → confirm)
 Detecting a code never does anything: the user must tap its pill. Even then, an answer is not submitted. The server first validates without writing (preview), the intern checks the
 option, and only then does Confirm send the answer. This prevents accidental answers.

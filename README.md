@@ -237,6 +237,11 @@ administrator (Settings → Users).
      - Pinch, trackpad pinch or the mouse wheel zooms; the shutter freezes the frame so close codes are easy to tap.
      - An uploaded photo with several codes shows a list to choose from.
      - Answers to expired or not-yet-open questions are still rejected by the server, and the first answer is final.
+   - **Three scanner modes.** On the Attendance page the user's own ID card is recorded automatically (GPS, server
+     time, window, geofence and duplicates checked on the server; green tick, then the camera closes); other cards are
+     labelled "Not your ID card". The **Scan QR** button routes a tapped code straight to its destination (profile,
+     room, answer confirmation; links in a new tab) and never records attendance. On laptops the camera is a large
+     centred window with an optional full-screen button; phones use full screen.
    - **One scanner everywhere.** The same Lens scanner is used by the global **Scan QR** button, employee and intern
      attendance, assessment answers, meeting-room and ID codes, and **QR Tools**. Detection runs on the device
      (native `BarcodeDetector`, otherwise zxing-wasm in a Web Worker, with jsQR as the last resort); no camera frame

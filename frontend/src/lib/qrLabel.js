@@ -32,9 +32,13 @@ export function shortHost(url) {
 /** Final label once the server has identified the code (`r` from /api/qr/resolve). `intent` = 'attendance' etc. */
 export function refine(base, r, intent) {
   if (!r) return base
-  if ((r.type === 'employee' || r.type === 'intern') && intent === 'attendance') {
-    return { ...base, kind: 'attendance', label: r.is_own ? KIND_LABEL.attendance : `Not your ID · ${KIND_LABEL[r.type]}` }
+  if (intent === 'attendance') {
+    // Attendance page: only the signed-in user's own ID card counts, and it is processed without a tap.
+    if ((r.type === 'employee' || r.type === 'intern') && r.is_own) return { ...base, kind: 'attendance', label: 'Your ID card', own: true }
+    if (r.type === 'employee' || r.type === 'intern') return { ...base, kind: 'reject', label: 'Not your ID card', reject: "This is someone else's ID card. Scan your own ID card to mark attendance." }
+    return { ...base, kind: 'reject', label: 'Not an ID card', reject: 'This is not an ID card. Scan your own ID card QR to mark attendance.' }
   }
+  if (r.path) base = { ...base, path: r.path }
   if (r.type === 'answer') return { ...base, kind: 'answer', label: r.letter ? `Select Answer ${r.letter}` : KIND_LABEL.answer, letter: r.letter }
   if (r.type in KIND_LABEL && r.type !== 'url' && r.type !== 'text') return { ...base, kind: r.type, label: KIND_LABEL[r.type] }
   if (base.app && (r.type === 'url' || r.type === 'text')) return { ...base, kind: 'unknown', label: 'Unknown QR · Preview' }

@@ -115,6 +115,11 @@ request.
   on the codes at every zoom level.
 - **Shutter = freeze frame:** pauses the picture and decodes it thoroughly, so close or small codes can be tapped
   calmly; tap again to resume.
+- **Three modes:** Attendance (own ID card recorded automatically, once, after GPS and server checks; others
+  rejected), Assessment (tap an answer, confirm, submit) and General (tap routes straight to the profile, room,
+  answer confirmation, link or text preview; never attendance).
+- **Layout:** phones full screen; laptops a centred 16:9 modal over a blurred page, with an optional full-screen
+  button.
 - **Fallbacks:** Upload image (several codes → choose from a list) and a hardware Scanner (keyboard-wedge) tab.
 - **Confirm screen (answers):** shows the assessment, session, "Question N of M", the question text, the option
   letter and text, the time left, and a final-answer warning. Cancel and Confirm. The server checks everything again

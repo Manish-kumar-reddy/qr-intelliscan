@@ -16,7 +16,7 @@ import { LensScanner } from './LensScanner'
  * - Scanner: USB / Bluetooth keyboard-wedge scanners that type the content and press Enter.
  * Frames are processed in memory on this device and never uploaded or stored.
  */
-export function QrScanner({ onResult, busy = false, className, hint, defaultMode = 'camera', autoStart = false, intent, title, onCancel }) {
+export function QrScanner({ onResult, onProcess, busy = false, className, hint, defaultMode = 'camera', autoStart = false, intent, title, onCancel }) {
   const [mode, setMode] = useState(defaultMode)
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState('')
@@ -80,7 +80,11 @@ export function QrScanner({ onResult, busy = false, className, hint, defaultMode
 
       <LensScanner open={open} title={title || 'Scan QR codes'} intent={intent}
         onClose={() => { setOpen(false); onCancel?.() }}
-        onSelect={(payload) => { setOpen(false); emit(payload) }} />
+        onSelect={(payload) => {
+          // Attendance: the scanner stays open, shows the outcome and closes itself after a success.
+          if (onProcess) return onProcess(payload)
+          setOpen(false); emit(payload)
+        }} />
     </div>
   )
 }
