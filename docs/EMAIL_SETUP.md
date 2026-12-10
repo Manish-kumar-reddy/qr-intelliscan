@@ -90,6 +90,23 @@ automatic e-mails running without interruption (free, no billing, no verificatio
 Tokens of a production app do not expire on a schedule; they stop only if you revoke access, change the Google
 password (for some account types), or the token is unused for 6 months.
 
+### Branding, privacy policy and domain (free Render subdomain)
+
+Public pages (no sign-in needed): **Privacy Policy** <https://qr-intelliscan-frontend.onrender.com/privacy> and
+**Terms of Service** <https://qr-intelliscan-frontend.onrender.com/terms> (also linked from the login page).
+
+In **Google Auth Platform → Branding** enter: app name `QR IntelliScan`, user support e-mail, application home page
+`https://qr-intelliscan-frontend.onrender.com/login`, privacy policy link `…/privacy`, terms of service link `…/terms`,
+authorised domain `qr-intelliscan-frontend.onrender.com`, developer contact e-mail. Save.
+
+About the domain: `onrender.com` is on the Public Suffix List, so `qr-intelliscan-frontend.onrender.com` counts as its
+own top private domain and can be entered as an authorised domain. Google **brand/app verification** however needs
+ownership proved with a DNS TXT record on a Search Console *Domain* property, which is impossible on a Render
+subdomain (no DNS access). Verification is not needed here: the app is used only by the organisation's own sender
+account (well under the 100-user limit), so publishing it **In production without verification** is enough; the
+"unverified app" screen appears only to the administrator while authorising. Verification would require a domain
+you own (a purchase - out of the ₹0 budget).
+
 ### How problems are reported
 
 - At every backend start the server checks the Gmail authorisation (no e-mail is sent). A failure, and any failed

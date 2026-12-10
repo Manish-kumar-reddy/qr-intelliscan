@@ -747,7 +747,7 @@ name the clashing time range and offer the next free slot and alternative rooms.
 
 Approve a submitted form → account `AISEMP1001` (ID = username) → one e-mail with an activation link and the ID card +
 credential slip PDFs. Manage accounts permanently from **Employees → ⋯** or the employee profile. Setup and
-security: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md).
+security: [docs/EMAIL_SETUP.md](docs/EMAIL_SETUP.md). Public legal pages: `/privacy` and `/terms` (no sign-in).
 
 ## 4. Configuration
 

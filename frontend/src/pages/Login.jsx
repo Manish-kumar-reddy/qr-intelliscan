@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowRight, Bot, CalendarCheck, ClipboardList, DoorOpen, Eye, EyeOff, LifeBuoy, Lock, Moon, ShieldCheck, Sun, User } from 'lucide-react'
 import { useAuth, useConfig, useTheme } from '../lib/auth'
@@ -110,6 +110,11 @@ export default function Login() {
             </form>
             <button type="button" onClick={() => setHelp(true)} className="mx-auto mt-4 flex items-center gap-1.5 text-[13px] text-muted transition hover:text-brand-600 dark:hover:text-brand-400"><LifeBuoy className="size-4" />Need help signing in?</button>
             <SignInHelp open={help} onClose={() => setHelp(false)} />
+            <nav className="mt-8 flex items-center justify-center gap-4 text-[12px] text-faint" aria-label="Legal" data-testid="legal-links">
+              <Link to="/privacy" className="hover:text-fg hover:underline">Privacy Policy</Link>
+              <span aria-hidden="true">·</span>
+              <Link to="/terms" className="hover:text-fg hover:underline">Terms of Service</Link>
+            </nav>
 
             {isDev && (
               <div className="mt-8">

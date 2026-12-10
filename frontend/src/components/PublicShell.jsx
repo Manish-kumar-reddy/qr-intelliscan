@@ -12,6 +12,7 @@ export function PublicShell({ children, company, footer = 'Secured by QR Intelli
         </header>
         {children}
         <p className="mt-6 px-5 text-center text-[11px] text-faint">{footer}</p>
+        <p className="mt-2 flex justify-center gap-3 px-5 text-[11px] text-faint"><Link to="/privacy" className="hover:underline">Privacy Policy</Link><Link to="/terms" className="hover:underline">Terms of Service</Link></p>
       </div>
     </div>
   )

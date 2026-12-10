@@ -34,6 +34,8 @@ const PublicProfile = lazy(() => import('./pages/public/EmployeeProfile'))
 const EmployeeImport = lazy(() => import('./pages/EmployeeImport'))
 const OnboardingForm = lazy(() => import('./pages/public/OnboardingForm'))
 const Activate = lazy(() => import('./pages/public/Activate'))
+const Privacy = lazy(() => import('./pages/public/Legal').then((m) => ({ default: m.Privacy })))
+const Terms = lazy(() => import('./pages/public/Legal').then((m) => ({ default: m.Terms })))
 const StudentProfile = lazy(() => import('./pages/public/StudentProfile'))
 const ChangeTempPassword = lazy(() => import('./pages/ChangeTempPassword'))
 const Help = lazy(() => import('./pages/Help'))
@@ -94,6 +96,8 @@ export default function App() {
                 <Route path="/s/:token" element={<StudentProfile />} />
                 <Route path="/f/:token" element={<OnboardingForm />} />
                 <Route path="/activate" element={<Activate />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
                 <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                   <Route index element={<Dashboard />} />
                   <Route path="company" element={<RequireAuth roles={['admin']}><Company /></RequireAuth>} />
