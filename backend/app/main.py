@@ -145,6 +145,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
+    docs_url=None if settings.is_production else "/docs", redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
     title="QR IntelliScan API",
     version=APP_VERSION,
     description="AI-powered QR identity, attendance, assessments and meeting-room booking. "
