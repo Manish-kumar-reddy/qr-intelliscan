@@ -315,3 +315,36 @@ def test_two_error_outcomes_allowed_with_many_options():
     two.add(["TypeError", "NameError", "SyntaxError", "x"])
     assert len([i for i in one.items if "Error" in i]) == 0 or len(one.items) < len(two.items)
     assert sum("Error" in i for i in two.items) == 2
+
+
+# ---------------------------------------------------------------------------- option counts at the limits
+WIDE_QS = [
+    ("Which data structure serves elements in first-in, first-out order?", "Queue",
+     ["Stack", "Heap", "Trie", "Graph", "Set", "Map", "Tree", "Bloom filter", "Skip list"]),
+    ("Which sorting algorithm repeatedly swaps adjacent out-of-order elements?", "Bubble sort",
+     ["Merge sort", "Quick sort", "Heap sort", "Radix sort", "Counting sort", "Shell sort", "Bucket sort",
+      "Tim sort", "Selection sort"]),
+    ("Which protocol is used to send web pages securely?", "HTTPS",
+     ["FTP", "SMTP", "SSH", "DNS", "DHCP", "SNMP", "Telnet", "POP3", "IMAP"]),
+]
+
+
+@pytest.mark.parametrize("opts", [2, 3, 10])
+def test_option_counts_at_the_limits(client, trainer, model, opts):
+    model(FakeModel(WIDE_QS))
+    r = gen(client, trainer, n=3, opts=opts)
+    assert r.status_code == 200, r.text
+    assert_valid(r.json(), 3, opts)
+
+
+def test_true_false_questions_use_two_options(client, trainer, model):
+    model(FakeModel([("True or false: a stack is last-in, first-out?", "True", ["False"]),
+                     ("True or false: binary search works on any unsorted list?", "False", ["True"])]))
+    b = gen(client, trainer, n=2, opts=2).json()
+    assert_valid(b, 2, 2)
+    assert all({o["text"] for o in q["options"]} == {"True", "False"} for q in b["questions"])
+
+
+@pytest.mark.parametrize("opts", [1, 11])
+def test_option_counts_outside_2_to_10_are_refused(client, trainer, opts):
+    assert gen(client, trainer, n=1, opts=opts).status_code == 422

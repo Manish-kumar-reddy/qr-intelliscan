@@ -444,3 +444,12 @@ def test_busy_models_are_retried_with_backoff(gemini, monkeypatch):
     assert r.data.ok and r.model == "gemini-3.1-flash-lite" and pauses == [1.5]
     # Cooling models are still tried when nothing else is left (the old chain kept only one of them).
     assert ai.gemini_chain() == ["gemini-3.8-flash"] or len(ai.gemini_chain()) == 2
+
+
+def test_overridden_primary_keeps_the_default_chain_as_fallback(monkeypatch):
+    from app.config import DEFAULT_GEMINI_CHAIN, Settings
+    monkeypatch.delenv("GEMINI_FALLBACK_MODELS", raising=False)
+    s = Settings(AI_PROVIDER="gemini", AI_MODEL="gemini-3.8-flash", GEMINI_API_KEY="x")
+    chain = s.resolved_gemini_models
+    assert chain[0] == "gemini-3.8-flash"
+    assert set(DEFAULT_GEMINI_CHAIN) <= set(chain) and len(chain) == len(set(chain))

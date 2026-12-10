@@ -209,7 +209,9 @@ class Settings(BaseSettings):
     @property
     def resolved_gemini_models(self) -> list[str]:
         """Primary model first, then the fallbacks (deduplicated, order kept)."""
-        extra = DEFAULT_GEMINI_CHAIN[1:] if self.gemini_fallback_models is None else \
+        # The whole default chain is the fallback list: when AI_MODEL overrides the primary, the default
+        # primary (usually the least busy free-tier model) must stay in the chain, not be dropped.
+        extra = DEFAULT_GEMINI_CHAIN if self.gemini_fallback_models is None else \
             [m.strip() for m in self.gemini_fallback_models.split(",") if m.strip()]
         out: list[str] = []
         for m in [self.resolved_gemini_model, *extra]:

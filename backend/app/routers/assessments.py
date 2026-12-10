@@ -124,18 +124,6 @@ class AIDistractors(BaseModel):
         return [str(x).strip() for x in v]
 
 
-class AIQuestion(BaseModel):
-    question: str = Field(..., min_length=5, max_length=2000)
-    options: list[str] = Field(..., min_length=2, max_length=6)
-    correct_index: int = Field(..., ge=0, le=5)
-    explanation: str = Field("", max_length=2000)
-
-
-class AIAssessment(BaseModel):
-    title: str = Field("", max_length=200)
-    questions: list[AIQuestion] = Field(..., min_length=1, max_length=20)
-
-
 # --------------------------------------------------------------------------- helpers
 def state_of(a: Assessment, at: datetime | None = None) -> str:
     """draft | scheduled | active | ended"""
