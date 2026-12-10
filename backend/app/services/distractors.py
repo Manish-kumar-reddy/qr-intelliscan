@@ -405,7 +405,8 @@ def numeric_near_misses(text: str, value: Decimal):
     q = Decimal(1).scaleb(-decimals)
     step = q if decimals else Decimal(1)
     for c in (value + step, value - step, value + 2 * step, value * 2, value - 2 * step, value + 10 * step,
-              -value, value * 10, value + 3 * step):
+              -value, value * 10, value + 3 * step, value + 4 * step, value - 3 * step, value * 3, value + 5 * step,
+              value + 20 * step, value - 4 * step):
         yield format(c.quantize(q), "f") if decimals else format(c.to_integral_value(), "f")
 
 
@@ -458,6 +459,17 @@ def seeds(p: Profile) -> list[str]:
         # String concatenation: the two classic misconceptions are the operand order and the evaluation order.
         return [x for x in itertools.islice(_output_variants(p), 4) if x not in p.errors]
     return []
+
+
+_ARITH = re.compile(r"\s*(what\s+is|what's|calculate|compute|find|evaluate|solve)?\s*[-+]?[\d.,\s+\-*/×÷x^%()]+\s*[=?]?\s*\??\s*",
+                    re.I)
+
+
+def simple_arithmetic(question: str, answer: str) -> bool:
+    """'1+1', 'What is 12 x 3?', '(4+6)/2 = ?' with a numeric answer: the wrong options are worked out locally -
+    deterministic, instant, and no external AI call is needed."""
+    return as_number(answer) is not None and bool(re.search(r"\d", question)) and \
+        bool(re.search(r"[+\-*/×÷x^%]", question)) and bool(_ARITH.fullmatch(question))
 
 
 def can_fill(p: Profile) -> bool:

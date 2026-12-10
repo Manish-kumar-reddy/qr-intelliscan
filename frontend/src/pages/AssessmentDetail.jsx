@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  ArrowLeft, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Download, Eye, EyeOff, GraduationCap, Lock, Maximize2,
+  ArrowLeft, CalendarClock, CheckCircle2, Copy, History, KeyRound, Play, RefreshCw, ChevronLeft, ChevronRight, Download, Eye, EyeOff, GraduationCap, Lock, Maximize2,
   Minimize2, Printer, Radio, ScanLine, Target, Timer, Trash2, Trophy, Users, X, XCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -21,6 +21,7 @@ import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serve
 import { AdjustTime, CountdownRing } from '../components/timer'
 import { AnswerLayoutSwitch, QrArena, useAnswerLayout } from '../components/QrArena'
 import { BrandLogo, PrintBrand } from '../components/Brand'
+import { AudienceDialog, GrantRescanDialog, RescanManager, RunAgainDialog, SessionBadge, SessionsDialog } from '../components/sessions'
 
 export default function AssessmentDetail() {
   const { id } = useParams()
@@ -31,11 +32,17 @@ export default function AssessmentDetail() {
   const [tab, setTab] = useState('results')
   const [present, setPresent] = useState(null)
   const [schedOpen, setSchedOpen] = useState(false)
+  const [dialog, setDialog] = useState(null)     // runAgain | sessions | audience | grant
 
   if (a.error) return <ErrorState error={a.error} onRetry={a.reload} />
   if (!a.data) return <Skeleton className="h-96" />
   const d = a.data
 
+  const can = (x) => (d.actions || []).includes(x)
+  const prog = d.live_progress || {}
+  const duplicate = async () => {
+    try { const r = await api(`/api/assessments/${id}/duplicate`, { method: 'POST', body: {} }); toast.success('Copy created', { description: 'Edit the questions, then publish it.' }); navigate(`/assessments/${r.id}/edit`) } catch (e) { toast.error(e.message) }
+  }
   const act = async (path, msg, params) => {
     try { a.setData(await api(`/api/assessments/${id}/${path}`, { method: 'POST', params })); toast.success(msg); results.reload(true) } catch (e) { toast.error(e.message); throw e }
   }
@@ -43,24 +50,31 @@ export default function AssessmentDetail() {
   return (
     <>
       <PageHeader eyebrow={d.topic || 'Assessment'} title={d.title}
-        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} />{d.questions.length} questions · {d.starts_at ? `Starts ${fmtDateTime(d.starts_at)}` : 'Starts on publish'}{d.ends_at && ` · Ends ${fmtDateTime(d.ends_at)}`}</span>}
+        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary || 'All students'}{d.delivery !== 'self_paced' && prog.started > 0 && ` · ${prog.ended}/${prog.total} questions done`} · {d.starts_at ? `Starts ${fmtDateTime(d.starts_at)}` : 'Starts on publish'}{d.ends_at && ` · Ends ${fmtDateTime(d.ends_at)}`}</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>
-          {(d.delivery === 'self_paced' || d.state === 'draft') && <Button icon={Radio} onClick={() => navigate(`/assessments/${id}/live`)} title="Start each question with its own countdown">Run live</Button>}
+          {can('run_live') && <Button icon={Play} onClick={() => navigate(`/assessments/${id}/live`)} title="Start each question with its own countdown">Run live</Button>}
+          {can('resume_live') && <Button icon={Radio} onClick={() => navigate(`/assessments/${id}/live`)} title="Continue with the next question">Resume live · {prog.ended}/{prog.total}</Button>}
+          {can('open_live') && <Button icon={Radio} onClick={() => navigate(`/assessments/${id}/live`)}>Open live view</Button>}
+          {can('run_again') && <Button icon={RefreshCw} onClick={() => setDialog('runAgain')} title="Same questions, new QR codes, new results">Run again</Button>}
           <Button variant="secondary" icon={Maximize2} onClick={() => setPresent(0)}>Present QR</Button>
           <Button variant="secondary" icon={d.results_released ? EyeOff : Eye} onClick={() => confirm({
             title: d.results_released ? 'Hide results from students?' : 'Release results to students?',
-            description: d.results_released ? 'Students will no longer see scores or correct answers.' : 'Students will see their score, the correct answers and explanations.',
+            description: d.results_released ? 'Students will no longer see scores or correct answers.' : 'Students will see their score, the correct answers and explanations. Rescans are no longer possible once results are released.',
             confirmLabel: d.results_released ? 'Hide results' : 'Release results', action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
           })}>{d.results_released ? 'Hide results' : 'Release results'}</Button>
-          {d.state !== 'ended' && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Students will no longer be able to submit answers.', danger: true, confirmLabel: 'Close', action: () => act('close', 'Assessment closed') })}>Close</Button>}
+          {can('close') && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Students will no longer be able to submit answers. You can run it again later as a new session.', danger: true, confirmLabel: 'Close assessment', action: () => act('close', 'Assessment closed') })}>Close assessment</Button>}
         </>} />
 
       {['timed', 'live'].includes(d.delivery) && d.state !== 'draft' && <TimedPanel id={id} onPhase={() => { a.reload(true); results.reload(true) }} openLive={() => navigate(`/assessments/${id}/live`)} />}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onChange={setTab} items={[{ value: 'results', label: 'Live results' }, { value: 'sheet', label: 'Question sheet' }]} />
-        <div className="flex gap-2">
+        <Tabs value={tab} onChange={setTab} items={[{ value: 'results', label: 'Live results' }, { value: 'sheet', label: 'Question sheet' }, { value: 'rescans', label: 'Rescans' }]} />
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" icon={History} onClick={() => setDialog('sessions')}>Sessions{d.session_count > 1 ? ` (${d.session_count})` : ''}</Button>
+          {d.state !== 'ended' && <Button variant="ghost" size="sm" icon={Users} onClick={() => setDialog('audience')}>Participants</Button>}
+          <Button variant="ghost" size="sm" icon={KeyRound} onClick={() => setDialog('grant')} disabled={d.results_released}>Grant rescan</Button>
+          <Button variant="ghost" size="sm" icon={Copy} onClick={duplicate}>Duplicate</Button>
           <Button variant="ghost" size="sm" icon={CalendarClock} onClick={() => setSchedOpen(true)}>Schedule</Button>
           <Button variant="ghost" size="sm" icon={Download} onClick={() => download(`/api/assessments/${id}/results.csv`, `results_${id}.csv`).then(() => toast.success('Results exported')).catch((e) => toast.error(e.message))}>Export CSV</Button>
           <Button variant="danger-ghost" size="sm" icon={Trash2} onClick={() => confirm({
@@ -71,7 +85,11 @@ export default function AssessmentDetail() {
         </div>
       </div>
 
-      {tab === 'results' ? <Results r={results.data} questions={d.questions} /> : <QuestionSheet a={d} />}
+      {tab === 'results' ? <Results r={results.data} questions={d.questions} /> : tab === 'rescans' ? <Card><CardBody><RescanManager assessmentId={d.id} compact /></CardBody></Card> : <QuestionSheet a={d} />}
+      <RunAgainDialog open={dialog === 'runAgain'} a={d} onClose={() => setDialog(null)} />
+      <SessionsDialog open={dialog === 'sessions'} a={d} onClose={() => setDialog(null)} />
+      <AudienceDialog open={dialog === 'audience'} a={d} onClose={() => setDialog(null)} onSaved={(x) => { a.setData(x); setDialog(null); results.reload(true) }} />
+      <GrantRescanDialog open={dialog === 'grant'} a={d} onClose={() => setDialog(null)} />
 
       <AnimatePresence>{present !== null && <PresentMode a={d} index={present} setIndex={setPresent} live={results.data} />}</AnimatePresence>
       <ScheduleDialog open={schedOpen} a={d} onClose={() => setSchedOpen(false)} onSaved={(x) => { a.setData(x); setSchedOpen(false) }} />

@@ -256,9 +256,9 @@ def gemini_chain() -> list[str]:
     avail = available_models()
     models = [m for m in s.resolved_gemini_models if free_tier_model(m) and (avail is None or m in avail)]
     ready = [m for m in models if _cooling(m) == 0]
-    if ready:
-        return ready
-    return sorted(models, key=_cooling)[:1]
+    # Models cooling down after a 503/timeout stay in the chain as a last resort (soonest-ready first): Google's
+    # "high demand" spikes are short, and dropping them left a single model - one 504 then failed the request.
+    return ready + sorted((m for m in models if m not in ready), key=_cooling)
 
 
 def _routes(sensitivity: str) -> list[Route]:
@@ -305,6 +305,10 @@ def ai_status() -> dict:
     return {
         "provider": provider,
         "model": s.resolved_ai_model,
+        # The order the models are actually tried in right now (busy ones last) and the one that answered last,
+        # so screens show the real model rather than only the configured primary.
+        "chain": [r.model for r in routes if r.provider == provider],
+        "last_model": OUTCOME.get("last_model"),
         "configured": bool(routes),
         "primary_ready": primary_ok,
         "hint": hint,
@@ -406,6 +410,7 @@ def _gemini_client():
 # 45+ minutes. Every call therefore runs in this pool and is abandoned after GEMINI_TIMEOUT seconds of wall-clock time
 # (the stalled thread finishes or dies on its own; the user is never kept waiting on it).
 _pool = ThreadPoolExecutor(max_workers=16, thread_name_prefix="gemini")
+RETRY_ROUNDS = 2          # extra passes over the whole model chain when every model was temporarily busy (503/504)
 
 
 # Length/size bounds are dropped for Gemini: nested maxItems (e.g. 30 questions x 16 options) make Google reject the
@@ -601,7 +606,10 @@ def generate_structured(prompt: str, schema_model: type[T], *, temperature: floa
     deadline = started + 75                  # stop walking the Gemini chain after this; go to the local fallback
     errors_seen: list[str] = []
     waits: list[float | None] = []
-    for ri, route in enumerate(routes):
+    ri, rounds = -1, 0
+    while ri + 1 < len(routes):
+        ri += 1
+        route = routes[ri]
         if route.provider == "gemini" and ri and time.perf_counter() > deadline:
             errors_seen.append(f"{route.model}: skipped (time budget used)")
             continue
@@ -640,6 +648,16 @@ def generate_structured(prompt: str, schema_model: type[T], *, temperature: floa
                 nxt = routes[ri + 1]
                 log.warning("%s/%s failed (%s); trying %s/%s", route.provider, route.model, exc.message[:120],
                             nxt.provider, nxt.model)
+                continue
+            # Every model was temporarily overloaded / timed out: bounded retry rounds with exponential backoff
+            # (1.5 s, then 3 s), within the overall time budget. Quota errors (429) are not retried this way.
+            pause = 1.5 * 2 ** rounds
+            if exc.retryable and exc.status_code in (503, 504) and rounds < RETRY_ROUNDS and \
+                    time.perf_counter() + pause < deadline - 10:
+                rounds += 1
+                log.warning("All AI models busy; retry round %s in %.1f s", rounds, pause)
+                time.sleep(pause)
+                ri = -1
                 continue
             if ri:                       # every option failed: report all of them
                 soonest = min(waits) if waits and None not in waits else None

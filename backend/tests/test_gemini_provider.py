@@ -70,6 +70,7 @@ def gemini(monkeypatch):
     monkeypatch.setattr(ai, "_avail", {"names": None, "at": 0.0})
     monkeypatch.setattr(ai, "_model_opts", {})
     monkeypatch.setattr(s, "gemini_fallback_models", "")
+    monkeypatch.setattr(ai, "RETRY_ROUNDS", 0)      # scripted tests count calls exactly; backoff is tested separately
     script: list = []
     client = FakeClient(script)
     monkeypatch.setattr(ai, "_gemini_client", lambda: client)
@@ -428,3 +429,18 @@ def test_sdk_httpx2_timeout_fails_over_instead_of_crashing(gemini, monkeypatch):
     script += [Timeout("The read operation timed out"), '{"ok": true, "message": "fallback"}']
     r = ai.generate_structured("x", Ping)
     assert r.model == "gemini-3.1-flash-lite" and ai._cooling("gemini-3.8-flash") > 0
+
+
+def test_busy_models_are_retried_with_backoff(gemini, monkeypatch):
+    """Every model 503/504 on the first pass (Google's "high demand"), then one recovers: answered, not failed."""
+    script, _ = gemini
+    monkeypatch.setattr(ai, "RETRY_ROUNDS", 2)
+    pauses = []
+    monkeypatch.setattr(ai.time, "sleep", lambda s: pauses.append(s))
+    monkeypatch.setattr(get_settings(), "gemini_fallback_models", "gemini-3.1-flash-lite")
+    script += [errors.ServerError(503, {"error": {"code": 503}}), errors.ServerError(504, {"error": {"code": 504}}),
+               errors.ServerError(503, {"error": {"code": 503}}), '{"ok": true, "message": "hi"}']
+    r = ai.generate_structured("x", Ping)
+    assert r.data.ok and r.model == "gemini-3.1-flash-lite" and pauses == [1.5]
+    # Cooling models are still tried when nothing else is left (the old chain kept only one of them).
+    assert ai.gemini_chain() == ["gemini-3.8-flash"] or len(ai.gemini_chain()) == 2

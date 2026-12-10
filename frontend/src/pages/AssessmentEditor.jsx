@@ -129,7 +129,7 @@ export default function AssessmentEditor() {
                 setQuestions((qs) => [...qs, ...r.questions.map((q) => withTimer(q, lastSeconds))])
                 setMeta((m) => ({ ...m, title: m.title || r.title, topic: m.topic || r.topic, difficulty: r.difficulty }))
               }} />}
-              {aiStatus.data?.configured && <p className="text-center text-xs text-faint">{aiStatus.data.provider} · {aiStatus.data.model}</p>}
+              {aiStatus.data?.configured && <p className="text-center text-xs text-faint" title={aiStatus.data.chain?.length ? `Tried in this order: ${aiStatus.data.chain.join(' → ')}` : undefined}>{aiStatus.data.provider} · {aiStatus.data.last_model ? `last answered by ${aiStatus.data.last_model}` : `${aiStatus.data.chain?.length > 1 ? `${aiStatus.data.chain[0]} + ${aiStatus.data.chain.length - 1} fallback model${aiStatus.data.chain.length > 2 ? 's' : ''}` : aiStatus.data.model}`} · simple arithmetic is computed locally</p>}
             </CardBody>
           </Card>
         </div>
@@ -196,8 +196,8 @@ function AssistPanel({ difficulty, onAdd, defaultSeconds }) {
         for (let i = opts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [opts[i], opts[j]] = [opts[j], opts[i]] }
       }
       setDraft((d) => ({ text: body.question, explanation: '', source: 'ai_assisted', time_limit_s: d?.time_limit_s || defaultSeconds, options: opts,
-        meta: [r.kind_label, r.provider, r.latency_ms != null && `${r.latency_ms} ms`, r.topped_up && `${r.topped_up} option${r.topped_up > 1 ? 's' : ''} filled in by rules`].filter(Boolean).join(' · ') }))
-    } catch (e) { toast.error('AI could not generate options', { description: e.message }) } finally { setBusy(false) }
+        meta: [r.kind_label, r.provider === 'local' ? 'computed locally (no AI request)' : [r.provider, r.model].filter(Boolean).join(' · '), r.latency_ms != null && `${(r.latency_ms / 1000).toFixed(1)} s`, r.topped_up && `${r.topped_up} option${r.topped_up > 1 ? 's' : ''} filled in by rules`, r.note].filter(Boolean).join(' · ') }))
+    } catch (e) { toast.error('AI could not generate options', { description: `${e.message} Your question and answer are kept – try again in a moment, or press Manual to type the options yourself.`, duration: 9000 }) } finally { setBusy(false) }
   }
   const setOpt = (j, patch) => setDraft((d) => ({ ...d, options: d.options.map((x, k) => (k === j ? { ...x, ...patch } : patch.is_correct ? { ...x, is_correct: false } : x)) }))
 

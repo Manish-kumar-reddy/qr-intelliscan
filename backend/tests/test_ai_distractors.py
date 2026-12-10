@@ -38,10 +38,12 @@ def assert_options(r, answer, n):
 
 def test_short_math_question_single_char_answer(client, trainer, fake_ai):
     replies, seen = fake_ai
-    replies.append(json.dumps({"distractors": ["6", "4", "7"]}))
     d = assert_options(post(client, trainer, "2+3", "5"), "5", 4)
     assert sorted(d["distractors"]) == ["4", "6", "7"]
-    assert "2+3" in seen[0] and "Mathematical question" in seen[0] and "single number" in seen[0]
+    assert seen == [] and d["provider"] == "local"          # plain arithmetic never needs the external AI
+    replies.append(json.dumps({"distractors": ["6", "4", "7"]}))
+    assert_options(post(client, trainer, "How many sides does a pentagon have?", "5"), "5", 4)
+    assert "pentagon" in seen[0] and "single number" in seen[0]
 
 
 @pytest.mark.parametrize("question,answer,reply", [
@@ -94,7 +96,7 @@ def test_text_duplicates_trigger_a_retry(client, trainer, fake_ai):
 def test_numeric_answers_are_topped_up_when_ai_falls_short(client, trainer, fake_ai):
     replies, _ = fake_ai
     replies += [json.dumps({"distractors": ["5", "6"]}), json.dumps({"distractors": ["6", "6"]})]
-    d = assert_options(post(client, trainer, "2+3", "5", n=5), "5", 5)
+    d = assert_options(post(client, trainer, "How many sides does a pentagon have?", "5", n=5), "5", 5)
     assert d["topped_up"] == 3 and d["distractors"][0] == "6"
 
 

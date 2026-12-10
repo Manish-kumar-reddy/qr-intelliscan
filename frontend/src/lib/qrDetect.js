@@ -91,3 +91,99 @@ export async function detectInFile(file, maxSide = 1600) {
   const { codes, answer } = scanRegion(ctx.getImageData(0, 0, c.width, c.height), { windows: PHOTO_WINDOWS })
   return codes.length > 1 ? codes : answer ? [answer] : []
 }
+
+// --------------------------------------------------------------------------- manual capture (assessment answers)
+const lum = (d, o) => (d[o] * 299 + d[o + 1] * 587 + d[o + 2] * 114) / 1000
+
+/** Mean brightness (0-255) and sharpness (variance of the Laplacian) on a grey sample of the region. */
+export function frameQuality(img) {
+  const { width: w, height: h, data } = img
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 240))
+  let sum = 0; let n = 0; let lsum = 0; let lsq = 0; let ln = 0
+  for (let y = step; y < h - step; y += step) {
+    for (let x = step; x < w - step; x += step) {
+      const c = lum(data, (y * w + x) * 4)
+      sum += c; n++
+      const lap = lum(data, ((y - step) * w + x) * 4) + lum(data, ((y + step) * w + x) * 4) + lum(data, (y * w + x - step) * 4) + lum(data, (y * w + x + step) * 4) - 4 * c
+      lsum += lap; lsq += lap * lap; ln++
+    }
+  }
+  const mean = n ? sum / n : 0
+  const m = ln ? lsum / ln : 0
+  return { brightness: mean, sharpness: ln ? lsq / ln - m * m : 0 }
+}
+
+/** Grey copy with the darkest/brightest 2 % clipped and the rest stretched to full contrast (dim rooms, projectors). */
+function stretched(img) {
+  const { width: w, height: h, data } = img
+  const hist = new Uint32Array(256)
+  const g = new Uint8ClampedArray(w * h)
+  for (let i = 0, o = 0; i < g.length; i++, o += 4) { g[i] = lum(data, o); hist[g[i]]++ }
+  const cut = g.length * 0.02
+  let lo = 0; let hi = 255
+  for (let a = 0; lo < 255 && a + hist[lo] < cut; lo++) a += hist[lo]
+  for (let a = 0; hi > 0 && a + hist[hi] < cut; hi--) a += hist[hi]
+  const span = Math.max(1, hi - lo)
+  const out = new Uint8ClampedArray(w * h * 4)
+  for (let i = 0, o = 0; i < g.length; i++, o += 4) { const v = ((g[i] - lo) * 255) / span; out[o] = out[o + 1] = out[o + 2] = v; out[o + 3] = 255 }
+  return { data: out, width: w, height: h }
+}
+
+/** Unsharp mask on the grey image: recovers module edges of a slightly soft (distant / zoomed) code. */
+function sharpened(img) {
+  const { width: w, height: h, data } = img
+  const out = new Uint8ClampedArray(data)
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const o = (y * w + x) * 4
+      const v = 5 * data[o] - data[o - 4] - data[o + 4] - data[o - w * 4] - data[o + w * 4]
+      out[o] = out[o + 1] = out[o + 2] = v
+    }
+  }
+  return { data: out, width: w, height: h }
+}
+
+/** Half-size copy (box filter): jsQR finds large, slightly blurred codes more reliably at a smaller scale. */
+function halved(img) {
+  const w = img.width >> 1; const h = img.height >> 1; const s = img.data
+  const out = new Uint8ClampedArray(w * h * 4)
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const a = ((2 * y) * img.width + 2 * x) * 4; const b = a + img.width * 4; const o = (y * w + x) * 4
+      for (let c = 0; c < 3; c++) out[o + c] = (s[a + c] + s[a + 4 + c] + s[b + c] + s[b + 4 + c]) >> 2
+      out[o + 3] = 255
+    }
+  }
+  return { data: out, width: w, height: h }
+}
+
+/**
+ * Decode one captured region at full resolution, with fallbacks for distance, blur and lighting.
+ * Every pass contributes to `codes`; an answer is returned only when exactly one distinct code was seen in all of
+ * them - two different codes anywhere in the box never produce an answer.
+ * @returns {{ codes: string[], answer: string|null, quality: {brightness:number, sharpness:number}, advice: string|null }}
+ */
+export function decodeCapture(img) {
+  const quality = frameQuality(img)
+  const seen = []
+  const add = (r) => { for (const c of r.codes) seen.push(c) }
+  let first = scanRegion(img)
+  add(first)
+  if (distinct(seen.map((data) => ({ data }))).length < 2 && !first.answer) {
+    const st = stretched(img)
+    const passes = [st, sharpened(st)]
+    if (img.width > 500) passes.push(halved(img), halved(st))
+    for (const p of passes) {
+      const r = scanRegion(p)
+      add(r)
+      if (r.answer && !first.answer) first = r
+      if (new Set(seen).size > 1) break
+    }
+  }
+  const codes = [...new Set(seen)]
+  const answer = codes.length === 1 ? codes[0] : null
+  let advice = null
+  if (codes.length > 1) advice = 'multiple'
+  else if (!answer) advice = quality.brightness < 45 ? 'dark' : quality.brightness > 235 ? 'bright' : quality.sharpness < 60 ? 'blurry' : 'notfound'
+  return { codes, answer, quality, advice }
+}

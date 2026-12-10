@@ -286,3 +286,36 @@ def test_grant_is_consumed_only_once_even_when_used_concurrently(client, trainer
         assert sess.consume(s1, g1, o1, now_utc()) is True
         s1.commit()
         assert sess.consume(s2, g2, o2, now_utc() + timedelta(seconds=1)) is False
+
+
+# --------------------------------------------------------------------------- AI-free arithmetic distractors
+@pytest.mark.parametrize("n", [2, 4, 10])
+def test_simple_arithmetic_options_are_computed_locally(client, trainer, monkeypatch, n):
+    from app.routers import assessments as ar
+
+    def boom(*a, **k):
+        raise AssertionError("no external AI call for simple arithmetic")
+    monkeypatch.setattr(ar, "generate_structured", boom)
+    r = client.post("/api/assessments/ai/distractors", headers=trainer,
+                    json={"question": "1+1", "correct_answer": "2", "num_options": n})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    texts = [o["text"] for o in d["options"]]
+    assert len(texts) == n and len(set(texts)) == n and "2" in texts
+    assert [o["text"] for o in d["options"] if o["is_correct"]] == ["2"]
+    assert d["provider"] == "local"
+
+
+def test_ai_outage_falls_back_to_rules_for_numeric_answers(client, trainer, monkeypatch):
+    from app.routers import assessments as ar
+    from app.services.ai import AIError
+
+    def overloaded(*a, **k):
+        raise AIError("No AI model could answer. gemini-x is overloaded (HTTP 503).", 503, retryable=True)
+    monkeypatch.setattr(ar, "generate_structured", overloaded)
+    r = client.post("/api/assessments/ai/distractors", headers=trainer,
+                    json={"question": "How many bits are in one byte?", "correct_answer": "8", "num_options": 4})
+    assert r.status_code == 200 and r.json()["provider"] == "local" and "AI unavailable" in r.json()["note"]
+    r = client.post("/api/assessments/ai/distractors", headers=trainer,
+                    json={"question": "Who wrote Hamlet?", "correct_answer": "Shakespeare", "num_options": 4})
+    assert r.status_code == 503 and "overloaded" in r.json()["detail"]          # no invented fallback for prose

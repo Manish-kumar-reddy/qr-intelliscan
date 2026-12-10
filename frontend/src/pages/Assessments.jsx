@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ClipboardList, PlusCircle, ScanLine, Trophy, Wand2 } from 'lucide-react'
+import { ClipboardList, KeyRound, PlusCircle, ScanLine, Trophy, Wand2 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { useApi } from '../lib/hooks'
 import { fmtDateTime, pct, plural } from '../lib/utils'
 import { Badge, Button, Card, CardBody, EmptyState, ErrorState, PageHeader, Progress, Skeleton, Tabs } from '../components/ui/primitives'
 import { DataTable } from '../components/ui/table'
 import { AssessmentState } from '../components/status'
+import { SessionBadge } from '../components/sessions'
 
 const MODE = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI-assisted', tone: 'violet' }, ai_generated: { label: 'AI-generated', tone: 'brand' } }
 
@@ -18,6 +19,7 @@ export default function Assessments() {
 function TrainerList() {
   const navigate = useNavigate()
   const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })
+  const pending = useApi('/api/rescans/summary', { interval: 30000 })
   const [tab, setTab] = useState('all')
   const rows = useMemo(() => (data || []).filter((a) => tab === 'all' || a.state === tab), [data, tab])
   if (error) return <ErrorState error={error} onRetry={reload} />
@@ -25,7 +27,7 @@ function TrainerList() {
   return (
     <>
       <PageHeader title="Assessments" description="Create questions manually with AI-generated distractors, or generate full assessments with AI. Students answer by scanning option QR codes."
-        actions={<><Button variant="secondary" icon={Wand2} onClick={() => navigate('/assessments/new?mode=ai')}>Generate with AI</Button><Button icon={PlusCircle} onClick={() => navigate('/assessments/new')}>New assessment</Button></>} />
+        actions={<><Button variant="ghost" icon={KeyRound} onClick={() => navigate('/assessments/rescans')}>Rescan requests{pending.data?.pending ? <Badge tone="amber" className="ml-1">{pending.data.pending}</Badge> : null}</Button><Button variant="secondary" icon={Wand2} onClick={() => navigate('/assessments/new?mode=ai')}>Generate with AI</Button><Button icon={PlusCircle} onClick={() => navigate('/assessments/new')}>New assessment</Button></>} />
       <Card>
         <div className="border-b border-line p-3">
           <Tabs value={tab} onChange={setTab} items={[{ value: 'all', label: 'All', count: data?.length ?? 0 }, { value: 'active', label: 'Live', count: count('active') }, { value: 'scheduled', label: 'Scheduled', count: count('scheduled') }, { value: 'draft', label: 'Drafts', count: count('draft') }, { value: 'ended', label: 'Ended', count: count('ended') }]} />
@@ -34,7 +36,7 @@ function TrainerList() {
           searchKeys={['title', 'topic']} searchPlaceholder="Search assessments…" initialSort={{ key: 'created_at', dir: 'desc' }}
           empty={<EmptyState icon={ClipboardList} title="No assessments here" action={<Button size="sm" onClick={() => navigate('/assessments/new')}>Create assessment</Button>} />}
           columns={[
-            { key: 'title', header: 'Assessment', cell: (a) => <div><p className="font-medium">{a.title}</p><p className="text-xs text-muted">{a.topic || '—'} · {plural(a.question_count, 'question')}</p></div> },
+            { key: 'title', header: 'Assessment', cell: (a) => <div><p className="flex flex-wrap items-center gap-1.5 font-medium">{a.title}<SessionBadge a={a} /></p><p className="text-xs text-muted">{a.topic || '—'} · {plural(a.question_count, 'question')}{a.delivery === 'live' && a.live_progress?.started > 0 && a.state !== 'ended' && ` · ${a.live_progress.ended}/${a.live_progress.total} run`}</p></div> },
             { key: 'state', header: 'Status', cell: (a) => <AssessmentState state={a.state} /> },
             { key: 'creation_mode', header: 'Mode', className: 'hidden md:table-cell', cell: (a) => <Badge tone={MODE[a.creation_mode]?.tone}>{MODE[a.creation_mode]?.label}</Badge> },
             { key: 'participant_count', header: 'Students', cell: (a) => <span className="tabular">{a.participant_count}</span> },
@@ -69,6 +71,7 @@ function StudentList() {
                 <Card key={a.id} className="cursor-pointer transition hover:-translate-y-0.5 hover:shadow-pop" onClick={() => navigate(`/assessments/${a.id}`)}>
                   <CardBody>
                     <div className="flex items-start justify-between gap-2"><p className="font-semibold">{a.title}</p><AssessmentState state={a.state} /></div>
+                    {a.session_label && <p className="mt-0.5 text-xs font-medium text-brand-600 dark:text-brand-300">{a.session_label}</p>}
                     <p className="mt-1 text-xs text-muted">{a.created_by} · {plural(a.question_count, 'question')}{a.difficulty && ` · ${a.difficulty}`}</p>
                     <div className="mt-4 flex items-center gap-3"><Progress value={(100 * a.answered) / (a.question_count || 1)} /><span className="shrink-0 text-xs tabular text-muted">{a.answered}/{a.question_count}</span></div>
                     <div className="mt-3 flex items-center justify-between text-xs text-muted">

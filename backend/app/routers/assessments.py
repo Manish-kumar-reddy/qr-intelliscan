@@ -1078,18 +1078,24 @@ def ai_distractors(body: DistractorIn, request: Request, user: User = Depends(re
 
     prompt = dx.build_prompt(profile, body.question, body.difficulty, want=need + 2)   # 2. type-specific prompt
     temperature = 0.5 if profile.kind == "conceptual" else 0.4
+    note = None
     try:
         if len(pool.items) >= need:                         # nothing left for the model to do
             raise AIError("Rules produced every option.", 422)
+        if dx.simple_arithmetic(body.question, correct):   # "1+1": computed locally, no external AI request
+            raise AIError("Simple arithmetic is handled locally.", 422)
         result = generate_structured(prompt, AIDistractors, temperature=temperature, validator=check,
                                      system=dx.SYSTEM_PROMPT)
         provider, model, latency = result.provider, result.model, result.latency_ms
+        note = "; ".join(result.notes) or None
     except AIError as exc:
-        # 4. The model fell short after its retry: complete the set deterministically where the type allows it.
-        if exc.status_code != 422 or not dx.can_fill(profile):
+        # 4. Complete the set deterministically where the question type allows it: when the model fell short, when
+        # rules or arithmetic already decide the options, and when every AI model is temporarily unavailable.
+        if not dx.can_fill(profile) or (exc.status_code != 422 and not exc.retryable):
             raise
-        status = ai_status()
-        provider, model, latency = status["provider"], status["model"], None
+        provider, model, latency = "local", "built-in rules", None
+        if exc.status_code != 422:
+            note = f"AI unavailable ({exc.message[:160]}) - options computed by the built-in rules instead."
     distractors = pool.items[:need]
     topped_up = seeded
     if len(distractors) < need:
@@ -1110,7 +1116,7 @@ def ai_distractors(body: DistractorIn, request: Request, user: User = Depends(re
     return {"distractors": distractors, "options": options, "correct_answer": correct,
             "kind": profile.kind, "language": profile.language, "kind_label": profile.label,
             "provider": provider, "model": model, "latency_ms": latency, "topped_up": topped_up,
-            "rejected": pool.rejected[:10]}
+            "rejected": pool.rejected[:10], "note": note}
 
 
 @router.post("/ai/generate", summary="Mode B: AI generates a complete, verified assessment draft (waits for it)")

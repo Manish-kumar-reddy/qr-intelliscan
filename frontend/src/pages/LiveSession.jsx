@@ -13,6 +13,7 @@ import { AssessmentState } from '../components/status'
 import { AnswerLayoutSwitch, QrArena, useAnswerLayout } from '../components/QrArena'
 import { AdjustTime, CountdownRing, DurationButton, DurationPicker, TimerPill } from '../components/timer'
 import { BrandLogo } from '../components/Brand'
+import { RunAgainDialog, SessionBadge } from '../components/sessions'
 
 const PHASE = { pending: { label: 'Not started', tone: 'gray' }, running: { label: 'Live', tone: 'brand' }, ended: { label: 'Closed', tone: 'green' } }
 
@@ -29,6 +30,7 @@ export default function LiveSession() {
   const [reveal, setReveal] = useState(false)
   const [full, setFull] = useState(false)
   const [layoutMode, setLayoutMode] = useAnswerLayout()
+  const [runAgain, setRunAgain] = useState(false)
   const stage = useRef(null)
 
   const running = d?.questions.find((q) => q.phase === 'running')
@@ -100,7 +102,7 @@ export default function LiveSession() {
   return (
     <>
       <PageHeader eyebrow="Live session" title={d.title}
-        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} />{d.questions.length} questions · {d.enrolled} students · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
+        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} students · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(`/assessments/${id}`)}>Results</Button>
           <Button variant="secondary" icon={full ? Minimize2 : Maximize2} onClick={toggleFull}>{full ? 'Exit full screen' : 'Projector mode'}</Button>
@@ -109,7 +111,7 @@ export default function LiveSession() {
       {!canRun && (
         <Callout tone="amber" icon={Timer} className="mb-4" title={d.state === 'ended' ? 'This assessment is closed' : d.state === 'scheduled' ? (auto ? `Starts automatically ${fmtDateTime(d.starts_at)}` : 'Not open yet') : 'Publish to run live'}>
           {d.state === 'scheduled' ? (auto ? 'Question 1 opens by itself at the start time and the rest follow automatically. You can still change every question’s timer now.' : 'Questions can be started once the assessment opens. You can still set every question’s timer now.')
-            : d.state === 'ended' ? 'Results are kept. Reopen it from the schedule to run more questions.'
+            : d.state === 'ended' ? <span className="flex flex-wrap items-center gap-2">All results are kept. To conduct it again (another class or another day), start a new session with the same questions.<Button size="sm" icon={RotateCcw} onClick={() => setRunAgain(true)}>Run again</Button><Button size="sm" variant="secondary" onClick={() => navigate(`/assessments/${id}`)}>View results</Button></span>
             : 'Publish the assessment first. You can still set every question’s timer now.'}
         </Callout>
       )}
@@ -185,6 +187,7 @@ export default function LiveSession() {
           {idx >= 0 && q.phase !== 'pending' && <p className="px-1 text-[12px] text-faint">Started {fmtDateTime(q.opened_at)} · {fmtDuration(q.duration_s)} timer{q.phase === 'ended' && ` · ${pct(q.participation_pct)} took part`}</p>}
         </div>
       </div>
+      <RunAgainDialog open={runAgain} a={{ ...d, question_count: d.questions.length }} onClose={() => setRunAgain(false)} />
     </>
   )
 }

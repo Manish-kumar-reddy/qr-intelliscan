@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, CheckCircle2, Circle, Clock3, EyeOff, Flag, Hourglass, Radio, ScanLine, TimerOff, Trophy, XCircle } from 'lucide-react'
 import { fmtDuration, useServerPoll, useCountdown } from '../lib/serverClock'
@@ -7,19 +7,21 @@ import { CountdownRing, TimerPill } from '../components/timer'
 import { cn, fmtDateTime, fmtTime, pct } from '../lib/utils'
 import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
 import { AssessmentState } from '../components/status'
+import { RequestRescanDialog, RescanStatus } from '../components/sessions'
 
 export default function StudentAssessment() {
   const { id } = useParams()
   const navigate = useNavigate()
   // Live sessions poll faster so a newly started question appears within ~2 s; the countdown itself runs locally on the synced clock.
   const { data: a, error, reload } = useServerPoll(`/api/assessments/${id}/me`, { interval: 2000 })
+  const [asking, setAsking] = useState(null)
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!a) return <Skeleton className="h-80" />
   const timed = ['timed', 'live'].includes(a.delivery)
   const focus = timed && a.state !== 'ended'          // during a timed assessment only the active question is shown
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
+      <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.session_label && <Badge tone="violet">{a.session_label}</Badge>}{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
         actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>{a.state === 'active' && <Button icon={ScanLine} onClick={() => navigate('/scan')}>Scan answer</Button>}</>} />
 
       <Card className="mb-4">
@@ -46,6 +48,20 @@ export default function StudentAssessment() {
 
       {!timed && a.state === 'scheduled' && <Callout tone="brand" icon={Clock3} className="mb-4">This assessment starts {fmtDateTime(a.starts_at)}.</Callout>}
 
+      {focus && a.questions.some((q) => q.answered) && (
+        <Card className="mb-4">
+          <CardBody className="space-y-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-faint">Your submitted answers</p>
+            {a.questions.filter((q) => q.answered).map((q) => (
+              <div key={q.id} className="flex flex-wrap items-center gap-2 text-[13px]">
+                <span className="font-medium">Q{q.number}</span><Badge tone="brand">{q.your_answer.letter} · {q.your_answer.text}</Badge>
+                <RescanControls q={q} onAsk={setAsking} onScan={() => navigate('/scan')} />
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      )}
+
       {!focus && <div className="space-y-3">
         {a.questions.map((q) => {
           const released = a.results_released
@@ -63,6 +79,7 @@ export default function StudentAssessment() {
                     {q.your_answer ? <Badge tone={released ? (q.is_correct ? 'green' : 'red') : 'brand'}>Your answer: {q.your_answer.letter} · {q.your_answer.text}</Badge> : q.status !== 'timed_out' && <Badge>Not answered</Badge>}
                     {released && q.correct_answer && !q.is_correct && <Badge tone="green">Correct: {q.correct_answer.letter} · {q.correct_answer.text}</Badge>}
                     {q.your_answer && <span className="text-xs text-faint">at {fmtTime(q.your_answer.submitted_at)}</span>}
+                    <RescanControls q={q} onAsk={setAsking} onScan={() => navigate('/scan')} />
                   </div>
                   {released && q.explanation && <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-[13px] text-muted">{q.explanation}</p>}
                 </div>
@@ -71,7 +88,22 @@ export default function StudentAssessment() {
           )
         })}
       </div>}
+      <RequestRescanDialog open={!!asking} question={asking} onClose={() => setAsking(null)} onDone={reload} />
     </div>
+  )
+}
+
+/** Status of the student's rescan request for one answered question, and the actions it allows. */
+function RescanControls({ q, onAsk, onScan }) {
+  const g = q.rescan
+  if (g && g.status === 'approved') {
+    return <span className="inline-flex flex-wrap items-center gap-2"><RescanStatus status="approved" /><Button size="sm" icon={ScanLine} onClick={onScan}>Rescan now{g.window_until ? ` · until ${fmtTime(g.window_until)}` : ''}</Button></span>
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {g && <span className="inline-flex items-center gap-1 text-xs text-muted">Rescan request <RescanStatus status={g.status} /></span>}
+      {q.can_request_rescan && <Button size="sm" variant="ghost" onClick={() => onAsk(q)}>Request rescan</Button>}
+    </span>
   )
 }
 
