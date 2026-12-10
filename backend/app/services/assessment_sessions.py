@@ -8,7 +8,7 @@ new assessment row in the same series, so each run has its own:
 
 Old sessions are never edited, so their results keep the exact questions that were asked.
 
-A *rescan grant* lets exactly one student replace (or, if they missed it, make) exactly one answer in one session.
+A *rescan grant* lets exactly one intern replace (or, if they missed it, make) exactly one answer in one session.
 The rules are enforced here and in the database: the UNIQUE open_key allows only one open grant, and the grant is
 consumed by an UPDATE conditioned on status='approved'.
 """
@@ -21,10 +21,10 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..models import AnswerOption, Assessment, Question, RescanGrant, StudentProfile, Submission, User
+from ..models import AnswerOption, Assessment, Question, RescanGrant, InternProfile, Submission, User
 from ..utils import iso_utc, now_utc
 
-AUDIENCE_MODES = ("all", "batches", "programs", "students")
+AUDIENCE_MODES = ("all", "batches", "programs", "interns")
 WINDOW_DEFAULT_S = 120
 WINDOW_MAX_S = 3600
 
@@ -35,28 +35,28 @@ def normalise_audience(mode: str, values: list) -> dict | None:
         return None
     if mode not in AUDIENCE_MODES:
         raise HTTPException(422, "Unknown participant selection.")
-    if mode == "students":
+    if mode == "interns":
         clean = sorted({int(v) for v in values if str(v).strip().lstrip("-").isdigit()})
     else:
         clean = sorted({" ".join(str(v).split()) for v in values if str(v).strip()})
     if not clean:
-        raise HTTPException(422, "Choose at least one participant, class or programme - or select all students.")
+        raise HTTPException(422, "Choose at least one participant, class or programme - or select all interns.")
     return {"mode": mode, "values": clean}
 
 
 def participant_ids(db: Session, a: Assessment) -> set[int] | None:
-    """Active student user ids allowed to take this session, or None when every active student may."""
+    """Active intern user ids allowed to take this session, or None when every active intern may."""
     aud = a.audience or None
     if not aud or aud.get("mode") in (None, "all"):
         return None
     mode, values = aud.get("mode"), aud.get("values") or []
-    stmt = select(User.id).where(User.role == "student", User.is_active.is_(True))
-    if mode == "students":
+    stmt = select(User.id).where(User.role == "intern", User.is_active.is_(True))
+    if mode == "interns":
         stmt = stmt.where(User.id.in_([int(v) for v in values] or [-1]))
     elif mode == "batches":
-        stmt = stmt.join(StudentProfile, StudentProfile.user_id == User.id).where(StudentProfile.batch.in_(values or [""]))
+        stmt = stmt.join(InternProfile, InternProfile.user_id == User.id).where(InternProfile.batch.in_(values or [""]))
     elif mode == "programs":
-        stmt = stmt.join(StudentProfile, StudentProfile.user_id == User.id).where(StudentProfile.program.in_(values or [""]))
+        stmt = stmt.join(InternProfile, InternProfile.user_id == User.id).where(InternProfile.program.in_(values or [""]))
     else:
         return None
     return set(db.scalars(stmt))
@@ -66,7 +66,7 @@ def participant_count(db: Session, a: Assessment) -> int:
     ids = participant_ids(db, a)
     if ids is not None:
         return len(ids)
-    return db.scalar(select(func.count(User.id)).where(User.role == "student", User.is_active.is_(True))) or 0
+    return db.scalar(select(func.count(User.id)).where(User.role == "intern", User.is_active.is_(True))) or 0
 
 
 def is_participant(db: Session, a: Assessment, user: User) -> bool:
@@ -85,10 +85,10 @@ def assert_participant(db: Session, a: Assessment, user: User) -> None:
 def audience_summary(a: Assessment) -> str:
     aud = a.audience or None
     if not aud:
-        return "All students"
+        return "All interns"
     n = len(aud.get("values") or [])
-    if aud["mode"] == "students":
-        return f"{n} selected student{'s' if n != 1 else ''}"
+    if aud["mode"] == "interns":
+        return f"{n} selected intern{'s' if n != 1 else ''}"
     label = "Class" if aud["mode"] == "batches" else "Programme"
     vals = aud.get("values") or []
     return f"{label}{'es' if aud['mode'] == 'batches' and n != 1 else 's' if n != 1 else ''}: " + ", ".join(vals[:3]) + \
@@ -141,8 +141,8 @@ def copy_assessment(db: Session, src: Assessment, user: User, *, as_session: boo
 OPEN = ("pending", "approved")
 
 
-def open_key(student_id: int, question_id: int) -> str:
-    return f"{student_id}:{question_id}"
+def open_key(intern_id: int, question_id: int) -> str:
+    return f"{intern_id}:{question_id}"
 
 
 def grant_window_valid(g: RescanGrant, a: Assessment, q: Question, at: datetime, accepting: bool) -> bool:
@@ -164,8 +164,8 @@ def refresh(db: Session, g: RescanGrant, a: Assessment, q: Question, at: datetim
     return g
 
 
-def find_open(db: Session, student_id: int, question_id: int) -> RescanGrant | None:
-    return db.scalar(select(RescanGrant).where(RescanGrant.open_key == open_key(student_id, question_id)))
+def find_open(db: Session, intern_id: int, question_id: int) -> RescanGrant | None:
+    return db.scalar(select(RescanGrant).where(RescanGrant.open_key == open_key(intern_id, question_id)))
 
 
 def consume(db: Session, g: RescanGrant, option: AnswerOption, at: datetime) -> bool:
@@ -188,7 +188,7 @@ def snapshot_original(g: RescanGrant, sub: Submission | None) -> None:
 
 def window_for(q: Question, a: Assessment, at: datetime, seconds: int | None, accepting: bool) -> datetime | None:
     """None while the question is still open for everyone (the grant lasts as long as the question); otherwise an
-    individual window of `seconds` (default 2 minutes) for this one student."""
+    individual window of `seconds` (default 2 minutes) for this one intern."""
     if accepting and seconds is None:
         return None
     return at + timedelta(seconds=max(30, min(WINDOW_MAX_S, seconds or WINDOW_DEFAULT_S)))
@@ -206,7 +206,7 @@ def grant_out(g: RescanGrant, at: datetime | None = None) -> dict:
         "assessment": {"id": a.id, "title": a.title, "session_no": a.session_no, "session_label": a.session_label,
                        "results_released": a.results_released},
         "question": {"id": q.id, "number": q.position + 1, "text": q.text},
-        "student": {"id": g.student.id, "full_name": g.student.full_name, "username": g.student.username},
+        "intern": {"id": g.intern.id, "full_name": g.intern.full_name, "username": g.intern.username},
         "original": {"letter": g.original_letter, "text": g.original_text,
                      "submitted_at": iso_utc(g.original_submitted_at)} if g.original_letter else None,
         "replacement": {"letter": g.replacement_letter, "text": g.replacement_text,

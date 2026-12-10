@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button, EmptyState, Input, Select, Skeleton } from './primitives'
@@ -6,10 +6,23 @@ import { Button, EmptyState, Input, Select, Skeleton } from './primitives'
 /**
  * Client-side data table with search, sort, filters and pagination.
  * columns: [{ key, header, cell?(row), sortValue?(row), className?, sortable? }]
+ * selection (optional): { selected: Set of row keys, onChange(Set), selectable?(row), label?(row) }. Adds a checkbox
+ * column before the first column; the header checkbox selects or clears every selectable row that matches the current
+ * search (all pages, not only the visible one).
  */
+function HeaderCheckbox({ state, onChange, count }) {
+  const ref = useRef(null)
+  useEffect(() => { if (ref.current) ref.current.indeterminate = state === 'some' }, [state])
+  return (
+    <input ref={ref} type="checkbox" className="size-4 accent-brand-600" checked={state === 'all'} disabled={!count}
+      aria-label={state === 'all' ? `Deselect all ${count}` : `Select all ${count}`} title={state === 'all' ? `Deselect all ${count}` : `Select all ${count} (all pages)`}
+      onChange={onChange} data-testid="select-all" />
+  )
+}
+
 export function DataTable({
   rows, columns, loading, searchKeys = [], searchPlaceholder = 'Search…', filters, toolbar, pageSize = 10,
-  empty, onRowClick, rowKey = (r) => r.id, initialSort, dense,
+  empty, onRowClick, rowKey = (r) => r.id, initialSort, dense, selection,
 }) {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState(initialSort || null)
@@ -40,6 +53,29 @@ export function DataTable({
   const current = Math.min(page, pages)
   const view = filtered.slice((current - 1) * size, current * size)
 
+  const canPick = selection?.selectable || (() => true)
+  const pickable = selection ? filtered.filter(canPick) : []
+  const pickedHere = selection ? pickable.filter((r) => selection.selected.has(rowKey(r))).length : 0
+  const headState = !pickable.length || !pickedHere ? 'none' : pickedHere === pickable.length ? 'all' : 'some'
+  const toggleAll = () => {
+    const next = new Set(selection.selected)
+    if (headState === 'all') pickable.forEach((r) => next.delete(rowKey(r)))
+    else pickable.forEach((r) => next.add(rowKey(r)))
+    selection.onChange(next)
+  }
+  const toggleOne = (r) => {
+    const next = new Set(selection.selected)
+    const k = rowKey(r)
+    next.has(k) ? next.delete(k) : next.add(k)
+    selection.onChange(next)
+  }
+  const cols = !selection ? columns : [{
+    key: '__pick', sortable: false, className: 'w-8 pr-0',
+    header: <HeaderCheckbox state={headState} count={pickable.length} onChange={toggleAll} />,
+    cell: (r) => <input type="checkbox" className="size-4 accent-brand-600" aria-label={`Select ${selection.label ? selection.label(r) : rowKey(r)}`}
+      checked={selection.selected.has(rowKey(r))} disabled={!canPick(r)} onClick={(e) => e.stopPropagation()} onChange={() => toggleOne(r)} data-testid="row-pick" />,
+  }, ...columns]
+
   const toggleSort = (key) => setSort((s) => (!s || s.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null))
 
   return (
@@ -57,7 +93,7 @@ export function DataTable({
         <table className="w-full text-left text-[13px]">
           <thead>
             <tr className="border-b border-line bg-subtle/60">
-              {columns.map((c) => (
+              {cols.map((c) => (
                 <th key={c.key} className={cn('whitespace-nowrap px-4 py-2.5 text-xs font-medium text-muted', c.className)}>
                   {c.sortable === false || !c.header ? c.header : (
                     <button type="button" onClick={() => toggleSort(c.key)} className="inline-flex items-center gap-1 hover:text-fg">
@@ -72,12 +108,12 @@ export function DataTable({
           <tbody>
             {loading && !rows ? [...Array(5)].map((_, i) => (
               <tr key={i} className="border-b border-line last:border-0">
-                {columns.map((c) => <td key={c.key} className="px-4 py-3"><Skeleton className="h-4 w-full max-w-[140px]" /></td>)}
+                {cols.map((c) => <td key={c.key} className="px-4 py-3"><Skeleton className="h-4 w-full max-w-[140px]" /></td>)}
               </tr>
             )) : view.map((r) => (
               <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined}
                 className={cn('border-b border-line transition-colors last:border-0 hover:bg-subtle/50', onRowClick && 'cursor-pointer')}>
-                {columns.map((c) => <td key={c.key} className={cn('px-4', dense ? 'py-2' : 'py-3', c.className)}>{c.cell ? c.cell(r) : r[c.key] ?? '—'}</td>)}
+                {cols.map((c) => <td key={c.key} className={cn('px-4', dense ? 'py-2' : 'py-3', c.className)}>{c.cell ? c.cell(r) : r[c.key] ?? '—'}</td>)}
               </tr>
             ))}
           </tbody>

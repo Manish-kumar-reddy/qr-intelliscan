@@ -26,8 +26,8 @@ def new_token() -> str:
 
 
 # tech_support is optional: only an administrator can create or assign it (see routers/users.py).
-ROLES = ("admin", "employee", "trainer", "student", "tech_support")
-ROLE_CHECK = "role IN ('admin','employee','trainer','student','tech_support')"
+ROLES = ("admin", "employee", "trainer", "intern", "tech_support")
+ROLE_CHECK = "role IN ('admin','employee','trainer','intern','tech_support')"
 
 
 class User(Base):
@@ -167,6 +167,30 @@ class AttendanceRecord(Base):
     employee: Mapped[Employee] = relationship()
 
 
+class InternAttendanceRecord(Base):
+    """One intern checkpoint scan (same rules as employee attendance; separate table, separate schedule)."""
+    __tablename__ = "intern_attendance_records"
+    __table_args__ = (
+        UniqueConstraint("intern_id", "work_date", "window", name="uq_intern_attendance_once_per_window"),
+        Index("ix_intern_attendance_date", "work_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("intern_profiles.id", ondelete="CASCADE"), index=True)
+    work_date: Mapped[date] = mapped_column(Date)
+    window: Mapped[str] = mapped_column(String(16))
+    scanned_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)  # server time (UTC)
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    accuracy_m: Mapped[float | None] = mapped_column(Float)
+    distance_m: Mapped[float | None] = mapped_column(Float)
+    office_id: Mapped[int | None] = mapped_column(ForeignKey("office_locations.id", ondelete="SET NULL"))
+    location_status: Mapped[str] = mapped_column(String(16))  # verified|flagged
+    note: Mapped[str | None] = mapped_column(String(255))
+
+    intern: Mapped["InternProfile"] = relationship()
+
+
 class Assessment(Base):
     __tablename__ = "assessments"
 
@@ -180,7 +204,7 @@ class Assessment(Base):
     starts_at: Mapped[datetime | None] = mapped_column(DateTime)
     ends_at: Mapped[datetime | None] = mapped_column(DateTime)
     results_released: Mapped[bool] = mapped_column(Boolean, default=False)
-    # self_paced: students answer any question while the assessment is open.
+    # self_paced: interns answer any question while the assessment is open.
     # live: the trainer starts each question; it accepts answers only until its countdown reaches 00:00.
     delivery: Mapped[str] = mapped_column(String(16), default="self_paced", server_default="self_paced")
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
@@ -192,8 +216,8 @@ class Assessment(Base):
     series_id: Mapped[int | None] = mapped_column(Integer, index=True)
     session_no: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     session_label: Mapped[str | None] = mapped_column(String(120))       # e.g. "Class A - Monday"
-    # Who may take this session: NULL = every active student, or {"mode": "batches" | "programs" | "students",
-    # "values": [...]} (student profile batch / programme names, or user ids).
+    # Who may take this session: NULL = every active intern, or {"mode": "batches" | "programs" | "interns",
+    # "values": [...]} (intern profile batch / programme names, or user ids).
     audience: Mapped[dict | None] = mapped_column(JSON)
 
     questions: Mapped[list["Question"]] = relationship(
@@ -243,36 +267,36 @@ class AnswerOption(Base):
 
 class Submission(Base):
     __tablename__ = "submissions"
-    __table_args__ = (UniqueConstraint("student_id", "question_id", name="uq_one_answer_per_question"),)
+    __table_args__ = (UniqueConstraint("intern_id", "question_id", name="uq_one_answer_per_question"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
     option_id: Mapped[int] = mapped_column(ForeignKey("answer_options.id", ondelete="CASCADE"))
-    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     is_correct: Mapped[bool] = mapped_column(Boolean)
     submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     channel: Mapped[str] = mapped_column(String(16), default="camera")  # camera|link|scanner
 
     option: Mapped[AnswerOption] = relationship()
-    student: Mapped[User] = relationship()
+    intern: Mapped[User] = relationship()
 
 
 class RescanGrant(Base):
-    """Permission for one student to replace (or, if they missed it, make) one answer - requested by the student or
-    granted directly by staff. Approval allows exactly one more confirmed submission for that student, session and
+    """Permission for one intern to replace (or, if they missed it, make) one answer - requested by the intern or
+    granted directly by staff. Approval allows exactly one more confirmed submission for that intern, session and
     question; using it records the replacement here, so the original answer stays in the audit history.
 
-    open_key is "<student>:<question>" while the grant is pending or approved and NULL otherwise; its UNIQUE index
+    open_key is "<intern>:<question>" while the grant is pending or approved and NULL otherwise; its UNIQUE index
     lets the database itself refuse a second open request or grant for the same answer."""
     __tablename__ = "rescan_grants"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
     question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
-    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    intern_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)  # pending|approved|rejected|expired|used|cancelled
-    origin: Mapped[str] = mapped_column(String(16), default="student")              # student|staff
+    origin: Mapped[str] = mapped_column(String(16), default="intern")              # intern|staff
     reason: Mapped[str | None] = mapped_column(Text)
     requested_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -290,7 +314,7 @@ class RescanGrant(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime)
     open_key: Mapped[str | None] = mapped_column(String(64), unique=True)
 
-    student: Mapped[User] = relationship(foreign_keys=[student_id])
+    intern: Mapped[User] = relationship(foreign_keys=[intern_id])
     decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])
     question: Mapped["Question"] = relationship()
     assessment: Mapped[Assessment] = relationship()
@@ -384,19 +408,24 @@ class ImportBatch(Base):
     actor: Mapped[User | None] = relationship()
 
 
-class StudentProfile(Base):
-    """QR identity for a student login (created only when an administrator approves a submission)."""
-    __tablename__ = "student_profiles"
+class InternProfile(Base):
+    """QR identity for an intern login (created only when an administrator approves a submission)."""
+    __tablename__ = "intern_profiles"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
-    student_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    intern_code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     full_name: Mapped[str] = mapped_column(String(120))
-    program: Mapped[str] = mapped_column(String(120))
+    program: Mapped[str] = mapped_column(String(120))                # legacy course/programme (kept)
     batch: Mapped[str | None] = mapped_column(String(60))
     institution: Mapped[str | None] = mapped_column(String(160))
     roll_number: Mapped[str | None] = mapped_column(String(40), index=True)
     phone: Mapped[str | None] = mapped_column(String(40))          # confidential: never public
+    department: Mapped[str | None] = mapped_column(String(120))
+    designation: Mapped[str | None] = mapped_column(String(120))
+    joined_on: Mapped[date | None] = mapped_column(Date)            # Date of Joining (printed on the ID card)
+    end_on: Mapped[date | None] = mapped_column(Date)               # internship end date (printed on the ID card)
+    blood_group: Mapped[str | None] = mapped_column(String(24))     # confidential: never public
     photo_path: Mapped[str | None] = mapped_column(String(255))
     show_photo_public: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
@@ -408,7 +437,7 @@ class StudentProfile(Base):
 class CollectionForm(Base):
     """A shareable request for onboarding details (built-in form and/or a Google Form responder link)."""
     __tablename__ = "collection_forms"
-    __table_args__ = (CheckConstraint("audience IN ('employee','student')", name="ck_collection_audience"),)
+    __table_args__ = (CheckConstraint("audience IN ('employee','intern')", name="ck_collection_audience"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     audience: Mapped[str] = mapped_column(String(16), index=True)   # fixed at creation; decides the account role
@@ -452,7 +481,7 @@ class FormSubmission(Base):
     review_note: Mapped[str | None] = mapped_column(String(300))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     employee_id: Mapped[int | None] = mapped_column(ForeignKey("employees.id", ondelete="SET NULL"))
-    student_id: Mapped[int | None] = mapped_column(ForeignKey("student_profiles.id", ondelete="SET NULL"))
+    intern_id: Mapped[int | None] = mapped_column(ForeignKey("intern_profiles.id", ondelete="SET NULL"))
 
     form: Mapped[CollectionForm] = relationship(back_populates="submissions")
     reviewer: Mapped[User | None] = relationship(foreign_keys=[reviewed_by])

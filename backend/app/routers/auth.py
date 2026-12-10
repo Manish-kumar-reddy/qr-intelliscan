@@ -121,9 +121,9 @@ def activation_check(body: ActivationCheckIn, request: Request, db: Session = De
     u = row.user
     code = u.employee.employee_code if u.employee else None
     if code is None:
-        from ..models import StudentProfile
-        p = db.scalar(select(StudentProfile).where(StudentProfile.user_id == u.id))
-        code = p.student_code if p else None
+        from ..models import InternProfile
+        p = db.scalar(select(InternProfile).where(InternProfile.user_id == u.id))
+        code = p.intern_code if p else None
     return {"full_name": u.full_name, "username": u.username, "code": code, "expires_at": iso_utc(row.expires_at)}
 
 

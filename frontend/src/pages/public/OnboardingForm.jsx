@@ -67,12 +67,12 @@ export default function OnboardingForm() {
   )
   if (!form) return <Shell><div className="grid place-items-center py-24"><Spinner /></div></Shell>
 
-  const who = form.audience === 'student' ? 'student' : 'employee'
+  const who = form.audience === 'intern' ? 'intern' : 'employee'
   return (
     <Shell company={form.company}>
       <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="px-4">
         <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-          <p className="text-xs font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400">{who === 'student' ? 'Student details' : 'Employee details'}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-brand-600 dark:text-brand-400">{who === 'intern' ? 'Intern details' : 'Employee details'}</p>
           <h1 className="mt-1 text-xl font-semibold tracking-tight">{form.title}</h1>
           {form.description && <p className="mt-2 whitespace-pre-line text-[13.5px] text-muted">{form.description}</p>}
           {form.deadline && form.accepting && <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-muted"><CalendarClock className="size-3.5" />Open until {fmtDateTime(form.deadline)}</p>}

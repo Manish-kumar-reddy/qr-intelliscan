@@ -10,8 +10,8 @@ import { QrScanner } from '../components/QrScanner'
 import { RequestRescanDialog } from '../components/sessions'
 
 /**
- * Student answer submission, never automatic:
- *   1. camera with a targeting box - nothing is read until the student presses the shutter;
+ * Intern answer submission, never automatic:
+ *   1. camera with a targeting box - nothing is read until the intern presses the shutter;
  *   2. the captured QR is described by the server (assessment, question, option, time left), but not submitted;
  *   3. only "Confirm answer" submits - the server re-checks the session, timer, participant and QR token;
  *   4. success screen. A confirmed answer is final; a wrong scan can only be corrected through a rescan request.

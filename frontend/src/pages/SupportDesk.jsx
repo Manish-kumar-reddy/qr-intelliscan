@@ -25,7 +25,7 @@ export default function SupportDesk() {
   return (
     <div>
       <PageHeader eyebrow="Help & Support" title="Support desk"
-        description={admin ? 'Every ticket, routed automatically. Override assignments, answer users, and track satisfaction.' : user.role === 'tech_support' ? 'Technical tickets: bugs, server, database and integration problems.' : 'Questions from students about assessments you created.'}
+        description={admin ? 'Every ticket, routed automatically. Override assignments, answer users, and track satisfaction.' : user.role === 'tech_support' ? 'Technical tickets: bugs, server, database and integration problems.' : 'Questions from interns about assessments you created.'}
         actions={admin && <>
           <Button variant="secondary" icon={Download} onClick={() => download('/api/support/export.csv', 'support-tickets.csv').catch((e) => toast.error(e.message))}>CSV</Button>
           <Button variant="secondary" icon={Download} onClick={() => download('/api/support/export.xlsx', 'support-tickets.xlsx').catch((e) => toast.error(e.message))}>Excel</Button>

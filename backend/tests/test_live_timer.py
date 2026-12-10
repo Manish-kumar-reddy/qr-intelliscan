@@ -22,12 +22,12 @@ def make_live(client, trainer, durations=(23, 47, 73, 158), delivery="live", pub
 
 
 @pytest.fixture(scope="module")
-def students(client, admin):
+def interns(client, admin):
     out = []
     for i in range(3):
-        name = f"timer.student{i}"
-        r = client.post("/api/users", headers=admin, json={"username": name, "full_name": f"Timer Student {i}",
-                                                           "role": "student", "password": "Countdown-77"})
+        name = f"timer.intern{i}"
+        r = client.post("/api/users", headers=admin, json={"username": name, "full_name": f"Timer Intern {i}",
+                                                           "role": "intern", "password": "Countdown-77"})
         assert r.status_code == 201, r.text
         out.append(login(client, name, "Countdown-77"))
     return out
@@ -76,8 +76,8 @@ def test_set_one_and_apply_to_all(client, trainer, freeze):
 
 
 # --------------------------------------------------------------------------- countdown + enforcement
-def test_countdown_starts_on_click_and_rejects_after_expiry(client, trainer, students, freeze):
-    s0, s1, s2 = students
+def test_countdown_starts_on_click_and_rejects_after_expiry(client, trainer, interns, freeze):
+    s0, s1, s2 = interns
     a = make_live(client, trainer, durations=(23, 47))
     q1, q2 = live(client, trainer, a)["questions"]
 
@@ -138,7 +138,7 @@ def test_countdown_starts_on_click_and_rejects_after_expiry(client, trainer, stu
     assert [q["your_answer"]["submitted_at"] for q in mine["questions"] if q["your_answer"]] == ["2031-05-05T05:31:00Z"]
 
 
-def test_one_question_at_a_time_stop_and_reset(client, trainer, students, freeze):
+def test_one_question_at_a_time_stop_and_reset(client, trainer, interns, freeze):
     a = make_live(client, trainer, durations=(120, 120, 120))
     q1, q2, q3 = live(client, trainer, a)["questions"]
     freeze("2031-05-06 09:00")
@@ -149,38 +149,38 @@ def test_one_question_at_a_time_stop_and_reset(client, trainer, students, freeze
     freeze("2031-05-06 09:00:30")
     stopped = client.post(f"/api/assessments/{a['id']}/live/stop", headers=trainer).json()
     assert stopped["questions"][0]["phase"] == "ended" and stopped["questions"][0]["closes_at"] == "2031-05-06T03:30:30.000Z"
-    assert scan(client, students[0], q1["options"][0]).json()["reason"] == "time_up"
+    assert scan(client, interns[0], q1["options"][0]).json()["reason"] == "time_up"
     assert client.post(f"/api/assessments/{a['id']}/live/stop", headers=trainer).status_code == 409
     # A question started by mistake (no answers yet) can be reset; one with answers cannot.
     client.post(f"/api/assessments/{a['id']}/live/start", headers=trainer, json={"question_id": q2["id"]})
     r = client.post(f"/api/assessments/{a['id']}/live/reset", headers=trainer, json={"question_id": q2["id"]})
     assert r.status_code == 200 and r.json()["questions"][1]["phase"] == "pending"
     client.post(f"/api/assessments/{a['id']}/live/start", headers=trainer, json={"question_id": q3["id"]})
-    assert scan(client, students[0], q3["options"][0]).status_code == 200
+    assert scan(client, interns[0], q3["options"][0]).status_code == 200
     client.post(f"/api/assessments/{a['id']}/live/stop", headers=trainer)
     assert client.post(f"/api/assessments/{a['id']}/live/reset", headers=trainer, json={"question_id": q3["id"]}).json()["reason"] == "has_answers"
 
 
-def test_self_paced_unchanged_until_trainer_starts_live(client, trainer, students, freeze):
+def test_self_paced_unchanged_until_trainer_starts_live(client, trainer, interns, freeze):
     a = make_live(client, trainer, durations=(30, 30), delivery="self_paced")
     q1, q2 = live(client, trainer, a)["questions"]
     freeze("2031-05-07 10:00")
-    assert scan(client, students[0], q2["options"][0]).status_code == 200     # self-paced: any question, no timer
+    assert scan(client, interns[0], q2["options"][0]).status_code == 200     # self-paced: any question, no timer
     # Starting a question switches the assessment to live; un-started questions then wait for the trainer.
     st = client.post(f"/api/assessments/{a['id']}/live/start", headers=trainer, json={"question_id": q1["id"]}).json()
     assert st["delivery"] == "live"
-    r = scan(client, students[1], q2["options"][0])
+    r = scan(client, interns[1], q2["options"][0])
     assert r.status_code == 409 and r.json()["reason"] == "not_started"
-    assert scan(client, students[1], q1["options"][0]).status_code == 200
+    assert scan(client, interns[1], q1["options"][0]).status_code == 200
 
 
-def test_guards_and_permissions(client, trainer, admin, student, employee, freeze):
+def test_guards_and_permissions(client, trainer, admin, intern, employee, freeze):
     draft = make_live(client, trainer, publish=False)
     r = client.post(f"/api/assessments/{draft['id']}/live/start", headers=trainer, json={"question_id": draft["questions"][0]["id"]})
     assert r.status_code == 409 and "Publish" in r.json()["detail"]
     a = make_live(client, trainer)
     q1 = a["questions"][0]
-    for h in (student, employee):
+    for h in (intern, employee):
         assert client.post(f"/api/assessments/{a['id']}/live/start", headers=h, json={"question_id": q1["id"]}).status_code == 403
         assert client.get(f"/api/assessments/{a['id']}/live", headers=h).status_code == 403
     client.post("/api/users", headers=admin, json={"username": "other.trainer.t", "full_name": "Other Trainer",

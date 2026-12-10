@@ -75,6 +75,17 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "working_days": [0, 1, 2, 3, 4],  # Monday=0
     "geofence_policy": "reject",       # reject | flag
     "max_gps_accuracy_m": 150,
+    # Intern attendance: "office" follows the employee windows/days above; "custom" uses its own schedule.
+    "intern_attendance": {
+        "mode": "office",
+        "windows": [
+            {"key": "morning", "label": "Morning", "start": "10:00", "end": "10:30"},
+            {"key": "evening", "label": "Evening", "start": "17:30", "end": "18:00"},
+        ],
+        "working_days": [0, 1, 2, 3, 4],
+        "day_end": "18:00",
+        "trainers_can_manage": True,
+    },
 }
 
 
@@ -161,7 +172,7 @@ def _lan_substitute(origin: str) -> str:
 
 
 def qr_url(kind: str, token: str, request: Request | None = None) -> str:
-    """kind: e (employee), s (student), r (room), a (answer option)."""
+    """kind: e (employee), s (intern), r (room), a (answer option)."""
     return f"{public_base_url(request)}/{kind}/{token}"
 
 
@@ -189,3 +200,12 @@ def qr_kind(payload: str) -> str | None:
     if "room=" in payload:
         return "r"
     return None
+
+
+# --------------------------------------------------------------------------- Student -> Intern compatibility
+_LEGACY_TERMS = {"student": "intern", "students": "interns"}
+
+
+def legacy_term(v):
+    """Accept the pre-rename values ('student', 'students') from old clients, links and scripts."""
+    return _LEGACY_TERMS.get(v, v) if isinstance(v, str) else v

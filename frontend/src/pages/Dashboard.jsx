@@ -17,7 +17,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 export default function Dashboard() {
   const { user } = useAuth()
   if (user.role === 'tech_support') return <Navigate to="/system" replace />
-  const C = { admin: AdminDashboard, employee: EmployeeDashboard, trainer: TrainerDashboard, student: StudentDashboard }[user.role]
+  const C = { admin: AdminDashboard, employee: EmployeeDashboard, trainer: TrainerDashboard, intern: InternDashboard }[user.role]
   return C ? <C /> : null
 }
 
@@ -47,10 +47,10 @@ function AdminDashboard() {
         <StatCard label="Present today" value={k.present_today !== undefined ? `${k.present_today}/${k.total_employees}` : null} icon={CalendarCheck} tone="green" loading={loading}
           hint={k.is_working_day === false ? 'Non-working day' : `${k.full_today ?? 0} full · ${k.partial_today ?? 0} partial · ${k.absent_today ?? 0} absent`} />
         <StatCard label="Attendance rate" value={pct(k.attendance_rate, 0)} icon={Percent} tone="sky" loading={loading} hint={`${k.pending_today ?? 0} yet to check in`} />
-        <StatCard label="Active assessments" value={k.active_assessments} icon={ClipboardList} tone="violet" loading={loading} hint={`${k.total_students ?? 0} students enrolled`} />
+        <StatCard label="Active assessments" value={k.active_assessments} icon={ClipboardList} tone="violet" loading={loading} hint={`${k.total_interns ?? 0} interns enrolled`} />
         <StatCard label="Rooms available" value={k.rooms_total !== undefined ? `${k.rooms_available}/${k.rooms_total}` : null} icon={DoorOpen} tone="green" loading={loading} hint={`${k.rooms_occupied ?? 0} occupied · ${k.rooms_reserved ?? 0} starting soon`} />
         <StatCard label="Occupied rooms" value={k.rooms_occupied} icon={Timer} tone="red" loading={loading} hint="Based on live server time" />
-        <StatCard label="Total students" value={k.total_students} icon={GraduationCap} tone="amber" loading={loading} hint={`${k.total_assessments ?? 0} assessments created`} />
+        <StatCard label="Total interns" value={k.total_interns} icon={GraduationCap} tone="amber" loading={loading} hint={`${k.total_assessments ?? 0} assessments created`} />
         <StatCard label="Open positions" value={k.open_positions} icon={Briefcase} loading={loading} hint="From company hiring plan" />
       </div>
 
@@ -96,7 +96,7 @@ function AdminDashboard() {
                   <CartesianGrid horizontal={false} stroke={t.grid} />
                   <XAxis type="number" domain={[0, 100]} unit="%" {...axisProps(t)} />
                   <YAxis type="category" dataKey="title" width={110} tickFormatter={(s) => (s.length > 16 ? s.slice(0, 15) + '…' : s)} {...axisProps(t)} />
-                  <Tooltip {...t.tooltip} formatter={(v, n, p) => [`${v}% · ${p.payload.participants} students`, 'Accuracy']} />
+                  <Tooltip {...t.tooltip} formatter={(v, n, p) => [`${v}% · ${p.payload.participants} interns`, 'Accuracy']} />
                   <Bar dataKey="accuracy" fill={t.colors.brand} radius={[0, 4, 4, 0]} barSize={16} />
                 </BarChart>
               </ResponsiveContainer>
@@ -215,7 +215,7 @@ function TrainerDashboard() {
         actions={<><Button variant="secondary" icon={CalendarPlus} onClick={() => navigate('/rooms')}>Book a room</Button><Button icon={PlusCircle} onClick={() => navigate('/assessments/new')}>New assessment</Button></>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Live assessments" value={k.active} icon={ClipboardList} tone="green" loading={loading} hint={`${k.total_assessments ?? 0} total · ${k.drafts ?? 0} drafts`} />
-        <StatCard label="Participating students" value={k.participants} icon={GraduationCap} loading={loading} hint={`of ${k.total_students ?? 0} enrolled`} />
+        <StatCard label="Participating interns" value={k.participants} icon={GraduationCap} loading={loading} hint={`of ${k.total_interns ?? 0} enrolled`} />
         <StatCard label="Submissions" value={k.submissions} icon={ScanLine} tone="sky" loading={loading} hint="QR answer scans" />
         <StatCard label="Class accuracy" value={pct(k.accuracy, 0)} icon={Trophy} tone="amber" loading={loading} hint="Across all assessments" />
       </div>
@@ -230,7 +230,7 @@ function TrainerDashboard() {
                   <CartesianGrid vertical={false} stroke={t.grid} />
                   <XAxis dataKey="title" tickFormatter={(s) => (s.length > 14 ? s.slice(0, 13) + '…' : s)} {...axisProps(t)} />
                   <YAxis domain={[0, 100]} width={32} unit="%" {...axisProps(t)} />
-                  <Tooltip {...t.tooltip} formatter={(v, n, p) => [`${v}% · ${p.payload.participants} students`, 'Accuracy']} />
+                  <Tooltip {...t.tooltip} formatter={(v, n, p) => [`${v}% · ${p.payload.participants} interns`, 'Accuracy']} />
                   <Area dataKey="accuracy" stroke={t.colors.brand} strokeWidth={2} fill="url(#acc)" dot={{ r: 3, fill: t.colors.brand }} />
                 </AreaChart>
               </ResponsiveContainer>
@@ -244,8 +244,8 @@ function TrainerDashboard() {
               <ul className="space-y-2.5">
                 {data.recent.map((s, i) => (
                   <li key={i} className="flex items-center gap-3">
-                    <Avatar name={s.student} size={30} />
-                    <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium">{s.student}</p><p className="truncate text-xs text-muted">{s.assessment} · Q{s.question} · {relativeTime(s.submitted_at)}</p></div>
+                    <Avatar name={s.intern} size={30} />
+                    <div className="min-w-0 flex-1"><p className="truncate text-[13px] font-medium">{s.intern}</p><p className="truncate text-xs text-muted">{s.assessment} · Q{s.question} · {relativeTime(s.submitted_at)}</p></div>
                     <Badge tone={s.is_correct ? 'green' : 'red'}>{s.letter}</Badge>
                   </li>
                 ))}
@@ -301,8 +301,8 @@ function TrainerRooms({ rooms, loading }) {
   )
 }
 
-/* ===================================================================== Student */
-function StudentDashboard() {
+/* ===================================================================== Intern */
+function InternDashboard() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })

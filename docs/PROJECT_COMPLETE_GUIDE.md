@@ -43,7 +43,7 @@ assistance.
 | Admin | Manages employees, company profile, users, rooms, settings; sees all reports; everything a trainer can do |
 | Employee | Own QR identity and ID card; marks attendance by QR + GPS; books nothing |
 | Trainer | Creates and runs assessments; manages rescans for own assessments; books rooms |
-| Student | Answers assessments by scanning; requests rescans; sees own results once released |
+| Intern | Answers assessments by scanning; requests rescans; sees own results once released |
 | Technical Support | Help desk tickets, System Health, incidents |
 
 There is no public sign-up: an administrator creates every account. Roles are checked on the server for every
@@ -61,7 +61,7 @@ request.
    - The employee scans their own QR, and the browser's GPS position must be within the office radius (150 m by
      default).
    - Reports and CSV export.
-3. **Assessments.** Each answer option has its own QR code, and students answer by scanning. There are three
+3. **Assessments.** Each answer option has its own QR code, and interns answer by scanning. There are three
    delivery modes:
    - *Self-paced:* open between start and end.
    - *Live:* the trainer starts each question on a projector with a countdown.
@@ -77,7 +77,7 @@ request.
    - a help assistant that answers only from the built-in help guides.
 
    Help-desk ticket triage (category, priority, team) uses keyword rules, not AI.
-6. **Collect and share:** shareable forms and QR codes for collecting employee or student details, with an approval
+6. **Collect and share:** shareable forms and QR codes for collecting employee or intern details, with an approval
    step.
 7. **Help desk and System Health:**
    - Tickets, notifications and feedback.
@@ -106,7 +106,7 @@ request.
 - **Camera set-up:** the rear camera is requested at 1920×1080 with continuous autofocus where the browser
   supports it. Hardware zoom is used if available, with a digital zoom (up to 4×) otherwise. A torch button
   appears if the phone allows it.
-- **Shutter, not automatic reading:** a scan box with the outside darkened. Nothing is read until the student
+- **Shutter, not automatic reading:** a scan box with the outside darkened. Nothing is read until the intern
   presses the shutter, and then only the box is decoded, at full resolution with clean-up steps.
 - **Refusals and guidance:** two different codes in the box are refused, and too dark, too bright or blurry
   photos get specific advice.
@@ -119,15 +119,15 @@ request.
 
 ### 4.4 Rescans approved by staff
 - **Requests:**
-  - A student who scanned the wrong code taps **Request rescan** and gives a reason.
+  - An intern who scanned the wrong code taps **Request rescan** and gives a reason.
   - A request is Pending, then Approved, Rejected, Expired, Used or Cancelled. There is only one open request per
     question.
 - **Staff side:**
-  - Staff see the student, assessment, session, question, original answer, reason and time, and approve (with a
+  - Staff see the intern, assessment, session, question, original answer, reason and time, and approve (with a
     time window if the question has closed) or reject.
   - Staff can also grant a rescan directly.
 - **Rules:**
-  - One extra answer for that student, that question and that session only.
+  - One extra answer for that intern, that question and that session only.
   - The score counts the latest answer.
   - The original answer, the approver and the times are kept.
   - Requests are refused or expire once results are released.
@@ -141,7 +141,7 @@ request.
   - answers, rescans, scores and result release.
 
   Old QR codes are refused with a clear message.
-- **Participants** can be all students, chosen batches, programmes or individuals.
+- **Participants** can be all interns, chosen batches, programmes or individuals.
 - **Sessions** history with a CSV per session; **Duplicate** creates an editable draft copy.
 
 ### 4.6 AI reliability
@@ -176,7 +176,7 @@ statements to 5.
 
 ### Automatic onboarding delivery (December 2026)
 
-- Approving a submitted employee/student form creates the account with a sequential ID (`AISEMP1001`, `AISSTU1001`;
+- Approving a submitted employee/intern form creates the account with a sequential ID (`AISEMP1001`, `AISINT1001`;
   prefixes and start numbers configurable, concurrency-safe, numbers in use are skipped). The ID is the username.
 - One welcome e-mail per person: name, ID, username, sign-in link, a single-use expiring activation link, and the ID
   card and credential slip as PDF attachments. Approval never depends on e-mail; failures are recorded and retried
@@ -201,7 +201,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 cd frontend && npm install && npm run dev      # http://localhost:5173
 ```
 
-Demo accounts (`admin`, `employee`, `trainer`, `student`) are created only when `APP_ENV=development`; see the README
+Demo accounts (`admin`, `employee`, `trainer`, `intern`) are created only when `APP_ENV=development`; see the README
 for the development password. The cloud deployment does not use the development password.
 
 Run the tests:

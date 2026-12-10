@@ -15,8 +15,8 @@ import { NewTicketForm, PriorityBadge, Stars, TEAM_LABEL, TicketStatus, useSuppo
 
 const SUGGESTIONS = {
   employee: ['My attendance scan says the window is closed', 'GPS location is not accepted', 'How do I download my ID card?', 'I forgot my password'],
-  student: ['The answer QR code does not scan', 'My assessment timer ended before I finished', 'Why is my answer marked wrong?', 'I forgot my password'],
-  trainer: ['How do I start a live assessment?', 'Students cannot scan my QR codes', 'How do I book a meeting room?', 'How do I export results?'],
+  intern: ['The answer QR code does not scan', 'My assessment timer ended before I finished', 'Why is my answer marked wrong?', 'I forgot my password'],
+  trainer: ['How do I start a live assessment?', 'Interns cannot scan my QR codes', 'How do I book a meeting room?', 'How do I export results?'],
   admin: ['Google Sheets import fails', 'An employee cannot check in', 'How do I create a Technical Support account?', 'Gemini says quota exceeded'],
   tech_support: ['The server returns error 500', 'Gemini quota exceeded', 'Database is locked', 'How do I restart the monitor?'],
 }

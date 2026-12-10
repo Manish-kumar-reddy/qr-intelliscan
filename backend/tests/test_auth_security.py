@@ -21,15 +21,15 @@ def test_missing_token_is_401(client):
     assert client.get("/api/employees", headers={"Authorization": "Bearer garbage"}).status_code == 401
 
 
-def test_backend_role_enforcement(client, student, employee, trainer):
-    assert client.get("/api/employees", headers=student).status_code == 403
+def test_backend_role_enforcement(client, intern, employee, trainer):
+    assert client.get("/api/employees", headers=intern).status_code == 403
     assert client.get("/api/employees", headers=trainer).status_code == 403
     assert client.post("/api/rooms/bookings", headers=employee, json={
         "room_id": 1, "purpose": "x", "start_at": "2030-01-01T10:00", "end_at": "2030-01-01T11:00"}).status_code == 403
     assert client.post("/api/assessments", headers=employee, json={"title": "Nope"}).status_code == 403
     assert client.get("/api/dashboard/admin", headers=trainer).status_code == 403
     assert client.put("/api/company", headers=employee, json={"name": "Hack"}).status_code == 403
-    assert client.get("/api/activity", headers=student).status_code == 403
+    assert client.get("/api/activity", headers=intern).status_code == 403
 
 
 def test_bcrypt_and_legacy_pbkdf2():
@@ -43,7 +43,7 @@ def test_bcrypt_and_legacy_pbkdf2():
 
 def test_weak_password_rejected(client, admin):
     r = client.post("/api/users", headers=admin, json={"username": "weakling", "full_name": "Weak User",
-                                                         "role": "student", "password": "abcdefgh"})
+                                                         "role": "intern", "password": "abcdefgh"})
     assert r.status_code == 422
 
 

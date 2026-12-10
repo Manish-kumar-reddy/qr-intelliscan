@@ -106,7 +106,7 @@ def test_concurrent_allocation_never_duplicates():
         try:
             with SessionLocal() as db:
                 for _ in range(5):
-                    out.append(idgen.allocate(db, "student", check_username=False))
+                    out.append(idgen.allocate(db, "intern", check_username=False))
                     db.commit()
         except Exception as exc:  # noqa: BLE001
             errors.append(exc)
@@ -255,8 +255,8 @@ def test_duplicate_open_delivery_is_refused(client, admin):
         client.put("/api/onboarding/settings", json={"auto_email": True}, headers=admin)
 
 
-def test_admin_only(client, employee, trainer, student):
-    for h in (employee, trainer, student):
+def test_admin_only(client, employee, trainer, intern):
+    for h in (employee, trainer, intern):
         assert client.get("/api/onboarding/settings", headers=h).status_code == 403
         assert client.post("/api/onboarding/send", json={"submission_ids": [1]}, headers=h).status_code == 403
         assert client.get("/api/onboarding/deliveries", headers=h).status_code == 403
@@ -375,16 +375,16 @@ def test_blood_group_spellings(raw, out):
     assert parse_blood_group(raw) == out
 
 
-def test_students_get_ids_and_email_too(client, admin):
-    f = make_form(client, admin, "student")
+def test_interns_get_ids_and_email_too(client, admin):
+    f = make_form(client, admin, "intern")
     t = tag()
     v = stu_values(t)
     submit(client, f, v)
     s = subs(client, admin, f)[0]
     r = approve(client, admin, f, [s["id"]])["results"][0]
-    assert r["code"].startswith("AISSTU") and r["username"] == r["code"].lower()
+    assert r["code"].startswith("AISINT") and r["username"] == r["code"].lower()
     m = last_mail_to(v["email"])
-    assert "Student ID" in body_text(m) and r["code"] in body_text(m)
+    assert "Intern ID" in body_text(m) and r["code"] in body_text(m)
 
 
 # --------------------------------------------------------------------------- Gmail API transport (mocked HTTP)

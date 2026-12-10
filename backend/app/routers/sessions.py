@@ -1,28 +1,28 @@
 """Reusable assessment sessions (Run again, Duplicate, session history, participants) and authorised rescans."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
-from ..models import Assessment, Question, RescanGrant, StudentProfile, Submission, User
+from ..models import Assessment, Question, RescanGrant, InternProfile, Submission, User
 from ..security import get_current_user, require_roles, require_staff_trainer
 from ..services import assessment_sessions as sess
-from ..utils import audit, iso_utc, now_utc
+from ..utils import audit, iso_utc, legacy_term, now_utc
 from . import assessments as ar
 
 router = APIRouter(tags=["Assessment sessions & rescans"])
-require_student = require_roles("student")
+require_intern = require_roles("intern")
 
 
 # --------------------------------------------------------------------------- schemas
 class AudienceIn(BaseModel):
-    mode: Literal["all", "batches", "programs", "students"] = "all"
+    mode: Annotated[Literal["all", "batches", "programs", "interns"], BeforeValidator(legacy_term)] = "all"
     values: list[str | int] = Field(default_factory=list, max_length=2000)
 
 
@@ -54,7 +54,7 @@ class DecideIn(BaseModel):
 class GrantIn(BaseModel):
     assessment_id: int
     question_id: int
-    student_id: int
+    intern_id: int
     window_s: int | None = Field(None, ge=30, le=sess.WINDOW_MAX_S)
     note: str | None = Field(None, max_length=300)
 
@@ -129,19 +129,19 @@ def set_audience(aid: int, body: AudienceIn, request: Request, user: User = Depe
     return ar.full_out(db, a, request)
 
 
-@router.get("/api/assessment-audience", summary="Classes, programmes and students to choose participants from")
+@router.get("/api/assessment-audience", summary="Classes, programmes and interns to choose participants from")
 def audience_options(_: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
-    rows = db.execute(select(User.id, User.full_name, User.username, StudentProfile.student_code,
-                             StudentProfile.batch, StudentProfile.program)
-                      .outerjoin(StudentProfile, StudentProfile.user_id == User.id)
-                      .where(User.role == "student", User.is_active.is_(True)).order_by(User.full_name)).all()
+    rows = db.execute(select(User.id, User.full_name, User.username, InternProfile.intern_code,
+                             InternProfile.batch, InternProfile.program)
+                      .outerjoin(InternProfile, InternProfile.user_id == User.id)
+                      .where(User.role == "intern", User.is_active.is_(True)).order_by(User.full_name)).all()
     batches, programs = {}, {}
     for r in rows:
         if r.batch:
             batches[r.batch] = batches.get(r.batch, 0) + 1
         if r.program:
             programs[r.program] = programs.get(r.program, 0) + 1
-    return {"students": [{"id": r.id, "full_name": r.full_name, "username": r.username, "student_code": r.student_code,
+    return {"interns": [{"id": r.id, "full_name": r.full_name, "username": r.username, "intern_code": r.intern_code,
                           "batch": r.batch, "program": r.program} for r in rows],
             "batches": [{"name": k, "count": v} for k, v in sorted(batches.items())],
             "programs": [{"name": k, "count": v} for k, v in sorted(programs.items())]}
@@ -151,17 +151,17 @@ def audience_options(_: User = Depends(require_staff_trainer), db: Session = Dep
 def _codes(db: Session, user_ids: set[int]) -> dict[int, str]:
     if not user_ids:
         return {}
-    return dict(db.execute(select(StudentProfile.user_id, StudentProfile.student_code)
-                           .where(StudentProfile.user_id.in_(user_ids))).all())
+    return dict(db.execute(select(InternProfile.user_id, InternProfile.intern_code)
+                           .where(InternProfile.user_id.in_(user_ids))).all())
 
 
 def _out(db: Session, grants: list[RescanGrant]) -> list[dict]:
     at = now_utc()
-    codes = _codes(db, {g.student_id for g in grants})
+    codes = _codes(db, {g.intern_id for g in grants})
     out = []
     for g in grants:
         d = sess.grant_out(g, at)
-        d["student"]["student_code"] = codes.get(g.student_id)
+        d["intern"]["intern_code"] = codes.get(g.intern_id)
         out.append(d)
     return out
 
@@ -183,7 +183,7 @@ def _expire_all(db: Session, grants: list[RescanGrant]) -> None:
 
 
 def _grants_query():
-    return select(RescanGrant).options(selectinload(RescanGrant.student), selectinload(RescanGrant.decider),
+    return select(RescanGrant).options(selectinload(RescanGrant.intern), selectinload(RescanGrant.decider),
                                        selectinload(RescanGrant.question), selectinload(RescanGrant.assessment))
 
 
@@ -202,9 +202,9 @@ def list_rescans(status: str | None = None, assessment_id: int | None = None,
     return _out(db, grants)
 
 
-@router.get("/api/rescans/mine", summary="Your own rescan requests (student)")
-def my_rescans(assessment_id: int | None = None, user: User = Depends(require_student), db: Session = Depends(get_db)):
-    stmt = _grants_query().where(RescanGrant.student_id == user.id).order_by(RescanGrant.requested_at.desc())
+@router.get("/api/rescans/mine", summary="Your own rescan requests (intern)")
+def my_rescans(assessment_id: int | None = None, user: User = Depends(require_intern), db: Session = Depends(get_db)):
+    stmt = _grants_query().where(RescanGrant.intern_id == user.id).order_by(RescanGrant.requested_at.desc())
     if assessment_id:
         stmt = stmt.where(RescanGrant.assessment_id == assessment_id)
     grants = list(db.scalars(stmt))
@@ -223,8 +223,8 @@ def _insert(db: Session, g: RescanGrant) -> RescanGrant:
     return g
 
 
-@router.post("/api/rescans", status_code=201, summary="Ask your trainer to allow one rescan of an answer (student)")
-def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends(require_student),
+@router.post("/api/rescans", status_code=201, summary="Ask your trainer to allow one rescan of an answer (intern)")
+def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends(require_intern),
                    db: Session = Depends(get_db)):
     q = db.get(Question, body.question_id)
     if not q:
@@ -236,7 +236,7 @@ def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends
     if a.results_released:
         raise HTTPException(409, {"reason": "released", "message": "Results have been released, so answers can no "
                                   "longer be changed."})
-    sub = db.scalar(select(Submission).where(Submission.student_id == user.id, Submission.question_id == q.id))
+    sub = db.scalar(select(Submission).where(Submission.intern_id == user.id, Submission.question_id == q.id))
     if not sub:
         raise HTTPException(409, {"reason": "not_answered", "message": f"You have not answered question "
                                   f"{q.position + 1}, so there is nothing to rescan."})
@@ -249,7 +249,7 @@ def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends
                                       "You already have a rescan request for this question "
                                       f"({existing.status})."})
         db.flush()
-    g = RescanGrant(assessment_id=a.id, question_id=q.id, student_id=user.id, status="pending", origin="student",
+    g = RescanGrant(assessment_id=a.id, question_id=q.id, intern_id=user.id, status="pending", origin="intern",
                     reason=" ".join(body.reason.split()), requested_at=now_utc(), open_key=sess.open_key(user.id, q.id))
     sess.snapshot_original(g, sub)
     _insert(db, g)
@@ -267,7 +267,7 @@ def _managed_grant(db: Session, gid: int, user: User) -> RescanGrant:
     return g
 
 
-@router.post("/api/rescans/{gid}/decide", summary="Approve or reject a student's rescan request (trainer/admin)")
+@router.post("/api/rescans/{gid}/decide", summary="Approve or reject an intern's rescan request (trainer/admin)")
 def decide(gid: int, body: DecideIn, request: Request, user: User = Depends(require_staff_trainer),
            db: Session = Depends(get_db)):
     g = _managed_grant(db, gid, user)
@@ -287,59 +287,59 @@ def decide(gid: int, body: DecideIn, request: Request, user: User = Depends(requ
     else:
         g.status, g.open_key = "rejected", None
     audit(db, user, "assessment.rescan_" + ("approved" if body.approve else "rejected"),
-          f"{'Approved' if body.approve else 'Rejected'} rescan of Q{q.position + 1} for {g.student.full_name} in "
+          f"{'Approved' if body.approve else 'Rejected'} rescan of Q{q.position + 1} for {g.intern.full_name} in "
           f"“{a.title}”", entity_type="assessment", entity_id=a.id, details={"grant_id": g.id}, request=request)
     db.commit()
     return _out(db, [g])[0]
 
 
-@router.post("/api/rescans/grant", status_code=201, summary="Give one student permission to rescan one question")
+@router.post("/api/rescans/grant", status_code=201, summary="Give one intern permission to rescan one question")
 def grant(body: GrantIn, request: Request, user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
     a = ar._managed(db, body.assessment_id, user)
     q = ar._question(a, body.question_id)
-    student = db.get(User, body.student_id)
-    if not student or student.role != "student" or not student.is_active:
-        raise HTTPException(404, "Student not found.")
+    intern = db.get(User, body.intern_id)
+    if not intern or intern.role != "intern" or not intern.is_active:
+        raise HTTPException(404, "Intern not found.")
     if a.status == "draft":
         raise HTTPException(409, "Publish the assessment first.")
     if a.results_released:
         raise HTTPException(409, {"reason": "released", "message": "Results have been released - hide them first "
                                   "if this answer really must change."})
-    sess.assert_participant(db, a, student)
+    sess.assert_participant(db, a, intern)
     at = now_utc()
-    existing = sess.find_open(db, student.id, q.id)
+    existing = sess.find_open(db, intern.id, q.id)
     if existing:
         sess.refresh(db, existing, a, q, at, _accepting(a, q, at))
-        if existing.status == "pending":          # a direct grant answers the student's own request
+        if existing.status == "pending":          # a direct grant answers the intern's own request
             existing.status, existing.decided_by, existing.decided_at = "approved", user.id, at
             existing.decision_note = (body.note or "").strip() or None
             existing.window_until = sess.window_for(q, a, at, body.window_s, _accepting(a, q, at))
             db.commit()
             return _out(db, [existing])[0]
         if existing.status == "approved":
-            raise HTTPException(409, {"reason": "duplicate_request", "message": "This student already has an unused "
+            raise HTTPException(409, {"reason": "duplicate_request", "message": "This intern already has an unused "
                                       "rescan permission for this question."})
         db.flush()
-    sub = db.scalar(select(Submission).where(Submission.student_id == student.id, Submission.question_id == q.id))
-    g = RescanGrant(assessment_id=a.id, question_id=q.id, student_id=student.id, status="approved", origin="staff",
+    sub = db.scalar(select(Submission).where(Submission.intern_id == intern.id, Submission.question_id == q.id))
+    g = RescanGrant(assessment_id=a.id, question_id=q.id, intern_id=intern.id, status="approved", origin="staff",
                     reason=None, requested_at=at, decided_by=user.id, decided_at=at,
-                    decision_note=(body.note or "").strip() or None, open_key=sess.open_key(student.id, q.id),
+                    decision_note=(body.note or "").strip() or None, open_key=sess.open_key(intern.id, q.id),
                     window_until=sess.window_for(q, a, at, body.window_s, _accepting(a, q, at)))
     sess.snapshot_original(g, sub)
     _insert(db, g)
-    audit(db, user, "assessment.rescan_granted", f"Allowed {student.full_name} one rescan of Q{q.position + 1} in "
+    audit(db, user, "assessment.rescan_granted", f"Allowed {intern.full_name} one rescan of Q{q.position + 1} in "
           f"“{a.title}”", entity_type="assessment", entity_id=a.id, details={"grant_id": g.id}, request=request)
     db.commit()
     return _out(db, [g])[0]
 
 
-@router.post("/api/rescans/{gid}/cancel", summary="Withdraw a pending request (student) or an unused permission (staff)")
+@router.post("/api/rescans/{gid}/cancel", summary="Withdraw a pending request (intern) or an unused permission (staff)")
 def cancel(gid: int, request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     g = db.get(RescanGrant, gid)
     if not g:
         raise HTTPException(404, "Rescan request not found.")
-    if user.role == "student":
-        if g.student_id != user.id or g.status != "pending":
+    if user.role == "intern":
+        if g.intern_id != user.id or g.status != "pending":
             raise HTTPException(409, "Only your own pending requests can be withdrawn.")
     else:
         if user.role not in ("admin", "trainer"):

@@ -28,7 +28,7 @@ def pupils(client, admin):
     for i in range(2):
         name = f"auto.pupil{i}"
         client.post("/api/users", headers=admin, json={"username": name, "full_name": f"Auto Pupil {i}",
-                                                       "role": "student", "password": "Auto-timer-55"})
+                                                       "role": "intern", "password": "Auto-timer-55"})
         out.append(login(client, name, "Auto-timer-55"))
     return out
 
@@ -54,7 +54,7 @@ def test_publish_opens_q1_then_each_question_follows_automatically(client, train
     cur = m["live"]["current"]
     assert cur["number"] == 1 and cur["opened_at"] == "2031-06-01T04:30:00.000Z" and cur["closes_at"] == "2031-06-01T04:30:23.000Z"
     assert m["live"]["next"] == {"number": 2, "duration_s": 40, "opens_at": "2031-06-01T04:30:23.000Z"}
-    # Only the active question is revealed to students.
+    # Only the active question is revealed to interns.
     assert [q["text"] for q in m["questions"]] == ["Timed question 1?", None, None]
     assert [q["status"] for q in m["questions"]] == ["active", "upcoming", "upcoming"]
 
@@ -163,7 +163,7 @@ def test_trainer_can_close_early_and_adjust_remaining_time(client, trainer, pupi
     freeze("2031-06-05 10:01:00.500")
     cur = me(client, pupils[0], a)["live"]["current"]
     assert cur["number"] == 3 and cur["duration_s"] == 47
-    # Students and other trainers cannot adjust time.
+    # Interns and other trainers cannot adjust time.
     assert client.post(f"/api/assessments/{aid}/live/adjust", headers=pupils[0], json={"add_seconds": 5}).status_code == 403
 
 

@@ -21,7 +21,7 @@ import { ApprovedPeople, DeliveryCard } from '../components/OnboardingDelivery'
 
 const AUD = {
   employee: { label: 'Employees', one: 'employee', Icon: Users, idLabel: 'Employee ID' },
-  student: { label: 'Students', one: 'student', Icon: GraduationCap, idLabel: 'Student ID' },
+  intern: { label: 'Interns', one: 'intern', Icon: GraduationCap, idLabel: 'Intern ID' },
 }
 const STATUS_TONE = { pending: 'amber', approved: 'green', rejected: 'red' }
 const SOURCE = { form: 'Built-in form', file: 'Filled template', google_form: 'Google Form' }
@@ -335,7 +335,7 @@ function Submissions({ form, onForm }) {
     try { const r = await api(`/api/collect/forms/${form.id}/google-sync`, { method: 'POST', body: {} }); onForm(r.form); setStatus('pending'); list.reload(true); toast.success(`${r.added} new Google Form responses added from ${r.sheet}`) } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
-  const keyField = form.audience === 'student' ? 'program' : 'department'
+  const keyField = form.audience === 'intern' ? 'program' : 'department'
 
   return (
     <>
@@ -377,7 +377,7 @@ function Submissions({ form, onForm }) {
             ...(status === 'pending' ? [{ key: 'pick', header: '', sortable: false, className: 'w-8', cell: (s) => <input type="checkbox" aria-label={`Select ${s.reference}`} className="size-4 accent-brand-600" checked={picked.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(s.id)} /> }] : []),
             { key: 'name', header: 'Name', sortValue: (s) => s.values.full_name, cell: (s) => <span><span className="font-medium">{s.values.full_name || '—'}</span><span className="block text-[12px] text-muted">{s.values.email}</span></span> },
             { key: 'photo', header: 'Photo', sortable: false, className: 'w-14', cell: (s) => s.has_photo ? <Badge tone="brand"><ImageIcon className="size-3" />Yes</Badge> : <span className="text-[12px] text-faint">{s.status === 'approved' ? '' : '—'}</span> },
-            { key: keyField, header: form.audience === 'student' ? 'Program' : 'Department', sortValue: (s) => s.values[keyField], cell: (s) => <span className="text-[12.5px]">{s.values[keyField] || '—'}</span> },
+            { key: keyField, header: form.audience === 'intern' ? 'Program' : 'Department', sortValue: (s) => s.values[keyField], cell: (s) => <span className="text-[12.5px]">{s.values[keyField] || '—'}</span> },
             { key: 'submitted_at', header: 'Received', cell: (s) => <span className="text-[12.5px]">{fmtDateTime(s.submitted_at)}<span className="block text-[11px] text-muted">{SOURCE[s.source]}</span></span> },
             { key: 'status', header: 'Status', cell: (s) => (
               <span className="flex flex-wrap gap-1">
@@ -480,7 +480,7 @@ function SubmissionPhoto({ sub, pending, onChanged }) {
         </>
       ) : sub.status === 'approved' ? (
         <>
-          <p className="text-[12.5px] text-muted">This photo is on the {sub.student_id ? 'student' : 'employee'} profile and ID card. Replacing or removing it keeps the QR code and ID unchanged.</p>
+          <p className="text-[12.5px] text-muted">This photo is on the {sub.intern_id ? 'intern' : 'employee'} profile and ID card. Replacing or removing it keeps the QR code and ID unchanged.</p>
           <PhotoPicker value={null} onChange={replaceProfile} name={sub.values.full_name} disabled={busy} testid="profile-photo" previewUrl={sub.profile_photo_url ? `${sub.profile_photo_url}?v=${version}` : null} />
           {sub.profile_photo_url && <Button type="button" variant="ghost" size="sm" icon={Trash2} className="text-rose-600" disabled={busy} onClick={() => replaceProfile(null)} data-testid="remove-profile-photo">Remove photo</Button>}
         </>

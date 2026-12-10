@@ -45,7 +45,7 @@ def needs_rehash(stored: str) -> bool:
 COMMON_PASSWORDS = {
     "password", "password1", "password123", "passw0rd", "12345678", "123456789", "1234567890", "qwerty123",
     "qwertyuiop", "iloveyou1", "welcome1", "welcome123", "admin123", "admin1234", "letmein1", "abc12345",
-    "abcd1234", "11111111", "00000000", "changeme1", "student1", "student123", "trainer1", "employee1",
+    "abcd1234", "11111111", "00000000", "changeme1", "intern1", "intern123", "trainer1", "employee1",
 }
 
 

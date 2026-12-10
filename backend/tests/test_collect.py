@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import ActivityLog, Employee, FormSubmission, StudentProfile, User
+from app.models import ActivityLog, Employee, FormSubmission, InternProfile, User
 from app.services import collect as col
 
 from .conftest import login
@@ -53,7 +53,8 @@ def emp_values(t, **over):
 def stu_values(t, **over):
     return {"full_name": f"Ravi {t}", "email": f"ravi.{t}@college.example", "phone": phone(t),
             "program": "B.Tech Computer Science", "batch": "2026", "institution": "City College",
-            "roll_number": f"CS-{t}", **over}
+            "roll_number": f"CS-{t}", "department": "Engineering", "designation": "Software Engineering Intern",
+            "joining_date": "2026-12-01", "end_date": "2027-05-31", **over}
 
 
 def submit(client, form, values, **extra):
@@ -68,17 +69,17 @@ def subs(client, admin, form, status=None):
 
 
 # --------------------------------------------------------------------------- access
-def test_admin_only(client, employee, trainer, student):
-    for h in (employee, trainer, student):
+def test_admin_only(client, employee, trainer, intern):
+    for h in (employee, trainer, intern):
         assert client.get("/api/collect/forms", headers=h).status_code == 403
         assert client.post("/api/collect/forms", json={"audience": "employee", "title": "Hack"},
                            headers=h).status_code == 403
     assert client.get("/api/collect/forms").status_code == 401
-    assert client.get("/api/collect/templates/student.xlsx").status_code == 401
+    assert client.get("/api/collect/templates/intern.xlsx").status_code == 401
 
 
 def test_templates_per_audience(client, admin):
-    for audience, must in (("employee", ["Designation", "Department"]), ("student", ["Course / Program",
+    for audience, must in (("employee", ["Designation", "Department"]), ("intern", ["Course / Program",
                                                                                      "Roll Number"])):
         r = client.get(f"/api/collect/templates/{audience}.csv", headers=admin)
         assert r.status_code == 200
@@ -94,7 +95,7 @@ def test_templates_per_audience(client, admin):
 
 # --------------------------------------------------------------------------- public form
 def test_public_form_shows_questions_only(client, admin):
-    f = make_form(client, admin, "student", field_config={"phone": "required", "batch": "hidden"})
+    f = make_form(client, admin, "intern", field_config={"phone": "required", "batch": "hidden"})
     assert submit(client, f, stu_values(tag())).status_code == 201
     r = client.get(f"/api/public/forms/{token_of(f)}")
     assert r.status_code == 200
@@ -102,13 +103,16 @@ def test_public_form_shows_questions_only(client, admin):
     assert set(d) == {"title", "description", "audience", "company", "fields", "accepting", "closed_reason",
                       "deadline", "photo"}
     keys = {x["key"]: x for x in d["fields"]}
-    assert "batch" not in keys and keys["phone"]["required"] and keys["program"]["locked"]
+    assert "batch" not in keys and keys["phone"]["required"] and keys["department"]["locked"]
+    # Intern forms: corporate fields; the old course/program field is optional and hidden unless switched on.
+    assert keys["designation"]["locked"] and keys["joining_date"]["locked"] and keys["end_date"]["required"]
+    assert "program" not in keys and keys["blood_group"]["type"] == "select"
     assert "@" not in r.text                                                 # no submitted data leaks
     assert client.get("/api/public/forms/not-a-real-token").status_code == 404
 
 
 def test_respondent_cannot_choose_role(client, admin):
-    f = make_form(client, admin, "student")
+    f = make_form(client, admin, "intern")
     t = tag()
     r = submit(client, f, {**stu_values(t), "role": "admin", "is_admin": "true", "username": "root"})
     assert r.status_code == 201 and r.json()["reference"].startswith("R-")
@@ -116,10 +120,10 @@ def test_respondent_cannot_choose_role(client, admin):
     assert "role" not in s["values"] and "username" not in s["values"]
     a = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()
     res = a["results"][0]
-    assert res["status"] == "approved" and res["role"] == "student"
+    assert res["status"] == "approved" and res["role"] == "intern"
     with SessionLocal() as db:
         u = db.scalar(select(User).where(User.email == f"ravi.{t}@college.example"))
-        assert u.role == "student"
+        assert u.role == "intern"
         # Default method: no password exists until the person activates the account with the e-mailed link.
         assert "temp_password" not in res and res["credential_method"] == "activation"
         assert u.password_hash.startswith("!activation-pending:")
@@ -274,41 +278,41 @@ def test_employee_approval_creates_login_and_qr(client, admin, temp_password_met
     login(client, r["username"], new["temp_password"])
 
 
-def test_student_identity_qr_and_cards(client, admin, student):
-    f = make_form(client, admin, "student")
+def test_intern_identity_qr_and_cards(client, admin, intern):
+    f = make_form(client, admin, "intern")
     t = tag()
     submit(client, f, stu_values(t))
     s = subs(client, admin, f)[0]
     r = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()
     res = r["results"][0]
-    assert res["code"].startswith("AISSTU")
+    assert res["code"].startswith("AISINT")
     with SessionLocal() as db:
-        p = db.scalar(select(StudentProfile).where(StudentProfile.student_code == res["code"]))
+        p = db.scalar(select(InternProfile).where(InternProfile.intern_code == res["code"]))
         token = p.qr_token
-        assert p.user.role == "student" and p.roll_number == f"CS-{t}".upper()
-    pub = client.get(f"/api/public/students/{token}")
+        assert p.user.role == "intern" and p.roll_number == f"CS-{t}".upper()
+    pub = client.get(f"/api/public/interns/{token}")
     assert pub.status_code == 200
     body = pub.text
     assert res["code"] in body and "college.example" not in body and phone(t)[-6:] not in body and "CS-" not in body
     png = client.get(f"/api/public/qr/s/{token}.png")
     assert png.status_code == 200 and png.content[:4] == b"\x89PNG"
-    rs = client.post("/api/qr/resolve", json={"payload": f"https://intelliscan.test/s/{token}"}, headers=student)
-    assert rs.json()["type"] == "student"
+    rs = client.post("/api/qr/resolve", json={"payload": f"https://intelliscan.test/s/{token}"}, headers=intern)
+    assert rs.json()["type"] == "intern"
     cards = client.get(f"/api/collect/forms/{f['id']}/exports/id-cards.zip", headers=admin)
     names = zipfile.ZipFile(io.BytesIO(cards.content)).namelist()
     assert any(n.startswith(f"id-cards/{res['code']}") for n in names) and "id-cards-print-A4.pdf" in names
     qrs = zipfile.ZipFile(io.BytesIO(client.get(f"/api/collect/forms/{f['id']}/exports/qr.zip",
                                                 headers=admin).content)).namelist()
-    assert qrs == [n for n in qrs if n.startswith("qr/AISSTU")] and qrs
-    # Deactivated student: the QR stops verifying.
+    assert qrs == [n for n in qrs if n.startswith("qr/AISINT")] and qrs
+    # Deactivated intern: the QR stops verifying.
     with SessionLocal() as db:
-        db.get(StudentProfile, p.id).user.is_active = False
+        db.get(InternProfile, p.id).user.is_active = False
         db.commit()
-    assert client.get(f"/api/public/students/{token}").status_code == 410
+    assert client.get(f"/api/public/interns/{token}").status_code == 410
 
 
 def test_reject_restore_edit(client, admin):
-    f = make_form(client, admin, "student")
+    f = make_form(client, admin, "intern")
     t = tag()
     submit(client, f, stu_values(t, program="Bio"))
     s = subs(client, admin, f)[0]
@@ -340,16 +344,18 @@ def test_export_is_formula_safe(client, admin):
 
 
 def test_upload_filled_template(client, admin):
-    f = make_form(client, admin, "student")
+    f = make_form(client, admin, "intern")
     t = tag()
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["Full Name", "Email Address", "Course / Program", "Roll No", "Batch / Year"])
-    w.writerow([f"Kiran {t}", f"kiran.{t}@college.example", "BBA", f"BB-{t}", "2026"])
-    w.writerow([f"Lata {t}", "broken-email", "BBA", "", ""])
+    w.writerow(["Full Name", "Email Address", "Department", "Designation", "Date of Joining",
+                "Internship End Date", "Roll No", "Batch / Year"])
+    w.writerow([f"Kiran {t}", f"kiran.{t}@college.example", "Finance", "Finance Intern", "01/12/2026", "31/05/2027",
+                f"BB-{t}", "2026"])
+    w.writerow([f"Lata {t}", "broken-email", "Finance", "Finance Intern", "01/12/2026", "31/05/2027", "", ""])
     data = buf.getvalue().encode()
     up = lambda: client.post(f"/api/collect/forms/{f['id']}/upload", headers=admin,  # noqa: E731
-                             files={"file": ("students.csv", data, "text/csv")})
+                             files={"file": ("interns.csv", data, "text/csv")})
     r = up().json()
     assert (r["added"], r["already_imported"]) == (2, 0)
     assert up().json()["added"] == 0                                         # same rows are not added twice
@@ -372,7 +378,7 @@ def test_audit_has_no_personal_details(client, admin):
 
 
 def test_delete_form_keeps_accounts(client, admin):
-    f = make_form(client, admin, "student")
+    f = make_form(client, admin, "intern")
     t = tag()
     submit(client, f, stu_values(t))
     s = subs(client, admin, f)[0]
@@ -399,20 +405,22 @@ def test_google_form_responses_sync_stubbed(client, admin, monkeypatch):
     """Google is STUBBED here (no network): checks column matching of a Google Form response sheet and de-duplication."""
     from app.services import google_sheets as gs
     t = tag()
-    sheet = [["Timestamp", "Full Name", "Email Address", "Course", "Roll No", "What is your batch?"],
-             ["12/09/2026 10:00:00", f"Gita {t}", f"gita.{t}@college.example", "MBA", f"MB-{t}", "2026"],
-             ["12/09/2026 10:05:00", f"Hari {t}", f"hari.{t}@college.example", "MBA", "", "2025"]]
+    sheet = [["Timestamp", "Full Name", "Email Address", "Department", "Designation", "Course", "Roll No",
+              "What is your batch?"],
+             ["12/09/2026 10:00:00", f"Gita {t}", f"gita.{t}@college.example", "HR", "HR Intern", "MBA", f"MB-{t}",
+              "2026"],
+             ["12/09/2026 10:05:00", f"Hari {t}", f"hari.{t}@college.example", "HR", "HR Intern", "MBA", "", "2025"]]
     monkeypatch.setattr(gs, "worksheets", lambda url: {"title": "Form responses", "sheets": [{"title": "Form Responses 1"}]})
     monkeypatch.setattr(gs, "values", lambda url, name: sheet)
     url = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit"
-    f = make_form(client, admin, "student", google_sheet_url=url)
+    f = make_form(client, admin, "intern", google_sheet_url=url, field_config={"program": "optional"})
     r = client.post(f"/api/collect/forms/{f['id']}/google-sync", json={}, headers=admin)
     assert r.status_code == 200, r.text
     assert (r.json()["added"], r.json()["already_imported"]) == (2, 0)
     rows = subs(client, admin, f)
     gita = next(s for s in rows if s["values"]["full_name"] == f"Gita {t}")
     assert gita["source"] == "google_form" and gita["values"]["program"] == "MBA" and gita["values"]["batch"] == "2026"
-    sheet.append(["12/09/2026 11:00:00", f"Ira {t}", f"ira.{t}@college.example", "MBA", "", ""])
+    sheet.append(["12/09/2026 11:00:00", f"Ira {t}", f"ira.{t}@college.example", "HR", "HR Intern", "MBA", "", ""])
     r = client.post(f"/api/collect/forms/{f['id']}/google-sync", json={}, headers=admin).json()
     assert (r["added"], r["already_imported"]) == (1, 2)                     # only the new response is added
     monkeypatch.setattr(gs, "worksheets", lambda url: (_ for _ in ()).throw(gs.SheetsError("not shared", 403)))

@@ -1,10 +1,10 @@
 """Account management. Accounts are created by administrators only — there is no public sign-up."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,11 +15,11 @@ from ..services.accounts import (
     assert_available, create_account, ensure_employee_record, link_account_to_employee, normalize_email,
     normalize_name, normalize_username,
 )
-from ..utils import audit, now_utc
+from ..utils import audit, legacy_term, now_utc
 from .auth import user_out
 
 router = APIRouter(prefix="/api/users", tags=["Users"])
-Role = Literal["admin", "employee", "trainer", "student", "tech_support"]
+Role = Annotated[Literal["admin", "employee", "trainer", "intern", "tech_support"], BeforeValidator(legacy_term)]
 
 
 class UserCreate(BaseModel):
@@ -90,11 +90,11 @@ def _get(db: Session, user_id: int) -> User:
     return u
 
 
-@router.get("", summary="List users (admin); trainers may list students")
+@router.get("", summary="List users (admin); trainers may list interns")
 def list_users(role: str | None = None, q: str | None = Query(None, max_length=80),
                user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
-    if user.role == "trainer" and role != "student":
-        raise HTTPException(403, "Trainers can only list students.")
+    if user.role == "trainer" and role != "intern":
+        raise HTTPException(403, "Trainers can only list interns.")
     stmt = select(User).options(selectinload(User.employee)).order_by(User.full_name)
     if role:
         stmt = stmt.where(User.role == role)

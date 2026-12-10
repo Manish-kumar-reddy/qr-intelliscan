@@ -10,7 +10,7 @@ from PIL import Image
 from sqlalchemy import select
 
 from app.database import SessionLocal
-from app.models import ActivityLog, CompanyInfo, Employee, StudentProfile, User
+from app.models import ActivityLog, CompanyInfo, Employee, InternProfile, User
 from app.services import branding
 from app.services.company import (
     PROFILE_FILE, directions_url, is_personal_email, is_placeholder_email, is_web_url, load_profile_file,
@@ -100,9 +100,9 @@ def test_placeholder_personal_and_url_rules():
 
 
 # --------------------------------------------------------------------------- permissions
-def test_company_changes_require_admin(client, admin, employee, trainer, student):
+def test_company_changes_require_admin(client, admin, employee, trainer, intern):
     body = company_body(client, admin)
-    for who in (employee, trainer, student):
+    for who in (employee, trainer, intern):
         assert client.put("/api/company", json=body, headers=who).status_code == 403
         assert client.post("/api/company/preview", json=body, headers=who).status_code == 403
         assert client.get("/api/company/history", headers=who).status_code == 403
@@ -284,26 +284,26 @@ def test_admin_upload_replace_remove_employee_photo(client, admin, employee):
     assert r.json()["qr_token"] == e["qr_token"]
 
 
-def test_admin_replaces_and_removes_approved_student_photo(client, admin):
-    f = make_form(client, admin, "student")
+def test_admin_replaces_and_removes_approved_intern_photo(client, admin):
+    f = make_form(client, admin, "intern")
     submit(client, f, stu_values(tag()))
     s = subs(client, admin, f)[0]
     assert client.post(f"/api/collect/submissions/{s['id']}/profile-photo",
                        files={"file": ("a.jpg", img(), "image/jpeg")}, headers=admin).status_code == 409  # pending
     res = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()
     with SessionLocal() as db:
-        p = db.scalar(select(StudentProfile).where(StudentProfile.student_code == res["results"][0]["code"]))
+        p = db.scalar(select(InternProfile).where(InternProfile.intern_code == res["results"][0]["code"]))
         token = p.qr_token
     r = client.post(f"/api/collect/submissions/{s['id']}/profile-photo",
                     files={"file": ("a.jpg", img(color=(10, 160, 60)), "image/jpeg")}, headers=admin)
     assert r.status_code == 200 and r.json()["profile_photo_url"]
-    pub = client.get(f"/api/public/students/{token}").json()
-    assert pub["student"]["photo_url"] == r.json()["profile_photo_url"]
+    pub = client.get(f"/api/public/interns/{token}").json()
+    assert pub["intern"]["photo_url"] == r.json()["profile_photo_url"]
     assert pub["company"]["name"] == "AI SAMRAT"
     r = client.delete(f"/api/collect/submissions/{s['id']}/profile-photo", headers=admin)
     assert r.status_code == 200 and r.json()["profile_photo_url"] is None
     with SessionLocal() as db:
-        assert db.scalar(select(StudentProfile.qr_token).where(StudentProfile.id == p.id)) == token
+        assert db.scalar(select(InternProfile.qr_token).where(InternProfile.id == p.id)) == token
 
 
 # --------------------------------------------------------------------------- ID cards

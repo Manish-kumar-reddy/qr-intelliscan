@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session, selectinload
 from ..config import get_settings
 from ..database import get_db
 from ..models import (
-    ActivityLog, AnswerOption, Assessment, Employee, MeetingRoom, Question, RoomBooking, StudentProfile, Submission,
+    ActivityLog, AnswerOption, Assessment, Employee, MeetingRoom, Question, RoomBooking, InternProfile, Submission,
     User,
 )
 from ..security import get_current_user, require_admin, require_staff_trainer
@@ -87,7 +87,7 @@ def admin_dashboard(response: Response, admin: User = Depends(require_admin), db
         stats = {aid: (n, c, p) for aid, n, c, p in s.execute(
             select(Submission.assessment_id, func.count(Submission.id),
                    func.coalesce(func.sum(case((Submission.is_correct.is_(True), 1), else_=0)), 0),
-                   func.count(func.distinct(Submission.student_id)))
+                   func.count(func.distinct(Submission.intern_id)))
             .where(Submission.assessment_id.in_([a.id for a in recent])).group_by(Submission.assessment_id))} \
             if recent else {}
         perf = []
@@ -97,7 +97,7 @@ def admin_dashboard(response: Response, admin: User = Depends(require_admin), db
                          "accuracy": round(100 * c / n, 1) if n else 0})
         return {"perf": perf, "active": sum(1 for a in assessments if state_of(a) == "active"),
                 "total": s.scalar(select(func.count(Assessment.id))),
-                "students": s.scalar(select(func.count(User.id)).where(User.role == "student",
+                "interns": s.scalar(select(func.count(User.id)).where(User.role == "intern",
                                                                        User.is_active.is_(True)))}
 
     def rooms_part(s):
@@ -126,7 +126,7 @@ def admin_dashboard(response: Response, admin: User = Depends(require_admin), db
             "attendance_rate": today["attendance_rate"], "is_working_day": today["is_working_day"],
             "active_assessments": r["asm"]["active"],
             "total_assessments": r["asm"]["total"],
-            "total_students": r["asm"]["students"],
+            "total_interns": r["asm"]["interns"],
             "rooms_total": len(states), "rooms_available": states.count("available"),
             "rooms_occupied": states.count("occupied"), "rooms_reserved": states.count("reserved"),
             "open_positions": company["open_positions"],
@@ -152,25 +152,25 @@ def trainer_dashboard(user: User = Depends(require_staff_trainer), db: Session =
     for a in items[:8][::-1]:
         mine = [s for s in subs if s.assessment_id == a.id]
         perf.append({"id": a.id, "title": a.title, "submissions": len(mine),
-                     "participants": len({s.student_id for s in mine}),
+                     "participants": len({s.intern_id for s in mine}),
                      "accuracy": round(100 * sum(s.is_correct for s in mine) / len(mine), 1) if mine else 0})
     recent_ids = [s.id for s in subs[:10]]
     if recent_ids:
         list(db.scalars(select(Submission).where(Submission.id.in_(recent_ids)).options(
-            selectinload(Submission.student),
+            selectinload(Submission.intern),
             selectinload(Submission.option).selectinload(AnswerOption.question).selectinload(Question.assessment))))
     return {
         "kpis": {
             "total_assessments": len(items), "drafts": sum(a.status == "draft" for a in items),
             "active": sum(state_of(a) == "active" for a in items),
-            "submissions": len(subs), "participants": len({s.student_id for s in subs}),
+            "submissions": len(subs), "participants": len({s.intern_id for s in subs}),
             "accuracy": round(100 * sum(s.is_correct for s in subs) / len(subs), 1) if subs else None,
-            "total_students": db.scalar(select(func.count(User.id)).where(User.role == "student",
+            "total_interns": db.scalar(select(func.count(User.id)).where(User.role == "intern",
                                                                           User.is_active.is_(True))),
         },
         "performance": perf,
         "rooms": _rooms_snapshot(db, user),
-        "recent": [{"student": s.student.full_name, "assessment": s.option.question.assessment.title,
+        "recent": [{"intern": s.intern.full_name, "assessment": s.option.question.assessment.title,
                     "question": s.option.question.position + 1, "letter": s.option.letter,
                     "is_correct": s.is_correct, "submitted_at": iso_utc(s.submitted_at)} for s in subs[:10]],
     }
@@ -380,9 +380,9 @@ def resolve(body: ResolveIn, user: User = Depends(get_current_user), db: Session
             return {"type": "employee", "path": f"/e/{token}", "label": f"{e.full_name} · {e.designation}",
                     "is_own": bool(user.employee and user.employee.id == e.id)}
     if kind in ("s", None):
-        st = db.scalar(select(StudentProfile).where(StudentProfile.qr_token == token))
+        st = db.scalar(select(InternProfile).where(InternProfile.qr_token == token))
         if st:
-            return {"type": "student", "path": f"/s/{token}", "label": f"{st.full_name} · {st.student_code}"}
+            return {"type": "intern", "path": f"/s/{token}", "label": f"{st.full_name} · {st.intern_code}"}
     if kind in ("r", None):
         r = db.scalar(select(MeetingRoom).where(MeetingRoom.qr_token == token))
         if r:

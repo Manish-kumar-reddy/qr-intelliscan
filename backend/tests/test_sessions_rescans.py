@@ -41,21 +41,21 @@ def start(client, h, aid, qid):
 
 @pytest.fixture(scope="module")
 def pupils(client, admin):
-    """Three students with profiles in two classes (batches)."""
+    """Three interns with profiles in two classes (batches)."""
     from app.database import SessionLocal
-    from app.models import StudentProfile, User
+    from app.models import InternProfile, User
     out = []
     for i, batch in enumerate(["Class A", "Class A", "Class B"]):
-        name = f"session.student{i}"
-        r = client.post("/api/users", headers=admin, json={"username": name, "full_name": f"Session Student {i}",
-                                                           "role": "student", "password": "Sessions-2027"})
+        name = f"session.intern{i}"
+        r = client.post("/api/users", headers=admin, json={"username": name, "full_name": f"Session Intern {i}",
+                                                           "role": "intern", "password": "Sessions-2027"})
         assert r.status_code == 201, r.text
         uid = r.json()["id"]
         with SessionLocal() as db:
-            db.add(StudentProfile(user_id=uid, student_code=f"SES-{i:03d}", full_name=f"Session Student {i}",
+            db.add(InternProfile(user_id=uid, intern_code=f"SES-{i:03d}", full_name=f"Session Intern {i}",
                                   program="B.Tech", batch=batch))
             db.commit()
-            assert db.get(User, uid).role == "student"
+            assert db.get(User, uid).role == "intern"
         out.append({"id": uid, "h": login(client, name, "Sessions-2027")})
     return out
 
@@ -144,17 +144,17 @@ def test_run_again_creates_an_independent_session(client, trainer, pupils, freez
     # Independent results; history keeps both sessions.
     r1 = client.get(f"/api/assessments/{s1['id']}/results", headers=trainer).json()
     r2 = client.get(f"/api/assessments/{s2['id']}/results", headers=trainer).json()
-    assert r1["submissions"] == 1 and r2["submissions"] == 1 and r2["total_students"] == 1
+    assert r1["submissions"] == 1 and r2["submissions"] == 1 and r2["total_interns"] == 1
     hist = client.get(f"/api/assessments/{s2['id']}/sessions", headers=trainer).json()
     assert [x["session_no"] for x in hist["sessions"]] == [1, 2]
     assert hist["sessions"][0]["submissions"] == 1 and hist["sessions"][1]["audience_summary"] == "Class: Class B"
-    # The same student may take a later session of the same assessment.
+    # The same intern may take a later session of the same assessment.
     s3 = client.post(f"/api/assessments/{s2['id']}/run-again", headers=trainer, json={}).json()
     assert s3["session_no"] == 3
     assert scan(client, pupils[0]["h"], s3["questions"][0]["options"][0]).status_code == 200
     # Session-specific CSV export.
     csv = client.get(f"/api/assessments/{s3['id']}/results.csv", headers=trainer)
-    assert csv.status_code == 200 and "Session Student 0" in csv.text and "Session Student 2" not in csv.text
+    assert csv.status_code == 200 and "Session Intern 0" in csv.text and "Session Intern 2" not in csv.text
 
 
 def test_duplicate_is_an_editable_independent_draft(client, trainer):
@@ -173,7 +173,7 @@ def test_other_trainers_cannot_manage_sessions_or_rescans(client, trainer, other
     assert client.post(f"/api/assessments/{a['id']}/run-again", headers=other_trainer, json={}).status_code == 403
     assert client.get(f"/api/assessments/{a['id']}/sessions", headers=other_trainer).status_code == 403
     r = client.post("/api/rescans/grant", headers=other_trainer, json={"assessment_id": a["id"], "question_id":
-                                                                        a["questions"][0]["id"], "student_id": pupils[0]["id"]})
+                                                                        a["questions"][0]["id"], "intern_id": pupils[0]["id"]})
     assert r.status_code == 403
 
 
@@ -196,12 +196,12 @@ def test_rescan_request_approval_and_single_use(client, trainer, admin, other_tr
     again = client.post("/api/rescans", headers=p0["h"], json={"question_id": q["id"], "reason": "Please, again"})
     assert again.status_code == 409 and again.json()["reason"] == "duplicate_request"      # no duplicate pending
     assert scan(client, p0["h"], q["options"][0]).status_code == 409                        # pending is not approval
-    # Only the assessment's own trainer (or an admin) decides; students cannot.
+    # Only the assessment's own trainer (or an admin) decides; interns cannot.
     assert client.post(f"/api/rescans/{gid}/decide", headers=other_trainer, json={"approve": True}).status_code == 403
     assert client.post(f"/api/rescans/{gid}/decide", headers=p0["h"], json={"approve": True}).status_code == 403
     queue = client.get("/api/rescans", headers=trainer, params={"status": "pending"}).json()
     item = next(x for x in queue if x["id"] == gid)
-    assert item["student"]["student_code"] == "SES-000" and item["question"]["number"] == 1
+    assert item["intern"]["intern_code"] == "SES-000" and item["question"]["number"] == 1
     assert item["reason"] == "Another code was in view" and item["original"]["letter"] == "B"
     r = client.post(f"/api/rescans/{gid}/decide", headers=trainer, json={"approve": True})
     assert r.status_code == 200 and r.json()["status"] == "approved" and r.json()["window_until"] is None
@@ -232,10 +232,10 @@ def test_individual_window_after_question_closed_and_expiry(client, trainer, pup
     assert scan(client, pupils[0]["h"], q1["options"][3]).status_code == 200
     freeze("2031-07-05 10:01:00")                                                          # Q1 closed for everyone
     r = client.post("/api/rescans/grant", headers=trainer, json={"assessment_id": a["id"], "question_id": q1["id"],
-                                                                  "student_id": pupils[0]["id"], "window_s": 60})
+                                                                  "intern_id": pupils[0]["id"], "window_s": 60})
     assert r.status_code == 201 and r.json()["status"] == "approved" and r.json()["window_remaining_s"] == 60
     dup = client.post("/api/rescans/grant", headers=trainer, json={"assessment_id": a["id"], "question_id": q1["id"],
-                                                                    "student_id": pupils[0]["id"]})
+                                                                    "intern_id": pupils[0]["id"]})
     assert dup.status_code == 409                                                          # database-unique open grant
     assert scan(client, pupils[1]["h"], q1["options"][0]).json()["reason"] == "time_up"  # not reopened for others
     prev = client.get("/api/assessments/scan/preview", headers=pupils[0]["h"], params={"payload": q1["options"][0]["qr_url"]})
@@ -245,7 +245,7 @@ def test_individual_window_after_question_closed_and_expiry(client, trainer, pup
     # Missed-question grant that expires unused.
     q2 = a["questions"][1]
     r = client.post("/api/rescans/grant", headers=trainer, json={"assessment_id": a["id"], "question_id": q2["id"],
-                                                                  "student_id": pupils[1]["id"], "window_s": 30})
+                                                                  "intern_id": pupils[1]["id"], "window_s": 30})
     assert r.status_code == 201
     freeze("2031-07-05 10:03:00")
     late = scan(client, pupils[1]["h"], q2["options"][0])
@@ -262,7 +262,7 @@ def test_no_rescans_after_results_are_released(client, trainer, pupils):
     client.post(f"/api/assessments/{a['id']}/release", headers=trainer, params={"released": True})
     assert client.post(f"/api/rescans/{gid}/decide", headers=trainer, json={"approve": True}).status_code == 409
     r = client.post("/api/rescans/grant", headers=trainer, json={"assessment_id": a["id"], "question_id": q["id"],
-                                                                  "student_id": pupils[2]["id"]})
+                                                                  "intern_id": pupils[2]["id"]})
     assert r.status_code == 409
     r = client.post("/api/rescans", headers=pupils[2]["h"], json={"question_id": q["id"], "reason": "Try again please"})
     assert r.status_code == 409 and r.json()["reason"] == "released"
@@ -279,7 +279,7 @@ def test_grant_is_consumed_only_once_even_when_used_concurrently(client, trainer
     q = a["questions"][0]
     assert scan(client, pupils[1]["h"], q["options"][1]).status_code == 200
     gid = client.post("/api/rescans/grant", headers=trainer, json={"assessment_id": a["id"], "question_id": q["id"],
-                                                                    "student_id": pupils[1]["id"]}).json()["id"]
+                                                                    "intern_id": pupils[1]["id"]}).json()["id"]
     with SessionLocal() as s1, SessionLocal() as s2:
         g1, g2 = s1.get(RescanGrant, gid), s2.get(RescanGrant, gid)
         o1, o2 = s1.get(AnswerOption, q["options"][0]["id"]), s2.get(AnswerOption, q["options"][2]["id"])

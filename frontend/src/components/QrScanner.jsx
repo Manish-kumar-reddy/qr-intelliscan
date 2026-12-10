@@ -26,9 +26,9 @@ const ADVICE = {
  * - Camera: getUserMedia (HTTPS or localhost), rear camera, Full HD where available, continuous focus, hardware zoom
  *   (digital zoom otherwise) and flashlight where the device supports them.
  * - capture=false (attendance, tools): reads continuously; exactly one code inside the box is accepted.
- * - capture=true (assessment answers): nothing is read until the student presses the shutter. Then only the box is
+ * - capture=true (assessment answers): nothing is read until the intern presses the shutter. Then only the box is
  *   decoded, at full camera resolution with lighting/blur fallbacks; two different codes in it give no result.
- *   A result is only ever handed to the parent, which asks the student to confirm before submitting.
+ *   A result is only ever handed to the parent, which asks the intern to confirm before submitting.
  * - Upload: the same multi-code check on a photo. "Scanner device": USB/Bluetooth scanners that type + Enter.
  * Frames are processed in memory on this device and never uploaded or stored.
  */
@@ -79,7 +79,7 @@ export function QrScanner({ onResult, busy = false, className, hint, defaultMode
     Promise.resolve(cbRef.current?.(text)).finally(() => { setTimeout(() => { lockRef.current = false }, 800) })
   }, [stop])
 
-  /** Pixels of the targeting box, as the student sees it (digital zoom shrinks it), at up to `max` px per side. */
+  /** Pixels of the targeting box, as the intern sees it (digital zoom shrinks it), at up to `max` px per side. */
   const grabBox = useCallback((max) => {
     const v = videoRef.current
     if (!v || v.readyState < 2 || !v.videoWidth) return null
@@ -103,7 +103,7 @@ export function QrScanner({ onResult, busy = false, className, hint, defaultMode
       const { codes, answer } = scanRegion(img)
       if (codes.length > 1) { lastRef.current = { data: null, n: 0 }; setAim('multiple') }
       else if (!answer) { lastRef.current = { data: null, n: 0 }; setAim('none') }
-      else if (capture) setAim('one')                               // hint only: the student decides when to capture
+      else if (capture) setAim('one')                               // hint only: the intern decides when to capture
       else {
         const last = lastRef.current
         lastRef.current = last.data === answer ? { data: answer, n: last.n + 1 } : { data: answer, n: 1 }

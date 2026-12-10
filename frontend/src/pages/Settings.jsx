@@ -172,12 +172,12 @@ function OfficeDialog({ office, onClose, onSaved }) {
   )
 }
 
-const ROLE_TONE = { admin: 'brand', trainer: 'violet', employee: 'sky', student: 'amber', tech_support: 'red' }
+const ROLE_TONE = { admin: 'brand', trainer: 'violet', employee: 'sky', intern: 'amber', tech_support: 'red' }
 const ROLE_HELP = {
   admin: 'Full access, including user management and settings.',
   employee: 'Attendance, ID card and room availability. An employee ID and QR code are generated automatically.',
   trainer: 'Creates and runs assessments, books meeting rooms.',
-  student: 'Answers assessments by scanning QR codes.',
+  intern: 'Answers assessments by scanning QR codes.',
   tech_support: 'Technical tickets, system health, sanitized logs and incidents only. No access to employee records, attendance, assessment answers or company settings.',
 }
 

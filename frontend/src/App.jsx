@@ -19,7 +19,7 @@ const AssessmentEditor = lazy(() => import('./pages/AssessmentEditor'))
 const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'))
 const LiveSession = lazy(() => import('./pages/LiveSession'))
 const Rescans = lazy(() => import('./pages/Rescans'))
-const StudentAssessment = lazy(() => import('./pages/StudentAssessment'))
+const InternAssessment = lazy(() => import('./pages/InternAssessment'))
 const ScanAnswer = lazy(() => import('./pages/ScanAnswer'))
 const Rooms = lazy(() => import('./pages/Rooms'))
 const MyBookings = lazy(() => import('./pages/MyBookings'))
@@ -29,6 +29,10 @@ const Reports = lazy(() => import('./pages/Reports'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const Account = lazy(() => import('./pages/Account'))
 const Profile = lazy(() => import('./pages/Profile'))
+const InternIdCard = lazy(() => import('./pages/InternIdCard'))
+const Interns = lazy(() => import('./pages/Interns'))
+const InternAttendance = lazy(() => import('./pages/InternAttendance'))
+const AssessmentResults = lazy(() => import('./pages/AssessmentResults'))
 const QrTools = lazy(() => import('./pages/QrTools'))
 const PublicProfile = lazy(() => import('./pages/public/EmployeeProfile'))
 const EmployeeImport = lazy(() => import('./pages/EmployeeImport'))
@@ -36,7 +40,7 @@ const OnboardingForm = lazy(() => import('./pages/public/OnboardingForm'))
 const Activate = lazy(() => import('./pages/public/Activate'))
 const Privacy = lazy(() => import('./pages/public/Legal').then((m) => ({ default: m.Privacy })))
 const Terms = lazy(() => import('./pages/public/Legal').then((m) => ({ default: m.Terms })))
-const StudentProfile = lazy(() => import('./pages/public/StudentProfile'))
+const InternProfile = lazy(() => import('./pages/public/InternProfile'))
 const ChangeTempPassword = lazy(() => import('./pages/ChangeTempPassword'))
 const Help = lazy(() => import('./pages/Help'))
 const TicketDetail = lazy(() => import('./pages/TicketDetail'))
@@ -93,7 +97,7 @@ export default function App() {
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/e/:token" element={<PublicProfile />} />
-                <Route path="/s/:token" element={<StudentProfile />} />
+                <Route path="/s/:token" element={<InternProfile />} />
                 <Route path="/f/:token" element={<OnboardingForm />} />
                 <Route path="/activate" element={<Activate />} />
                 <Route path="/privacy" element={<Privacy />} />
@@ -103,15 +107,18 @@ export default function App() {
                   <Route path="company" element={<RequireAuth roles={['admin']}><Company /></RequireAuth>} />
                   <Route path="employees" element={<RequireAuth roles={['admin']}><Employees /></RequireAuth>} />
                   <Route path="employees/import" element={<RequireAuth roles={['admin']}><EmployeeImport /></RequireAuth>} />
-                  <Route path="attendance" element={<RequireAuth roles={['admin', 'employee']}><Attendance /></RequireAuth>} />
-                  <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'student']}><Assessments /></RequireAuth>} />
+                  <Route path="attendance" element={<RequireAuth roles={['admin', 'employee', 'intern']}><Attendance /></RequireAuth>} />
+                  <Route path="intern-attendance" element={<RequireAuth roles={['admin', 'trainer']}><InternAttendance /></RequireAuth>} />
+                  <Route path="interns" element={<RequireAuth roles={['admin']}><Interns /></RequireAuth>} />
+                  <Route path="results" element={<RequireAuth roles={['intern']}><AssessmentResults /></RequireAuth>} />
+                  <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'intern']}><Assessments /></RequireAuth>} />
                   <Route path="assessments/rescans" element={<RequireAuth roles={['admin', 'trainer']}><Rescans /></RequireAuth>} />
                   <Route path="assessments/new" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
                   <Route path="assessments/:id/edit" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
                   <Route path="assessments/:id/live" element={<RequireAuth roles={['admin', 'trainer']}><LiveSession /></RequireAuth>} />
-                  <Route path="assessments/:id" element={<RoleSwitch map={{ student: StudentAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
-                  <Route path="scan" element={<RequireAuth roles={['student']}><ScanAnswer /></RequireAuth>} />
-                  <Route path="a/:token" element={<RequireAuth roles={['student']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="assessments/:id" element={<RoleSwitch map={{ intern: InternAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
+                  <Route path="scan" element={<RequireAuth roles={['intern']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="a/:token" element={<RequireAuth roles={['intern']}><ScanAnswer /></RequireAuth>} />
                   <Route path="rooms" element={<Rooms />} />
                   <Route path="bookings" element={<RequireAuth roles={['admin', 'trainer']}><MyBookings /></RequireAuth>} />
                   <Route path="rooms/:id" element={<RoomDetail />} />
@@ -120,7 +127,7 @@ export default function App() {
                   <Route path="reports" element={<RequireAuth roles={['admin']}><Reports /></RequireAuth>} />
                   <Route path="settings" element={<RequireAuth roles={['admin']}><SettingsPage /></RequireAuth>} />
                   <Route path="account" element={<Account />} />
-                  <Route path="profile" element={<RequireAuth roles={['employee', 'admin']}><Profile /></RequireAuth>} />
+                  <Route path="profile" element={<RoleSwitch map={{ intern: InternIdCard, employee: Profile, admin: Profile }} />} />
                   <Route path="qr-tools" element={<QrTools />} />
                   <Route path="help" element={<Help />} />
                   <Route path="help/tickets/:id" element={<TicketDetail />} />

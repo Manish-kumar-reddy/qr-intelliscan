@@ -1,9 +1,9 @@
 # E-mail delivery setup (welcome e-mails, ID cards, activation links)
 
-After an administrator approves a submitted employee or student form, QR IntelliScan creates the account (ID such as
+After an administrator approves a submitted employee or intern form, QR IntelliScan creates the account (ID such as
 `AISEMP1001`, which is also the username) and e-mails the person **one** message containing:
 
-- name, employee/student ID, username and the sign-in address;
+- name, employee/intern ID, username and the sign-in address;
 - a secure **single-use activation link** (expires; default 72 hours) to choose their own password;
 - two PDF attachments: the **QR ID card** and the **credential information slip**.
 

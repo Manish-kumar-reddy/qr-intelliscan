@@ -48,21 +48,21 @@ function Shell({ title, icon: Icon, children, other }) {
 export function Privacy() {
   return (
     <Shell title="Privacy Policy" icon={ShieldCheck} other={{ to: '/terms', label: 'Terms of Service' }}>
-      <p>{APP} is a workplace application operated by {OPERATOR} ("we", "us") for its employees, students, trainers and administrators. It provides QR identity cards, attendance, assessments, meeting-room booking and employee onboarding. This policy explains what personal data the application processes, why, where it is stored, and the choices you have. It applies to the website at this address and its API.</p>
+      <p>{APP} is a workplace application operated by {OPERATOR} ("we", "us") for its employees, interns, trainers and administrators. It provides QR identity cards, attendance, assessments, meeting-room booking and employee onboarding. This policy explains what personal data the application processes, why, where it is stored, and the choices you have. It applies to the website at this address and its API.</p>
 
       <h2>1. Who is responsible</h2>
       <p>{OPERATOR} is responsible for the personal data processed in {APP}. Contact us at <a href={`mailto:${CONTACT}`}>{CONTACT}</a> for any privacy question or request.</p>
 
       <h2>2. Data we process</h2>
-      <h3>Employee and student records</h3>
+      <h3>Employee and intern records</h3>
       <ul>
-        <li>Identity and work details entered by an administrator, imported from a spreadsheet, or submitted by you on an onboarding form: full name, employee or student ID, designation or course, department or batch, branch, work e-mail, work phone, Date of Joining and a profile photo.</li>
+        <li>Identity and work details entered by an administrator, imported from a spreadsheet, or submitted by you on an onboarding form: full name, employee or intern ID, designation or course, department or batch, branch, work e-mail, work phone, Date of Joining and a profile photo.</li>
         <li>Optional confidential details: personal phone number and blood group. These are visible only to administrators and to you. They are never shown on public QR profiles, printed on ID cards or credential slips, or included in e-mails.</li>
         <li>Onboarding form submissions are kept for administrator review; nothing is created until an administrator approves them.</li>
       </ul>
       <h3>Accounts</h3>
       <ul>
-        <li>Username (by default your employee or student ID), e-mail address, role, sign-in times and a password stored only as a one-way bcrypt hash. Nobody, including administrators, can see your password.</li>
+        <li>Username (by default your employee or intern ID), e-mail address, role, sign-in times and a password stored only as a one-way bcrypt hash. Nobody, including administrators, can see your password.</li>
         <li>Account activation links are random, single-use and expire (72 hours by default). We store only a cryptographic hash of each link, never the link itself.</li>
       </ul>
       <h3>QR codes and public profile</h3>
@@ -95,7 +95,7 @@ export function Privacy() {
       <p>We do not sell personal data, use it for advertising, or make automated decisions with legal effects about you.</p>
 
       <h2>4. Google user data and the Gmail API</h2>
-      <p>{APP} uses Google APIs only on Google accounts belonging to {OPERATOR}; it never asks employees or students to connect their own Google accounts.</p>
+      <p>{APP} uses Google APIs only on Google accounts belonging to {OPERATOR}; it never asks employees or interns to connect their own Google accounts.</p>
       <ul>
         <li><b>Gmail API - scope <code>gmail.send</code> (plus <code>openid</code> and <code>email</code>).</b> An administrator authorises the organisation's sender mailbox once. The application uses this permission only to send onboarding e-mails: a welcome message with your ID, username, sign-in address and a single-use activation link, with your ID card and credential slip attached as PDF files. It cannot and does not read, search, store, modify or delete any e-mail in that mailbox. The <code>openid</code>/<code>email</code> scopes are used only to confirm which mailbox was authorised.</li>
         <li>The resulting OAuth credentials are stored only as encrypted environment settings on our hosting provider and in the administrator's local keychain. They are never exposed in the application, logs or source code.</li>
@@ -124,7 +124,7 @@ export function Privacy() {
 
       <h2>8. Retention</h2>
       <ul>
-        <li>Employee, student and account records are kept while you are associated with the organisation and as needed for its legitimate records. Deactivated accounts are kept so attendance and assessment history stays accurate, unless deletion is requested and no legal reason requires keeping them.</li>
+        <li>Employee, intern and account records are kept while you are associated with the organisation and as needed for its legitimate records. Deactivated accounts are kept so attendance and assessment history stays accurate, unless deletion is requested and no legal reason requires keeping them.</li>
         <li>Error reports and health data are deleted after 30 days. Support screenshots are deleted 180 days after the ticket is closed. Unused activation links expire automatically.</li>
       </ul>
 
@@ -135,7 +135,7 @@ export function Privacy() {
       </ul>
 
       <h2>10. Children</h2>
-      <p>{APP} is intended for employees, trainers and enrolled students of the organisation. It is not directed at children under 18 outside an organisation-managed context; where students are minors, their institution is responsible for obtaining any required consent.</p>
+      <p>{APP} is intended for employees, trainers and enrolled interns of the organisation. It is not directed at children under 18 outside an organisation-managed context; where interns are minors, their institution is responsible for obtaining any required consent.</p>
 
       <h2>11. Changes</h2>
       <p>We will update this page when our data practices change and revise the "Last updated" date. Significant changes will be announced in the application.</p>
@@ -149,7 +149,7 @@ export function Terms() {
       <p>These terms govern the use of {APP}, a workplace application operated by {OPERATOR}. By signing in or using a public page of {APP} (such as an onboarding form or a QR verification page) you agree to these terms and to our <Link to="/privacy">Privacy Policy</Link>.</p>
 
       <h2>1. Who may use {APP}</h2>
-      <p>Accounts are created only by {OPERATOR} administrators for its employees, students, trainers and support staff. Onboarding forms are for people invited by the organisation. You must provide accurate information.</p>
+      <p>Accounts are created only by {OPERATOR} administrators for its employees, interns, trainers and support staff. Onboarding forms are for people invited by the organisation. You must provide accurate information.</p>
 
       <h2>2. Your account</h2>
       <ul>

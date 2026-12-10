@@ -1,6 +1,6 @@
 """Collect & Share Details (bulk onboarding).
 
-Administrators create a form for employees *or* students, share its link / QR (built-in form or a Google Form),
+Administrators create a form for employees *or* interns, share its link / QR (built-in form or a Google Form),
 review what arrives and approve it. Only approval creates accounts and QR identities; the role always comes
 from the form's audience, never from the respondent.
 
@@ -12,16 +12,16 @@ from __future__ import annotations
 import logging
 import threading
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, BeforeValidator, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
 from ..database import get_db
-from ..models import CollectionForm, Employee, FormSubmission, PhotoRequest, StudentProfile, User, new_token
+from ..models import CollectionForm, Employee, FormSubmission, PhotoRequest, InternProfile, User, new_token
 from ..security import hash_password, require_admin
 from ..services import collect as col
 from ..services import employee_import as imp
@@ -31,15 +31,15 @@ from ..services.uploads import delete_upload, upload_url
 from ..services.company import company_dict, public_company, get_company
 from ..services.id_cards import card_logo, card_site, cards_zip, qr_zip
 from ..services.qr import make_png
-from ..utils import audit, iso_utc, now_utc, parse_to_utc, public_base_url, qr_url
+from ..utils import audit, iso_utc, legacy_term, now_utc, parse_to_utc, public_base_url, qr_url
 from .employee_import import XLSX, _file
 
 router = APIRouter(prefix="/api/collect", tags=["Collect & share"])
 public_router = APIRouter(prefix="/api/public", tags=["Public"])
 log = logging.getLogger("qr_intelliscan.collect")
 _submit_lock = threading.Lock()
-Audience = Literal["employee", "student"]
-AUDIENCE_LABEL = {"employee": "Employees", "student": "Students"}
+Audience = Annotated[Literal["employee", "intern"], BeforeValidator(legacy_term)]
+AUDIENCE_LABEL = {"employee": "Employees", "intern": "Interns"}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -64,16 +64,16 @@ def sub_out(s: FormSubmission) -> dict:
             "errors": s.errors or [], "duplicates": s.duplicates or [], "submitted_at": iso_utc(s.submitted_at),
             "reviewed_at": iso_utc(s.reviewed_at), "reviewed_by": s.reviewer.full_name if s.reviewer else None,
             "review_note": s.review_note, "user_id": s.user_id, "employee_id": s.employee_id,
-            "student_id": s.student_id, "has_photo": bool(s.photo_path), "photo_public": s.photo_public,
+            "intern_id": s.intern_id, "has_photo": bool(s.photo_path), "photo_public": s.photo_public,
             "profile_photo_url": _profile_photo_url(s)}
 
 
 def _profile_target(db: Session, s: FormSubmission):
-    """The employee or student record an approved submission created (or linked)."""
+    """The employee or intern record an approved submission created (or linked)."""
     if s.employee_id:
         return db.get(Employee, s.employee_id)
-    if s.student_id:
-        return db.get(StudentProfile, s.student_id)
+    if s.intern_id:
+        return db.get(InternProfile, s.intern_id)
     return None
 
 
@@ -131,7 +131,7 @@ def _template(audience: str, fmt: str) -> Response:
     return _file(content, f"{name}.xlsx", XLSX)
 
 
-@router.get("/templates/{audience}.{fmt}", summary="Blank template for employees or students (CSV / Excel)")
+@router.get("/templates/{audience}.{fmt}", summary="Blank template for employees or interns (CSV / Excel)")
 def template(audience: Audience, fmt: Literal["csv", "xlsx"], _: User = Depends(require_admin)):
     return _template(audience, fmt)
 
@@ -420,7 +420,7 @@ async def replace_profile_photo(sid: int, request: Request, file: UploadFile = F
                                 admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     s, t = _approved_target(db, sid)
     rel = photos.save(photos.clean(await file.read(photos.MAX_BYTES + 1)),
-                      "employees" if isinstance(t, Employee) else "students", private=False)
+                      "employees" if isinstance(t, Employee) else "interns", private=False)
     old, t.photo_path = t.photo_path, rel
     audit(db, admin, "collect.profile_photo_replaced", f"Replaced the profile photo of {t.full_name}",
           entity_type="form_submission", entity_id=s.id, request=request)
@@ -454,7 +454,7 @@ def photo_visibility(sid: int, body: PhotoVisibilityIn, request: Request, admin:
     s.photo_public = body.public
     if s.employee_id and (e := db.get(Employee, s.employee_id)):
         e.show_photo_public = body.public
-    if s.student_id and (p := db.get(StudentProfile, s.student_id)):
+    if s.intern_id and (p := db.get(InternProfile, s.intern_id)):
         p.show_photo_public = body.public
     audit(db, admin, "collect.photo_visibility", f"Photo {'shown' if body.public else 'hidden'} on the public page "
           f"for submission {s.reference}", entity_type="form_submission", entity_id=s.id, request=request)
@@ -661,9 +661,9 @@ def reissue(sid: int, request: Request, admin: User = Depends(require_admin), db
     code = None
     if s.employee_id and u.employee:
         code = u.employee.employee_code
-    elif s.student_id:
-        p = db.get(StudentProfile, s.student_id)
-        code = p.student_code if p else None
+    elif s.intern_id:
+        p = db.get(InternProfile, s.intern_id)
+        code = p.intern_code if p else None
     return {"username": u.username, "temp_password": pw, "full_name": u.full_name, "code": code,
             "role": u.role, "expires_at": iso_utc(u.temp_password_expires_at)}
 
@@ -756,8 +756,9 @@ def export_ids(fid: int, kind: Literal["qr", "id-cards"], request: Request, ids:
         return _file(qr_zip(people, url), f"{who}-qr-codes-form-{f.id}.zip", "application/zip")
     c = get_company(db)
     site = card_site(c.website)
-    badge, label = ("EMPLOYEE", "Employee ID") if who == "employee" else ("STUDENT", "Student ID")
-    return _file(cards_zip(people, c.name, url, site, badge=badge, id_label=label, logo=card_logo(c)),
+    badge, label = ("EMPLOYEE", "Employee ID") if who == "employee" else ("INTERN", "Intern ID")
+    return _file(cards_zip(people, c.name, url, site, badge=badge, id_label=label, logo=card_logo(c),
+                           theme="navy" if who == "employee" else "emerald"),
                  f"{who}-id-cards-form-{f.id}.zip", "application/zip")
 
 
@@ -856,15 +857,19 @@ async def public_submit(token: str, request: Request, db: Session = Depends(get_
                        "receive your sign-in details after approval."}
 
 
-@public_router.get("/students/{token}", summary="Public student identity opened by scanning a student QR")
-def public_student(token: str, db: Session = Depends(get_db)):
-    p = db.scalar(select(StudentProfile).where(StudentProfile.qr_token == token))
+@public_router.get("/students/{token}", include_in_schema=False)     # pre-rename path (old cached pages)
+@public_router.get("/interns/{token}", summary="Public intern identity opened by scanning an intern QR")
+def public_intern(token: str, db: Session = Depends(get_db)):
+    p = db.scalar(select(InternProfile).where(InternProfile.qr_token == token))
     if not p:
-        raise HTTPException(404, "This QR code is not linked to any student.")
+        raise HTTPException(404, "This QR code is not linked to any intern.")
     company = public_company(company_dict(db))
     if not p.user or not p.user.is_active:
-        raise HTTPException(410, f"This student ID is no longer active at {company['name']}.")
+        raise HTTPException(410, f"This intern ID is no longer active at {company['name']}.")
     # Only what an ID card shows. E-mail, phone and roll number stay private.
-    return {"student": {"full_name": p.full_name, "student_code": p.student_code, "program": p.program,
-                        "batch": p.batch, "institution": p.institution, "verified": True,
+    return {"intern": {"full_name": p.full_name, "intern_code": p.intern_code, "program": p.program or None,
+                        "batch": p.batch, "institution": p.institution, "department": p.department,
+                        "designation": p.designation,
+                        "joined_on": p.joined_on.isoformat() if p.joined_on else None,
+                        "end_on": p.end_on.isoformat() if p.end_on else None, "verified": True,
                         "photo_url": upload_url(p.photo_path) if p.show_photo_public else None}, "company": company}

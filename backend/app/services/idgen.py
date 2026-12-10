@@ -4,7 +4,7 @@ Concurrency: the next number lives in `id_sequences` and is taken with a compare
 (`... SET next_value = n + 1 WHERE key = :k AND next_value = n`). Only one transaction can move the counter from n, so
 two approvals running at the same moment (even in different server processes) never receive the same number. On top
 of that every candidate is checked against existing codes and usernames, and the database's unique constraints on
-employee_code / student_code / username are the final guard.
+employee_code / intern_code / username are the final guard.
 
 Existing records are never renumbered: the counter starts above the highest number already used with that prefix.
 """
@@ -14,7 +14,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..models import Employee, IdSequence, StudentProfile, User
+from ..models import Employee, IdSequence, InternProfile, User
 from . import onboarding_settings as ons
 
 MAX_TRIES = 500
@@ -30,7 +30,7 @@ def format_code(prefix: str, n: int, digits: int) -> str:
 
 def _highest_used(db: Session, prefix: str) -> int:
     best = 0
-    for model, col in ((Employee, Employee.employee_code), (StudentProfile, StudentProfile.student_code)):
+    for model, col in ((Employee, Employee.employee_code), (InternProfile, InternProfile.intern_code)):
         for code in db.scalars(select(col).where(func.upper(col).like(prefix.replace("%", "") + "%"))):
             rest = code.upper()[len(prefix):]
             if rest.isdigit():
@@ -42,7 +42,7 @@ def _taken(db: Session, code: str, check_username: bool) -> bool:
     c = code.upper()
     if db.scalar(select(Employee.id).where(func.upper(Employee.employee_code) == c)):
         return True
-    if db.scalar(select(StudentProfile.id).where(func.upper(StudentProfile.student_code) == c)):
+    if db.scalar(select(InternProfile.id).where(func.upper(InternProfile.intern_code) == c)):
         return True
     return bool(check_username and db.scalar(select(User.id).where(func.lower(User.username) == code.lower())))
 
@@ -59,7 +59,7 @@ def _ensure_row(db: Session, key: str, start: int) -> None:
 
 
 def allocate(db: Session, audience: str, *, check_username: bool = True, reserved: set[str] | None = None) -> str:
-    """Reserve and return the next free ID for this audience ('employee' | 'student')."""
+    """Reserve and return the next free ID for this audience ('employee' | 'intern')."""
     fmt = fmt_for(db, audience)
     prefix, digits = fmt["prefix"], int(fmt["digits"])
     _ensure_row(db, prefix, int(fmt["start"]))

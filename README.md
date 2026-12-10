@@ -69,7 +69,7 @@ Once everything is running:
 | `admin` | Administrator | `Demo12345` |
 | `employee` | Employee | `Demo12345` |
 | `trainer` | Trainer | `Demo12345` |
-| `student` | Student | `Demo12345` |
+| `intern` | Intern | `Demo12345` |
 
 Demo data is seeded only when `APP_ENV=development`. All other accounts are created by an administrator; there is no sign-up page. In production the server **refuses to start** if any admin account still uses the demo password.
 
@@ -108,7 +108,7 @@ qr-intelliscan/
 - **Server time is authoritative.** The client never sends timestamps for attendance or answers. Times are stored as UTC and shown in IST (`APP_TIMEZONE`).
 - **The database enforces the rules:**
   - Unique `(employee, date, window)` attendance records.
-  - Unique `(student, question)` submissions, so the first answer is final.
+  - Unique `(intern, question)` submissions, so the first answer is final.
   - A `CHECK end > start` constraint on bookings, plus SQLite triggers that reject overlapping bookings even if application code is bypassed.
 - **QR codes contain URLs, not data.** Codes have the form `{PUBLIC_APP_URL}/e|r|a/{token}`, so any phone camera opens the right page. Tokens are random, can be regenerated, and old links stop working when they are.
 - **Answer QR codes never reveal correctness.** The client only learns the outcome after the trainer releases results.
@@ -122,7 +122,7 @@ qr-intelliscan/
 
 ### Roles and permissions (enforced in the backend)
 
-| Capability | Admin | Employee | Trainer | Student |
+| Capability | Admin | Employee | Trainer | Intern |
 |---|:-:|:-:|:-:|:-:|
 | Manage employees, company, users, settings | ✔ | | | |
 | AI company updates (propose / approve) | ✔ | | | |
@@ -190,7 +190,7 @@ administrator (Settings → Users).
        last question the assessment closes itself. A one-second server ticker drives this, so nobody needs to keep
        Run Live or a browser open, and every read and scan also re-checks the schedule. The trainer can *Close now*
        (the next question opens immediately) or adjust the time left (−15 s, +15 s, +1 min, or set an exact value).
-       Students see only the current question, with its circular countdown, "opens automatically in…" for the next
+       Interns see only the current question, with its circular countdown, "opens automatically in…" for the next
        one, and Submitted / Timed out / Completed statuses. Correct answers stay hidden until results are released.
      - **Timed · trainer starts each question.** This is the live console described below.
      - **Self-paced · no timer.** This behaves as before.
@@ -207,9 +207,9 @@ administrator (Settings → Users).
        a question started by mistake if nobody has answered it.
      - Timing is server-authoritative. The server stores `opened_at` and `closes_at`, every response includes
        `server_now`, and each device corrects its clock offset (NTP-style midpoint, best round-trip wins). Trainer
-       screens, projectors and student phones therefore show the same remaining time, and refreshing the page cannot
+       screens, projectors and intern phones therefore show the same remaining time, and refreshing the page cannot
        reset or extend a timer.
-     - Students see the live countdown on the assessment page and on the scan confirmation screen. The Submit button
+     - Interns see the live countdown on the assessment page and on the scan confirmation screen. The Submit button
        locks at 00:00.
      - Self-paced assessments behave as before until the trainer starts a question live.
    - The trainer schedules and publishes it, then prints the question sheet or uses Present mode, where each option has its own QR code.
@@ -224,7 +224,7 @@ administrator (Settings → Users).
      - QR codes are never smaller than a scannable minimum. If the options cannot fit, they are split evenly across
        pages, using PageUp/PageDown or the arrows. Long questions and answers wrap or scale down.
      - This was checked at 1024×600, 1280×720, 1366×768, 1920×1080 and 3840×2160 with 2–10 options.
-   - Students scan an option using the Scan page, the camera, an image upload or a keyboard-wedge scanner. The answer is confirmed, and the first submission is final.
+   - Interns scan an option using the Scan page, the camera, an image upload or a keyboard-wedge scanner. The answer is confirmed, and the first submission is final.
    - **Scanner targeting box.** The camera decodes only the square in the middle of the view (60% of the shorter side).
      - Codes outside the box are ignored.
      - If more than one QR code is inside the box, the box turns red and the scanner shows "Aim at one QR code".
@@ -232,7 +232,7 @@ administrator (Settings → Users).
      - A code is accepted only when it is the only one present and reads the same on two consecutive frames.
      - An uploaded photo containing more than one code is refused.
      - Answers to expired or not-yet-open questions are still rejected by the server.
-   - The trainer sees live results, refreshed every 5 seconds, then releases results to students.
+   - The trainer sees live results, refreshed every 5 seconds, then releases results to interns.
 5. **Meeting rooms:** each room has a permanent door QR code at `/r/<token>`, showing live status and today's schedule.
    Scanning it when signed out opens the sign-in page and returns to the room afterwards.
    - **Admins and trainers** book rooms from the room list, the timeline (click an empty slot), the room page, or the
@@ -240,7 +240,7 @@ administrator (Settings → Users).
    - If a slot is taken, the server returns the clashing booking's time range and who booked it, the **next free slot**
      of the same length, and other rooms free at that time. Each is one click away in the dialog.
    - Trainers see **My Bookings** (upcoming / past / cancelled) and can modify or cancel only their own bookings.
-     Admins can modify or cancel any booking. Employees and students can view availability only.
+     Admins can modify or cancel any booking. Employees and interns can view availability only.
    - Every booking records the booker's name and role. Creation, modification and cancellation are written to the audit log.
    - The *AI room finder* understands requests such as *"room for 8 people with a whiteboard tomorrow 3–4pm"*.
 6. **User accounts:** go to Settings → Users → *Add user*.
@@ -293,7 +293,7 @@ generated — generating remaining 2"*, and has a **Stop** button.
 
 ### Projector layout for live questions
 
-The live stage (**Run Live**) and **Present** are designed for classrooms where students sit far from the screen.
+The live stage (**Run Live**) and **Present** are designed for classrooms where interns sit far from the screen.
 
 - **Projector mode** opens the stage in full screen with no scrolling. Press **Exit** or Esc to leave.
 - **Answer text** is bold and high-contrast, about 28–32 px depending on the screen (31 px at 1920×1080, 32 px
@@ -311,7 +311,7 @@ The live stage (**Run Live**) and **Present** are designed for classrooms where 
 ### 3d. Company profile & AI SAMRAT branding
 
 **One company profile is the single source of truth** (table `company_info`, row 1; managed on the **Company** page,
-administrators only). Every public employee and student QR page reads it live, so a change appears on every existing
+administrators only). Every public employee and intern QR page reads it live, so a change appears on every existing
 QR code at once. No QR token is regenerated, and printed cards stay valid.
 
 - **Verified data.** The active profile was replaced with public information copied from the official website
@@ -378,7 +378,7 @@ QR code at once. No QR token is regenerated, and printed cards stay valid.
 
 - Administrators can upload, replace or remove an employee photo in the employee editor (`DELETE
   /api/employees/{id}/photo` is new).
-- For an approved onboarding submission (employee or student), the photo can be replaced or removed from the
+- For an approved onboarding submission (employee or intern), the photo can be replaced or removed from the
   submission panel (`POST/DELETE /api/collect/submissions/{id}/profile-photo`).
 - QR codes and IDs never change.
 - People without a photo get a clean initials avatar everywhere.
@@ -521,13 +521,13 @@ cd backend
 - For that you need an **external** check from another machine or service that calls `https://<your-host>/api/health/ready` and alerts you. A second computer running `python -m monitor run --restart-cmd none --url https://<host>/api/health/ready` works; free uptime checkers also exist.
 - No paid monitoring service is configured or required.
 
-### 3b. Collect & share details (employees or students)
+### 3b. Collect & share details (employees or interns)
 
-**Employees → Bulk import & onboarding → Collect & share** (admin only). Choose **Employees** or **Students**.
+**Employees → Bulk import & onboarding → Collect & share** (admin only). Choose **Employees** or **Interns**.
 
 - **Blank templates**: Excel (with an Instructions sheet) and CSV for the chosen audience. Share them as a file on
   devices that support it (**Share file…**), or as a download link by WhatsApp, e-mail or copy. Blank templates contain
-  no data; the link is `/api/public/templates/{employee|student}.xlsx`.
+  no data; the link is `/api/public/templates/{employee|intern}.xlsx`.
 - **Forms**: each form has its own unguessable link and a QR code. You can share them by:
   - WhatsApp (`wa.me`) or e-mail (`mailto:`);
   - **Copy link**;
@@ -556,8 +556,8 @@ cd backend
     ignored.
   - It creates a username, a 16-character temporary password (shown once, stored only as a bcrypt hash, must be
     changed at first sign-in, expires in 7 days) and a QR identity: **EMP-xxxx** with the employee profile QR, or
-    **STU-xxxx** with a student ID QR at `/s/<token>`.
-  - A student ID shows only name, program, batch, institution and student ID. It never shows e-mail, phone or roll
+    **STU-xxxx** with an intern ID QR at `/s/<token>`.
+  - An intern ID shows only name, program, batch, institution and intern ID. It never shows e-mail, phone or roll
     number.
   - Download QR codes and ID cards (PNG plus an A4 print PDF) for a form's approved people. You can issue a new
     temporary password later.
@@ -579,7 +579,7 @@ that works without HTTPS.
 
 #### Profile photos, Branch and ID cards
 
-- **Photo field (employee and student forms).** In **Form settings**, *Profile Photo* can be Required, Optional or
+- **Photo field (employee and intern forms).** In **Form settings**, *Profile Photo* can be Required, Optional or
   Hidden. The default is Optional.
   - Respondents tap **Take photo** to open the phone camera, or **Choose photo** for the gallery. They can then crop
     it to a square (drag and zoom), preview it, and replace or remove it.
@@ -639,7 +639,7 @@ deterministically and is **never** sent to Gemini, Ollama or any other AI.
     - missing mandatory fields
     - invalid e-mail addresses, phone numbers and dates
     - duplicate Employee IDs, e-mail addresses and usernames, both within the file and against the database
-    - e-mail addresses already used by a trainer, student or admin login
+    - e-mail addresses already used by a trainer, intern or admin login
     - spreadsheet formulas
     - unsupported or corrupted files
   - The preview is searchable and filterable. It shows the exact reason for each error, highlights the invalid
@@ -950,9 +950,9 @@ Full interactive documentation (OpenAPI) is at **`/docs`**, and the raw schema a
 | Assessments | `GET/POST /api/assessments`, `GET/PUT/DELETE /api/assessments/{id}`, `PATCH …/{id}/schedule`, `POST …/{id}/publish`, `…/close`, `…/release`, `GET …/{id}/results`, `…/results.csv`, `GET /api/assessments/scan/preview`, `POST /api/assessments/scan`, `GET …/{id}/me`, `POST /api/assessments/ai/distractors` (returns `distractors` and shuffled `options`), `POST /api/assessments/ai/generate`, `POST …/ai/generate/jobs`, `GET …/ai/generate/jobs/{id}`, `POST …/ai/generate/jobs/{id}/cancel` |
 | Live timer | `GET /api/assessments/{id}/live` (server_now, per-question phase, opened_at, closes_at, remaining_ms, counts, participation), `PATCH …/{id}/questions/{qid}/duration` `{seconds}`, `POST …/{id}/durations` `{seconds}` (all not-started questions), `PATCH …/{id}/delivery`, `POST …/{id}/live/start` `{question_id, seconds?}`, `POST …/{id}/live/stop`, `POST …/{id}/live/reset` `{question_id}` (admin or the owning trainer), `POST …/{id}/live/adjust` `{add_seconds}` or `{remaining_s}` (running question). Delivery is `self_paced`, `live` or `timed` (automatic). In timed mode, `start` and `reset` return `409 automatic`. Questions accept `time_limit_s` (1–5999). |
 | Employee import (admin) | `GET /api/employee-import/fields`, `template.csv` / `template.xlsx`, `POST …/parse` (multipart), `POST …/google/worksheets` · `…/google/fetch` `{url, sheet}` · `…/google/test` `{url}` (checks the key and reads only the header and row count), `POST …/validate` `{records, date_order}`, `POST …/commit` `{records, actions, source, filename, create_accounts}`, `GET …/batches`, `…/batches/{id}/summary.{csv,xlsx}`, `…/rejected.{csv,xlsx}`, `GET …/exports/qr.zip` · `…/id-cards.zip` (`?batch_id=` or `?ids=`), `…/exports/directory.{csv,xlsx}`, `POST …/employees/{id}/temporary-password` |
-| Collect & share (admin) | `GET /api/collect/fields`, `GET /api/collect/templates/{employee\|student}.{csv,xlsx}`, `GET/POST /api/collect/forms`, `GET/PUT/DELETE /api/collect/forms/{id}`, `POST …/{id}/close` · `…/reopen` · `…/revoke`, `GET …/{id}/qr.png?target=builtin\|google`, `GET …/{id}/submissions` and `…/submissions.{csv,xlsx}`, `POST …/{id}/upload`, `POST …/{id}/google-sync`, `POST …/{id}/approve` `{ids}`, `GET …/{id}/exports/{qr,id-cards}.zip`, `PATCH /api/collect/submissions/{id}`, `POST …/submissions/{id}/reject` · `…/restore` · `…/recheck` · `…/temporary-password`, `GET/POST/DELETE …/submissions/{id}/photo`, `POST …/submissions/{id}/photo-visibility`, `GET /api/collect/photo-requests`, `GET …/photo-requests/{id}/photo`, `POST …/photo-requests/{id}/approve` · `…/reject` |
+| Collect & share (admin) | `GET /api/collect/fields`, `GET /api/collect/templates/{employee\|intern}.{csv,xlsx}`, `GET/POST /api/collect/forms`, `GET/PUT/DELETE /api/collect/forms/{id}`, `POST …/{id}/close` · `…/reopen` · `…/revoke`, `GET …/{id}/qr.png?target=builtin\|google`, `GET …/{id}/submissions` and `…/submissions.{csv,xlsx}`, `POST …/{id}/upload`, `POST …/{id}/google-sync`, `POST …/{id}/approve` `{ids}`, `GET …/{id}/exports/{qr,id-cards}.zip`, `PATCH /api/collect/submissions/{id}`, `POST …/submissions/{id}/reject` · `…/restore` · `…/recheck` · `…/temporary-password`, `GET/POST/DELETE …/submissions/{id}/photo`, `POST …/submissions/{id}/photo-visibility`, `GET /api/collect/photo-requests`, `GET …/photo-requests/{id}/photo`, `POST …/photo-requests/{id}/approve` · `…/reject` |
 | Photo update (employee) | `GET/POST/DELETE /api/employees/me/photo-request` (POST multipart `file`), `GET /api/employees/me/photo-request/photo` |
-| Collect & share (public) | `GET /api/public/forms/{token}`, `POST /api/public/forms/{token}/submit` (JSON, or multipart `payload` + `photo`), `GET /api/public/templates/{employee\|student}.{csv,xlsx}`, `GET /api/public/students/{token}`, `GET /api/public/qr/s/{token}.png` |
+| Collect & share (public) | `GET /api/public/forms/{token}`, `POST /api/public/forms/{token}/submit` (JSON, or multipart `payload` + `photo`), `GET /api/public/templates/{employee\|intern}.{csv,xlsx}`, `GET /api/public/interns/{token}`, `GET /api/public/qr/s/{token}.png` |
 | Rooms | `GET/POST /api/rooms`, `GET /api/rooms/by-token/{token}`, `GET /api/rooms/utilization`, `GET /api/rooms/availability`, `GET /api/rooms/bookings`, `GET/PUT /api/rooms/{id}`, `POST …/{id}/image`, `…/{id}/regenerate-qr` (room management: admin) |
 | Bookings | `POST /api/rooms/bookings` (admin, trainer), `PUT /api/rooms/bookings/{id}` and `POST …/{id}/cancel` (admin: any; trainer: own), `GET /api/rooms/bookings/mine?scope=upcoming\|past\|cancelled\|all`, `POST /api/rooms/ai/find` (admin, trainer). Conflicts return `409` with `reason: "overlap"`, `conflict`, `next_available` and `alternative_rooms`; other users' bookings return `403` with `reason: "not_owner"`. |
 | Help (any role) | `GET /api/help/articles?q=`, `GET /api/help/error-codes`, `POST /api/help/assistant` `{messages, page?}`; public: `GET /api/help/public`, `POST /api/help/access-request` |
@@ -1034,7 +1034,7 @@ The tests cover:
   - Expired bookings do not block future slots; room status follows the schedule.
   - 8 simultaneous requests produce exactly one booking.
   - Trainers can book and manage only their own bookings, and cannot manage rooms.
-  - Employees and students cannot book.
+  - Employees and interns cannot book.
   - Booker name and role recorded; audit log entries for create, modify and cancel.
 
 ---
@@ -1061,7 +1061,7 @@ The tests cover:
 - **SQLite** suits a single server instance. For multiple instances, move to PostgreSQL by setting `DATABASE_URL`. The cloud deployment already does: PostgreSQL has its own overlap trigger, and the same check is also done in application code.
 - **Login throttling is in-memory, per process.**
 - **Live timers rely on the server clock.** Devices correct their own clock offset, so device clock drift does not
-  matter. A student whose network is slow may see the Submit button still enabled for a moment after the server's
+  matter. An intern whose network is slow may see the Submit button still enabled for a moment after the server's
   deadline, but the server's receive time is what counts.
 - **Small local AI models can make factual mistakes.** Every AI output passes through human review before it takes effect.
 - **Gemini free tier is sometimes overloaded.** With the real key on the deployed site, Google returned HTTP 503
@@ -1085,3 +1085,25 @@ The tests cover:
 Live site: **https://qr-intelliscan-frontend.onrender.com** (Render free tier, Supabase PostgreSQL and Storage, ₹0).
 See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the architecture, environment variables, backups, the real-data
 migration steps and which printed QR codes must be reprinted. The local app keeps working unchanged with SQLite.
+
+## Employee and Intern terminology (December 2026)
+
+The former Student module is now the **Intern** module. The rename runs as a safe, idempotent migration on start
+(`backend/app/intern_migration.py`). Tables and columns are renamed, not recreated, and role and audience values are
+updated in place, so existing accounts, passwords, QR codes (the `/s/<token>` links), assessment answers and history
+are preserved. Existing IDs and usernames (for example `student01`, `AISSTU…`) are kept. New interns get `AISINT1001…`.
+Old API values (`role: "student"`, `audience: "student"`, session mode `"students"`) are still accepted.
+
+- **Intern onboarding forms** collect: date of joining, internship end date, department, designation, college,
+  roll number, e-mail, phone, photo and an optional blood group. On approval the account is created and the welcome
+  e-mail carries the emerald intern ID card PDF, the credential slip PDF and an activation link (no passwords).
+- **ID cards:** employees are navy, interns emerald. Interns' cards show joining and end dates. Cards come as PNG, PDF
+  and bulk ZIP with an A4 print sheet (Interns page and the onboarding table).
+- **Intern attendance** (`/intern-attendance`, API `/api/intern-attendance`): QR, GPS and server-time check-ins in a
+  separate table. Interns follow office timings or a separate internship schedule. The page has a daily register,
+  missed checkpoints, monthly percentage, history and a CSV report. Admins always have access; trainers have access
+  when the schedule allows it.
+- **Intern menu:** Overview, Attendance, My ID Card, Assessments, Assessment Results, QR Tools, Account, Help & Support.
+- **Select All:** the onboarding, Employees and Interns tables have a header checkbox that selects every matching row
+  across all pages. Bulk actions are e-mail, ID cards and QR codes. E-mails already being sent are left out, and
+  previously sent e-mails are resent only after you confirm.

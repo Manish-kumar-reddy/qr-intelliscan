@@ -23,52 +23,52 @@ def test_question_validation(client, trainer):
     assert client.post("/api/assessments", headers=trainer, json=bad).status_code == 422
 
 
-def test_submission_flow_and_no_answer_leak(client, trainer, student):
+def test_submission_flow_and_no_answer_leak(client, trainer, intern):
     a = make(client, trainer)
     q1 = a["questions"][0]
     wrong, right = q1["options"][0], q1["options"][1]
     assert "correct" not in wrong["qr_url"] and wrong["qr_url"].startswith("https://intelliscan.test/a/")
 
-    prev = client.get("/api/assessments/scan/preview", params={"payload": wrong["qr_url"]}, headers=student)
+    prev = client.get("/api/assessments/scan/preview", params={"payload": wrong["qr_url"]}, headers=intern)
     assert prev.status_code == 200
     assert "is_correct" not in str(prev.json())
 
-    r = client.post("/api/assessments/scan", headers=student, json={"qr_payload": wrong["qr_url"]})
+    r = client.post("/api/assessments/scan", headers=intern, json={"qr_payload": wrong["qr_url"]})
     assert r.status_code == 200 and "is_correct" not in r.text
     # first answer wins - no changes allowed
-    again = client.post("/api/assessments/scan", headers=student, json={"qr_payload": right["qr_url"]})
+    again = client.post("/api/assessments/scan", headers=intern, json={"qr_payload": right["qr_url"]})
     assert again.status_code == 409 and again.json()["reason"] == "duplicate"
 
-    mine = client.get(f"/api/assessments/{a['id']}/me", headers=student).json()
+    mine = client.get(f"/api/assessments/{a['id']}/me", headers=intern).json()
     assert mine["answered"] == 1 and mine["score"] is None and "correct_answer" not in mine["questions"][0]
 
-    # students cannot read the trainer view (answer key)
-    assert client.get(f"/api/assessments/{a['id']}", headers=student).status_code == 403
+    # interns cannot read the trainer view (answer key)
+    assert client.get(f"/api/assessments/{a['id']}", headers=intern).status_code == 403
 
     res = client.get(f"/api/assessments/{a['id']}/results", headers=trainer).json()
     assert res["submissions"] == 1 and res["incorrect"] == 1
 
     client.post(f"/api/assessments/{a['id']}/release?released=true", headers=trainer)
-    mine = client.get(f"/api/assessments/{a['id']}/me", headers=student).json()
+    mine = client.get(f"/api/assessments/{a['id']}/me", headers=intern).json()
     assert mine["score"] == 0 and mine["questions"][0]["correct_answer"]["text"] == "def"
 
 
-def test_start_and_end_times(client, trainer, student):
+def test_start_and_end_times(client, trainer, intern):
     future = make(client, trainer, title="Future", starts_at="2099-01-01T10:00")
     url = future["questions"][0]["options"][0]["qr_url"]
-    assert client.post("/api/assessments/scan", headers=student, json={"qr_payload": url}).status_code == 409
+    assert client.post("/api/assessments/scan", headers=intern, json={"qr_payload": url}).status_code == 409
     past = make(client, trainer, title="Past", starts_at="2020-01-01T10:00", ends_at="2020-01-01T11:00")
     url = past["questions"][0]["options"][0]["qr_url"]
-    r = client.post("/api/assessments/scan", headers=student, json={"qr_payload": url})
+    r = client.post("/api/assessments/scan", headers=intern, json={"qr_payload": url})
     assert r.status_code == 409 and "ended" in r.json()["detail"]
 
 
-def test_closed_and_only_students_submit(client, trainer, student, employee):
+def test_closed_and_only_interns_submit(client, trainer, intern, employee):
     a = make(client, trainer, title="Closable")
     url = a["questions"][1]["options"][0]["qr_url"]
     assert client.post("/api/assessments/scan", headers=employee, json={"qr_payload": url}).status_code == 403
     client.post(f"/api/assessments/{a['id']}/close", headers=trainer)
-    assert client.post("/api/assessments/scan", headers=student, json={"qr_payload": url}).status_code == 409
+    assert client.post("/api/assessments/scan", headers=intern, json={"qr_payload": url}).status_code == 409
 
 
 def test_trainer_isolation(client, trainer, admin):
@@ -83,4 +83,4 @@ def test_trainer_isolation(client, trainer, admin):
 def test_csv_export(client, trainer):
     a = make(client, trainer, title="Export")
     r = client.get(f"/api/assessments/{a['id']}/results.csv", headers=trainer)
-    assert r.status_code == 200 and r.text.startswith("Student")
+    assert r.status_code == 200 and r.text.startswith("Intern")

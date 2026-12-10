@@ -31,17 +31,17 @@ shown here; it will still be correct even if the line has moved.
 |---|---|---|
 | `/login` | [Login.jsx](../frontend/src/pages/Login.jsx) | everyone |
 | `/e/:token` | [public/EmployeeProfile.jsx](../frontend/src/pages/public/EmployeeProfile.jsx) | public (employee QR) |
-| `/s/:token` | [public/StudentProfile.jsx](../frontend/src/pages/public/StudentProfile.jsx) | public (student profile) |
+| `/s/:token` | [public/InternProfile.jsx](../frontend/src/pages/public/InternProfile.jsx) | public (intern profile) |
 | `/f/:token` | [public/OnboardingForm.jsx](../frontend/src/pages/public/OnboardingForm.jsx) | public (collection form) |
 | `/` | [Dashboard.jsx](../frontend/src/pages/Dashboard.jsx#L17) | signed in (one dashboard per role) |
 | `/employees`, `/employees/import`, `/company` | Employees.jsx, EmployeeImport.jsx, Company.jsx | admin |
 | `/attendance` | [Attendance.jsx](../frontend/src/pages/Attendance.jsx#L20) | admin, employee |
-| `/assessments` | [Assessments.jsx](../frontend/src/pages/Assessments.jsx#L14) | admin, trainer, student |
+| `/assessments` | [Assessments.jsx](../frontend/src/pages/Assessments.jsx#L14) | admin, trainer, intern |
 | `/assessments/rescans` | [Rescans.jsx](../frontend/src/pages/Rescans.jsx#L7) | admin, trainer |
 | `/assessments/new`, `/assessments/:id/edit` | [AssessmentEditor.jsx](../frontend/src/pages/AssessmentEditor.jsx#L22) | admin, trainer |
 | `/assessments/:id/live` | [LiveSession.jsx](../frontend/src/pages/LiveSession.jsx#L21) | admin, trainer |
-| `/assessments/:id` | [AssessmentDetail.jsx](../frontend/src/pages/AssessmentDetail.jsx#L26) (staff) or [StudentAssessment.jsx](../frontend/src/pages/StudentAssessment.jsx#L12) (student) | |
-| `/scan`, `/a/:token` | [ScanAnswer.jsx](../frontend/src/pages/ScanAnswer.jsx#L20) | student |
+| `/assessments/:id` | [AssessmentDetail.jsx](../frontend/src/pages/AssessmentDetail.jsx#L26) (staff) or [InternAssessment.jsx](../frontend/src/pages/InternAssessment.jsx#L12) (intern) | |
+| `/scan`, `/a/:token` | [ScanAnswer.jsx](../frontend/src/pages/ScanAnswer.jsx#L20) | intern |
 | `/rooms`, `/rooms/:id`, `/r/:token`, `/bookings` | Rooms.jsx, RoomDetail.jsx, MyBookings.jsx | everyone / staff |
 | `/ai`, `/reports`, `/settings` | AIAssistant.jsx, Reports.jsx, Settings.jsx | admin |
 | `/help`, `/support`, `/system` | Help.jsx, SupportDesk.jsx, SystemHealth.jsx | everyone / support staff |
@@ -71,7 +71,7 @@ downloads a page's code only when it is opened.
 | Step | Where |
 |---|---|
 | Camera opens (rear, 1920×1080, continuous focus, zoom, torch) | [QrScanner.jsx `start`](../frontend/src/components/QrScanner.jsx#L132), [`setupTrack`](../frontend/src/components/QrScanner.jsx#L117) |
-| Student presses the shutter; only the box is read | [`shoot`](../frontend/src/components/QrScanner.jsx#L201), [`grabBox`](../frontend/src/components/QrScanner.jsx#L83) |
+| Intern presses the shutter; only the box is read | [`shoot`](../frontend/src/components/QrScanner.jsx#L201), [`grabBox`](../frontend/src/components/QrScanner.jsx#L83) |
 | Decode with image clean-up; refuse two codes | [qrDetect.js `decodeCapture`](../frontend/src/lib/qrDetect.js#L166) (`frameQuality`, `stretched`, `sharpened`, `halved`) |
 | Preview (no write) | [ScanAnswer.jsx `preview`](../frontend/src/pages/ScanAnswer.jsx#L26) → `GET /api/assessments/scan/preview` → [`scan_preview`](../backend/app/routers/assessments.py#L705) |
 | Shared checks: token, participant, session, time, duplicate, rescan | [`_scan_context`](../backend/app/routers/assessments.py#L667), [`_assert_open`](../backend/app/routers/assessments.py#L628), [`_usable_grant`](../backend/app/routers/assessments.py#L657), [`_duplicate_error`](../backend/app/routers/assessments.py#L695) |
@@ -108,12 +108,12 @@ downloads a page's code only when it is opened.
 
 | Step | Where |
 |---|---|
-| Student asks, with a reason | [StudentAssessment.jsx `RescanControls`](../frontend/src/pages/StudentAssessment.jsx#L97), [sessions.jsx `RequestRescanDialog`](../frontend/src/components/sessions.jsx#L277) → [`request_rescan`](../backend/app/routers/sessions.py#L227) |
+| Intern asks, with a reason | [InternAssessment.jsx `RescanControls`](../frontend/src/pages/InternAssessment.jsx#L97), [sessions.jsx `RequestRescanDialog`](../frontend/src/components/sessions.jsx#L277) → [`request_rescan`](../backend/app/routers/sessions.py#L227) |
 | No duplicate open request | unique `rescan_grants.open_key`, [`find_open`](../backend/app/services/assessment_sessions.py#L167) |
 | Trainer sees requests; approves or rejects | [Rescans.jsx](../frontend/src/pages/Rescans.jsx#L7), [`RescanManager`](../frontend/src/components/sessions.jsx#L170), [`DecideDialog`](../frontend/src/components/sessions.jsx#L202) → [`decide`](../backend/app/routers/sessions.py#L271) |
 | Direct grant by staff | [`GrantRescanDialog`](../frontend/src/components/sessions.jsx#L235) → [`grant`](../backend/app/routers/sessions.py#L297) |
 | Individual time window | [`window_for`](../backend/app/services/assessment_sessions.py#L189), [`grant_window_valid`](../backend/app/services/assessment_sessions.py#L148) |
-| Student scans again; grant used once, atomically | [`submit`](../backend/app/routers/assessments.py#L722) → [`consume`](../backend/app/services/assessment_sessions.py#L171); original kept by [`snapshot_original`](../backend/app/services/assessment_sessions.py#L183) |
+| Intern scans again; grant used once, atomically | [`submit`](../backend/app/routers/assessments.py#L722) → [`consume`](../backend/app/services/assessment_sessions.py#L171); original kept by [`snapshot_original`](../backend/app/services/assessment_sessions.py#L183) |
 | Expiry (window passed, results released) | [`refresh`](../backend/app/services/assessment_sessions.py#L158) |
 | Tables | `rescan_grants`, `submissions`, `activity_logs` |
 
@@ -454,11 +454,11 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [378](../frontend/src/pages/Settings.jsx#L378) | `POST /api/users/${user.id}/reset-password` | `reset_password()` — [users.py:172](../backend/app/routers/users.py#L172) |
 | [394](../frontend/src/pages/Settings.jsx#L394) | `POST /api/ai/test` | `ai_test()` — [misc.py:216](../backend/app/routers/misc.py#L216) |
 
-#### [StudentAssessment.jsx](../frontend/src/pages/StudentAssessment.jsx) — `StudentAssessment`
+#### [InternAssessment.jsx](../frontend/src/pages/InternAssessment.jsx) — `InternAssessment`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [16](../frontend/src/pages/StudentAssessment.jsx#L16) | `GET /api/assessments/${id}/me` | `my_assessment()` — [assessments.py:763](../backend/app/routers/assessments.py#L763) |
+| [16](../frontend/src/pages/InternAssessment.jsx#L16) | `GET /api/assessments/${id}/me` | `my_assessment()` — [assessments.py:763](../backend/app/routers/assessments.py#L763) |
 
 #### [SupportDesk.jsx](../frontend/src/pages/SupportDesk.jsx) — `SupportDesk`
 
@@ -524,11 +524,11 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [29](../frontend/src/pages/public/OnboardingForm.jsx#L29) | `GET /api/public/forms/${token}` | `public_form()` — [collect.py:774](../backend/app/routers/collect.py#L774) |
 | [50](../frontend/src/pages/public/OnboardingForm.jsx#L50) | `POST /api/public/forms/${token}/submit` | `public_submit()` — [collect.py:818](../backend/app/routers/collect.py#L818) |
 
-#### [StudentProfile.jsx](../frontend/src/pages/public/StudentProfile.jsx) — `StudentProfile`
+#### [InternProfile.jsx](../frontend/src/pages/public/InternProfile.jsx) — `InternProfile`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [15](../frontend/src/pages/public/StudentProfile.jsx#L15) | `GET /api/public/students/${token}` | `public_student()` — [collect.py:860](../backend/app/routers/collect.py#L860) |
+| [15](../frontend/src/pages/public/InternProfile.jsx#L15) | `GET /api/public/interns/${token}` | `public_intern()` — [collect.py:860](../backend/app/routers/collect.py#L860) |
 
 #### [AccountManager.jsx](../frontend/src/components/AccountManager.jsx)
 

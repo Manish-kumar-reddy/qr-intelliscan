@@ -16,7 +16,7 @@ DEFAULTS: dict[str, Any] = {
     # Sequential IDs for approved people. The ID is also the username (login is not case-sensitive).
     "id_formats": {
         "employee": {"prefix": "AISEMP", "start": 1001, "digits": 4},
-        "student": {"prefix": "AISSTU", "start": 1001, "digits": 4},
+        "intern": {"prefix": "AISINT", "start": 1001, "digits": 4},
     },
     "username_from_id": True,
     # activation: the person chooses a password through a single-use link (no password is ever sent).
@@ -46,7 +46,7 @@ def validate(new: dict) -> dict:
     out: dict[str, Any] = {}
     if "id_formats" in new:
         fmts = {}
-        for aud in ("employee", "student"):
+        for aud in ("employee", "intern"):
             fmt = (new["id_formats"] or {}).get(aud)
             if fmt is None:
                 continue
@@ -63,8 +63,8 @@ def validate(new: dict) -> dict:
             if not 3 <= digits <= 8:
                 raise ValueError("Digits must be between 3 and 8.")
             fmts[aud] = {"prefix": prefix, "start": start, "digits": digits}
-        if fmts.get("employee") and fmts.get("student") and fmts["employee"]["prefix"] == fmts["student"]["prefix"]:
-            raise ValueError("Employees and students need different ID prefixes.")
+        if fmts.get("employee") and fmts.get("intern") and fmts["employee"]["prefix"] == fmts["intern"]["prefix"]:
+            raise ValueError("Employees and interns need different ID prefixes.")
         out["id_formats"] = fmts
     if "credential_method" in new:
         if new["credential_method"] not in ("activation", "temporary_password"):

@@ -58,7 +58,7 @@ export function relativeTime(v) {
 export const initials = (name = '') => name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join('').toUpperCase()
 export const pct = (v, digits = 0) => (v === null || v === undefined ? '—' : `${Number(v).toFixed(digits)}%`)
 export const plural = (n, w, p = `${w}s`) => `${n} ${n === 1 ? w : p}`
-export const roleLabel = { admin: 'Administrator', employee: 'Employee', trainer: 'Trainer', student: 'Student', tech_support: 'Technical Support' }
+export const roleLabel = { admin: 'Administrator', employee: 'Employee', trainer: 'Trainer', intern: 'Intern', tech_support: 'Technical Support' }
 
 /** Same rule as the API's answer_key: case/space-insensitive; numerically equal values match ("5" = "5.0" = "05"). */
 const NUMBER_RE = /^[+-]?((\d{1,3}(,\d{3})+|\d+)(\.\d*)?|\.\d+)$/

@@ -49,9 +49,9 @@ def test_no_public_registration_endpoint(client):
                                            "password": "Abcdefg123"}).status_code == 401
 
 
-def test_only_admin_can_create_accounts(client, trainer, employee, student):
+def test_only_admin_can_create_accounts(client, trainer, employee, intern):
     body = {"username": "sneaky", "full_name": "Sneaky User", "role": "admin", "password": "Abcdefg123"}
-    for h in (trainer, employee, student):
+    for h in (trainer, employee, intern):
         assert client.post("/api/users", headers=h, json=body).status_code == 403
 
 
@@ -80,8 +80,8 @@ def test_admin_creates_employee_with_unique_id_and_qr_then_login(client, admin):
     assert r2["employee"]["qr_token"] != emp["qr_token"]
 
 
-def test_trainer_and_student_accounts_have_no_employee_record(client, admin):
-    for role, name in (("trainer", "trainer.new"), ("student", "student.new")):
+def test_trainer_and_intern_accounts_have_no_employee_record(client, admin):
+    for role, name in (("trainer", "trainer.new"), ("intern", "intern.new")):
         u = client.post("/api/users", headers=admin, json={"username": name, "full_name": name.title(), "role": role,
                                                            "password": "Learning-2031"}).json()
         assert u["role"] == role and u["employee"] is None
@@ -89,7 +89,7 @@ def test_trainer_and_student_accounts_have_no_employee_record(client, admin):
 
 
 def test_duplicate_accounts_rejected(client, admin):
-    base = {"full_name": "Dup Person", "role": "student", "password": "Unique-pass-9"}
+    base = {"full_name": "Dup Person", "role": "intern", "password": "Unique-pass-9"}
     assert client.post("/api/users", headers=admin, json={**base, "username": "dup.one", "email": "dup@example.com"}).status_code == 201
     r = client.post("/api/users", headers=admin, json={**base, "username": "DUP.ONE", "email": "other@example.com"})
     assert r.status_code == 409 and r.json()["field"] == "username"
@@ -103,7 +103,7 @@ def test_duplicate_accounts_rejected(client, admin):
 ])
 def test_password_policy(client, admin, password, why):
     r = client.post("/api/users", headers=admin, json={"username": "weakuser1", "full_name": "Weak User",
-                                                       "role": "student", "password": password})
+                                                       "role": "intern", "password": password})
     assert r.status_code == 422 and why in r.json()["detail"], r.text
 
 
@@ -111,14 +111,14 @@ def test_passwords_are_hashed_with_bcrypt(client, admin):
     from app.database import SessionLocal
     from app.models import User
     client.post("/api/users", headers=admin, json={"username": "hash.check", "full_name": "Hash Check",
-                                                   "role": "student", "password": "Bcrypt-check-1"})
+                                                   "role": "intern", "password": "Bcrypt-check-1"})
     with SessionLocal() as db:
         u = db.query(User).filter_by(username="hash.check").one()
         assert u.password_hash.startswith("$2") and "Bcrypt-check-1" not in u.password_hash
 
 
 def test_admin_edits_resets_and_deactivates(client, admin):
-    u = client.post("/api/users", headers=admin, json={"username": "edit.me", "full_name": "Edit Me", "role": "student",
+    u = client.post("/api/users", headers=admin, json={"username": "edit.me", "full_name": "Edit Me", "role": "intern",
                                                        "password": "Original-pass1"}).json()
     old = login(client, "edit.me", "Original-pass1")
     # Edit details and promote to employee -> employee ID + QR generated automatically.
@@ -234,16 +234,16 @@ def test_simultaneous_requests_cannot_double_book(client, trainer, admin, rooms)
 
 
 # --------------------------------------------------------------------------- permissions
-def test_employees_and_students_cannot_book(client, employee, student, admin, rooms):
+def test_employees_and_interns_cannot_book(client, employee, intern, admin, rooms):
     day = uniq_day()
-    for h in (employee, student):
+    for h in (employee, intern):
         assert book(client, h, rooms[0], day, "10:00", "11:00").status_code == 403
         assert client.post("/api/rooms/ai/find", headers=h, json={"query": "room for 4 tomorrow 3pm"}).status_code == 403
         assert client.get("/api/rooms/bookings/mine", headers=h).status_code == 403
         assert client.get("/api/rooms", headers=h).status_code == 200            # can view availability
         assert client.get("/api/rooms/bookings", headers=h).status_code == 200   # and the schedule
     b = book(client, admin, rooms[0], day, "10:00", "11:00").json()
-    for h in (employee, student):
+    for h in (employee, intern):
         assert client.put(f"/api/rooms/bookings/{b['id']}", headers=h, json={
             "room_id": rooms[0]["id"], "purpose": "Hijack", "start_at": f"{day}T12:00", "end_at": f"{day}T13:00"}).status_code == 403
         assert client.post(f"/api/rooms/bookings/{b['id']}/cancel", headers=h).status_code == 403

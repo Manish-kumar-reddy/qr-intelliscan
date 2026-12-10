@@ -95,7 +95,7 @@ Code that runs around every request (`backend/app/main.py`):
 
 ### 14. Constraints as the last line of defence
 Rules the database enforces even if the code has a bug:
-- `UNIQUE(student_id, question_id)` on submissions;
+- `UNIQUE(intern_id, question_id)` on submissions;
 - `UNIQUE(employee_id, work_date, window)` on attendance;
 - `CHECK end_at > start_at` on bookings;
 - `CHECK role IN (...)` on users.
@@ -111,8 +111,8 @@ writing "used" would let both pass. `consume()` (`services/assessment_sessions.p
 one request can win, and a test (`test_sessions_rescans.py`) checks this.
 
 ### 17. Partial uniqueness with a nullable key
-"At most one open rescan request per student and question" is enforced by `open_key`. It holds
-`"<student>:<question>"` while the request is pending or approved and is set to `NULL` when it closes. A
+"At most one open rescan request per intern and question" is enforced by `open_key`. It holds
+`"<intern>:<question>"` while the request is pending or approved and is set to `NULL` when it closes. A
 `UNIQUE` column allows many NULLs but only one of each value, so this works on both SQLite and PostgreSQL.
 
 ### 18. Transactions
@@ -130,7 +130,7 @@ changes nothing, and nothing is dropped. A fingerprint skips the check when the 
 ### 20. Authentication vs authorisation
 - **Authentication** answers "who are you?": sign in with a password, which yields a JWT.
 - **Authorisation** answers "what may you do?": role-based access control (RBAC) with five roles (admin,
-  employee, trainer, student, tech_support), checked on the server for every endpoint.
+  employee, trainer, intern, tech_support), checked on the server for every endpoint.
 
 The frontend hides buttons too, but only the server's check counts.
 
@@ -152,7 +152,7 @@ codes.
 
 ### 25. Never trust the client
 The client never sends a timestamp or a score. The server decides whether time is up, whether the answer is
-correct and whether a rescan is allowed. Correctness is not sent to a student until results are released.
+correct and whether a rescan is allowed. Correctness is not sent to an intern until results are released.
 
 ### 26. Privacy before cloud AI
 `redact_for_cloud()` (`services/ai.py`) strips personal data patterns before any text is sent to a cloud model.
@@ -230,7 +230,7 @@ It reports quality problems (dark, bright, blurry) as advice to the user. If it 
 code, it refuses rather than guessing.
 
 ### 38. Two-step commit (preview, then confirm)
-Reading a code never submits. The server first validates without writing (preview), the student checks the
+Reading a code never submits. The server first validates without writing (preview), the intern checks the
 option, and only then does Confirm send the answer. This prevents accidental answers.
 
 ---

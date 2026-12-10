@@ -442,7 +442,7 @@ def test_commit_rolls_back_on_failure(client, admin, monkeypatch):
 
 
 # --------------------------------------------------------------------------- security
-@pytest.mark.parametrize("who", ["trainer", "employee", "student", None])
+@pytest.mark.parametrize("who", ["trainer", "employee", "intern", None])
 def test_only_admins_can_import(client, who):
     h = login(client, who) if who else {}
     expect = 401 if who is None else 403

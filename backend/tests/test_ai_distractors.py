@@ -110,10 +110,10 @@ def test_correct_position_is_randomised(client, trainer, fake_ai):
     assert len(positions) >= 3   # p(<3 distinct positions in 40 draws) is negligible
 
 
-def test_validation_of_inputs(client, trainer, fake_ai, student):
+def test_validation_of_inputs(client, trainer, fake_ai, intern):
     for q, a in (("", "5"), ("   ", "5"), ("2+3", ""), ("2+3", "   ")):
         assert post(client, trainer, q, a).status_code == 422
-    assert post(client, student, "2+3", "5").status_code == 403
+    assert post(client, intern, "2+3", "5").status_code == 403
 
 
 def test_short_ai_assisted_question_saves_with_timer(client, trainer):

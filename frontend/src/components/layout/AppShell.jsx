@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import {
   CalendarClock,
   Bot, Building2, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, DoorOpen, FileBarChart, IdCard,
-  Headset, HeartPulse, LayoutDashboard, LifeBuoy, LogOut, Menu, Moon, QrCode, ScanLine, Settings, Sun, UserCog, Users, X,
+  GraduationCap, Headset, HeartPulse, LayoutDashboard, LifeBuoy, LogOut, Menu, Moon, QrCode, ScanLine, Settings, Sun, Trophy,
+  UserCheck, UserCog, Users, X,
 } from 'lucide-react'
 import { useAuth, useConfig, useTheme } from '../../lib/auth'
 import { cn, roleLabel } from '../../lib/utils'
@@ -25,7 +26,9 @@ export const NAV = {
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/company', label: 'Company', icon: Building2 },
     { to: '/employees', label: 'Employees', icon: Users },
+    { to: '/interns', label: 'Interns', icon: GraduationCap },
     { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
+    { to: '/intern-attendance', label: 'Intern Attendance', icon: UserCheck },
     { to: '/assessments', label: 'Assessments', icon: ClipboardList },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
@@ -51,6 +54,7 @@ export const NAV = {
   trainer: [
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/assessments', label: 'Assessments', icon: ClipboardList },
+    { to: '/intern-attendance', label: 'Intern Attendance', icon: UserCheck },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
     { to: '/qr-tools', label: 'QR Tools', icon: QrCode },
@@ -58,11 +62,12 @@ export const NAV = {
     { section: 'Support' },
     HELP, DESK,
   ],
-  student: [
+  intern: [
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-    { to: '/scan', label: 'Scan Answer', icon: ScanLine },
-    { to: '/assessments', label: 'My Assessments', icon: ClipboardList },
-    { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
+    { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
+    { to: '/profile', label: 'My ID Card', icon: IdCard },
+    { to: '/assessments', label: 'Assessments', icon: ClipboardList },
+    { to: '/results', label: 'Assessment Results', icon: Trophy },
     { to: '/qr-tools', label: 'QR Tools', icon: QrCode },
     { to: '/account', label: 'Account', icon: UserCog },
     { section: 'Support' },

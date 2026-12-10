@@ -63,7 +63,7 @@ def module_from_text(low: str) -> str | None:
     return None
 
 
-_URGENT = re.compile(r"(?i)\b(nobody|no one|everyone|all (users|students|employees)|whole (class|office)|"
+_URGENT = re.compile(r"(?i)\b(nobody|no one|everyone|all (users|interns|employees)|whole (class|office)|"
                      r"server (is )?down|data (loss|lost)|cannot access anything|security|breach|leak)\b")
 _HIGH = re.compile(r"(?i)\b(urgent|asap|exam (is )?(now|today)|cannot (log|sign) in|blocked|deadline)\b")
 
@@ -168,7 +168,7 @@ def can_view(user: User, t: SupportTicket) -> bool:
 
 def visible_tickets_stmt(user: User, scope: str):
     stmt = select(SupportTicket)
-    if scope == "mine" or user.role in ("employee", "student"):
+    if scope == "mine" or user.role in ("employee", "intern"):
         return stmt.where(SupportTicket.requester_id == user.id)
     if user.role == "admin":
         return stmt

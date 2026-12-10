@@ -127,7 +127,7 @@ def migrate(db: Session, legacy_path: Path) -> dict:
             opt = opts.get(row["idx"])
             if q and opt and row["uid"] in user_map:
                 db.add(Submission(assessment_id=a.id, question_id=q.id, option_id=opt.id,
-                                  student_id=user_map[row["uid"]].id, is_correct=opt.is_correct,
+                                  intern_id=user_map[row["uid"]].id, is_correct=opt.is_correct,
                                   submitted_at=parse_to_utc(row["stamp"])))
                 stats["submissions"] += 1
 

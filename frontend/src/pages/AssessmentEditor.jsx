@@ -62,7 +62,7 @@ export default function AssessmentEditor() {
   const save = async (publish) => {
     const p = problems()
     if (p) { toast.error(p); return }
-    if (publish && !(await confirm({ title: 'Publish assessment?', description: meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Students will be able to scan answers once it starts. Questions cannot be edited after publishing.', confirmLabel: 'Publish' }))) return
+    if (publish && !(await confirm({ title: 'Publish assessment?', description: meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Interns will be able to scan answers once it starts. Questions cannot be edited after publishing.', confirmLabel: 'Publish' }))) return
     setSaving(publish ? 'publish' : 'save')
     const creation_mode = questions.some((q) => q.source === 'ai_generated') ? 'ai_generated' : questions.some((q) => q.source === 'ai_assisted') ? 'ai_assisted' : 'manual'
     const body = { ...meta, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
@@ -92,7 +92,7 @@ export default function AssessmentEditor() {
               <Field label="Difficulty">{(i) => <Select id={i} value={meta.difficulty} onChange={(e) => setMeta({ ...meta, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></Select>}</Field>
               <Field label="Starts (IST)" hint="Leave blank to start on publish">{(i) => <Input id={i} type="datetime-local" value={meta.starts_at} onChange={(e) => setMeta({ ...meta, starts_at: e.target.value })} />}</Field>
               <Field label="Ends (IST)" hint="Leave blank to close manually">{(i) => <Input id={i} type="datetime-local" value={meta.ends_at} onChange={(e) => setMeta({ ...meta, ends_at: e.target.value })} />}</Field>
-              <Field label="Delivery" hint={{ timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: students answer any question at their own pace.' }[meta.delivery]}>{(i) => <Select id={i} value={meta.delivery} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>
+              <Field label="Delivery" hint={{ timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[meta.delivery]}>{(i) => <Select id={i} value={meta.delivery} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>
               <Field label="Timer for every question" hint="Each question can still have its own duration below.">{() => (
                 <div className="flex items-center gap-2">
                   <DurationButton size="md" value={lastSeconds} title="Timer for every question" tooltip="Set the same countdown for every question" onChange={applyAll} disabled={!questions.length} />
@@ -169,7 +169,7 @@ function QuestionCard({ index, q, total, onChange, onDelete, onMove, onApplyAll 
           {dups.size > 0 && <p className="flex items-center gap-1.5 text-[12.5px] text-rose-600 dark:text-rose-400"><AlertTriangle className="size-3.5" />Two options are the same answer — make each option different.</p>}
           {q.options.length < 10 && <Button variant="ghost" size="sm" icon={Plus} onClick={() => onChange({ ...q, options: [...q.options, { text: '', is_correct: false }] })}>Add option</Button>}
         </div>
-        <Input value={q.explanation || ''} onChange={(e) => onChange({ ...q, explanation: e.target.value })} placeholder="Explanation shown to students after results are released (optional)" />
+        <Input value={q.explanation || ''} onChange={(e) => onChange({ ...q, explanation: e.target.value })} placeholder="Explanation shown to interns after results are released (optional)" />
       </CardBody>
     </Card>
   )

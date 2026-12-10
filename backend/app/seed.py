@@ -15,7 +15,7 @@ from .config import get_settings
 from .database import SessionLocal, create_schema
 from .services.company import get_company
 from .models import (
-    Assessment, AnswerOption, AttendanceRecord, Employee, MeetingRoom, OfficeLocation, Question,
+    Assessment, AnswerOption, AttendanceRecord, Employee, InternProfile, MeetingRoom, OfficeLocation, Question,
     RoomBooking, Submission, User,
 )
 from .security import hash_password
@@ -25,7 +25,7 @@ DEMO_ACCOUNTS = [
     ("admin", "Demo Admin", "admin"),
     ("employee", "Demo Employee", "employee"),
     ("trainer", "Demo Trainer", "trainer"),
-    ("student", "Demo Student", "student"),
+    ("intern", "Demo Intern", "intern"),
 ]
 
 SAMPLE_EMPLOYEES = [
@@ -42,7 +42,7 @@ SAMPLE_EMPLOYEES = [
     ("Siddharth Joshi", "Operations Lead", "Operations"),
 ]
 
-SAMPLE_STUDENTS = ["Rahul Kumar", "Pooja Singh", "Aditya Patel", "Kavya Shetty", "Nikhil Das", "Ishita Bose",
+SAMPLE_INTERNS = ["Rahul Kumar", "Pooja Singh", "Aditya Patel", "Kavya Shetty", "Nikhil Das", "Ishita Bose",
                    "Manoj Yadav", "Sanjana Kapoor"]
 
 SAMPLE_ROOMS = [
@@ -106,6 +106,12 @@ def ensure_demo_accounts(db: Session) -> None:
         db.add(Employee(employee_code="EMP-0999", user_id=emp_user.id, full_name=emp_user.full_name,
                         designation="Software Engineer", department="Engineering",
                         work_email="employee@company.example", joined_on=date.today() - timedelta(days=200)))
+    intern_user = db.scalar(select(User).where(User.username == "intern", User.role == "intern"))
+    if intern_user and not db.scalar(select(InternProfile.id).where(InternProfile.user_id == intern_user.id)):
+        db.add(InternProfile(user_id=intern_user.id, intern_code="INT-0999", full_name=intern_user.full_name,
+                             program="", department="Engineering", designation="Software Engineering Intern",
+                             institution="Demo College", joined_on=date.today() - timedelta(days=30),
+                             end_on=date.today() + timedelta(days=150)))
     db.flush()
 
 
@@ -197,9 +203,9 @@ def seed(db: Session) -> None:
                                            attendees=min(r.capacity, rng.randint(2, 8)), created_by=admin.id))
                         db.flush()
 
-    # --- students & assessments ------------------------------------------------------------------------
-    students = [_user(db, f"student{i + 1:02d}", n, "student", s.demo_password) for i, n in enumerate(SAMPLE_STUDENTS)]
-    demo_student = db.scalar(select(User).where(User.username == "student"))
+    # --- interns & assessments ------------------------------------------------------------------------
+    interns = [_user(db, f"intern{i + 1:02d}", n, "intern", s.demo_password) for i, n in enumerate(SAMPLE_INTERNS)]
+    demo_intern = db.scalar(select(User).where(User.username == "intern"))
     trainer = db.scalar(select(User).where(User.username == "trainer"))
     now = now_utc()
     py = _assessment(db, trainer, "Python Fundamentals Quiz", "Python Programming", PYTHON_QUESTIONS,
@@ -213,17 +219,17 @@ def seed(db: Session) -> None:
                   "Logistic regression predicts class probabilities.")], status="draft", starts=now, ends=None,
                 difficulty="medium")
 
-    def answer(a: Assessment, student: User, skill: float, when: datetime, only=None):
+    def answer(a: Assessment, intern: User, skill: float, when: datetime, only=None):
         for q in a.questions[:only]:
             correct = next(o for o in q.options if o.is_correct)
             opt = correct if rng.random() < skill else rng.choice([o for o in q.options if not o.is_correct])
-            db.add(Submission(assessment_id=a.id, question_id=q.id, option_id=opt.id, student_id=student.id,
+            db.add(Submission(assessment_id=a.id, question_id=q.id, option_id=opt.id, intern_id=intern.id,
                               is_correct=opt.is_correct, submitted_at=when + timedelta(seconds=rng.randint(10, 900))))
 
-    for st in students:
+    for st in interns:
         answer(ds, st, rng.uniform(0.45, 0.95), ds.starts_at)
-    answer(ds, demo_student, 0.8, ds.starts_at)
-    for st in students[:5]:  # live assessment in progress; demo 'student' left free to try it
+    answer(ds, demo_intern, 0.8, ds.starts_at)
+    for st in interns[:5]:  # live assessment in progress; demo 'intern' left free to try it
         answer(py, st, rng.uniform(0.5, 0.95), py.starts_at, only=rng.randint(2, 5))
 
     # --- office geofence from .env (legacy config) ---------------------------------------------------

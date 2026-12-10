@@ -95,9 +95,9 @@ def test_cannot_link_twice_or_reuse_credentials(client, admin):
     assert still["username"] is None and still["qr_token"] == other["qr_token"]
 
 
-def test_only_admin_can_create_employee_logins(client, trainer, employee, student, admin):
+def test_only_admin_can_create_employee_logins(client, trainer, employee, intern, admin):
     e = _employee_without_login(client, admin, "Guarded Person", "EMP-7004")
-    for h in (trainer, employee, student, {}):
+    for h in (trainer, employee, intern, {}):
         r = client.post(f"/api/employees/{e['id']}/account", headers=h, json={"username": "guarded", "password": "Guarded-pass1"})
         assert r.status_code in (401, 403)
     assert client.post("/api/employees/999999/account", headers=admin,

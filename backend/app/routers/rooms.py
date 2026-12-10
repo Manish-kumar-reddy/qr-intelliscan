@@ -18,7 +18,7 @@ from ..services.rooms import booking_out, can_manage_booking, find_free_rooms, n
 from ..services.uploads import delete_upload, save_image, upload_url
 from ..utils import audit, iso_utc, local_now, now_utc, parse_to_utc, qr_url, to_local
 
-# Who may reserve rooms. Employees and students can only view availability.
+# Who may reserve rooms. Employees and interns can only view availability.
 require_booker = require_roles("admin", "trainer")
 
 router = APIRouter(prefix="/api/rooms", tags=["Meeting rooms"])

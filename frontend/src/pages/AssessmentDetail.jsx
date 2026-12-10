@@ -50,7 +50,7 @@ export default function AssessmentDetail() {
   return (
     <>
       <PageHeader eyebrow={d.topic || 'Assessment'} title={d.title}
-        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary || 'All students'}{d.delivery !== 'self_paced' && prog.started > 0 && ` · ${prog.ended}/${prog.total} questions done`} · {d.starts_at ? `Starts ${fmtDateTime(d.starts_at)}` : 'Starts on publish'}{d.ends_at && ` · Ends ${fmtDateTime(d.ends_at)}`}</span>}
+        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary || 'All interns'}{d.delivery !== 'self_paced' && prog.started > 0 && ` · ${prog.ended}/${prog.total} questions done`} · {d.starts_at ? `Starts ${fmtDateTime(d.starts_at)}` : 'Starts on publish'}{d.ends_at && ` · Ends ${fmtDateTime(d.ends_at)}`}</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>
           {can('run_live') && <Button icon={Play} onClick={() => navigate(`/assessments/${id}/live`)} title="Start each question with its own countdown">Run live</Button>}
@@ -59,11 +59,11 @@ export default function AssessmentDetail() {
           {can('run_again') && <Button icon={RefreshCw} onClick={() => setDialog('runAgain')} title="Same questions, new QR codes, new results">Run again</Button>}
           <Button variant="secondary" icon={Maximize2} onClick={() => setPresent(0)}>Present QR</Button>
           <Button variant="secondary" icon={d.results_released ? EyeOff : Eye} onClick={() => confirm({
-            title: d.results_released ? 'Hide results from students?' : 'Release results to students?',
-            description: d.results_released ? 'Students will no longer see scores or correct answers.' : 'Students will see their score, the correct answers and explanations. Rescans are no longer possible once results are released.',
+            title: d.results_released ? 'Hide results from interns?' : 'Release results to interns?',
+            description: d.results_released ? 'Interns will no longer see scores or correct answers.' : 'Interns will see their score, the correct answers and explanations. Rescans are no longer possible once results are released.',
             confirmLabel: d.results_released ? 'Hide results' : 'Release results', action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
           })}>{d.results_released ? 'Hide results' : 'Release results'}</Button>
-          {can('close') && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Students will no longer be able to submit answers. You can run it again later as a new session.', danger: true, confirmLabel: 'Close assessment', action: () => act('close', 'Assessment closed') })}>Close assessment</Button>}
+          {can('close') && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Interns will no longer be able to submit answers. You can run it again later as a new session.', danger: true, confirmLabel: 'Close assessment', action: () => act('close', 'Assessment closed') })}>Close assessment</Button>}
         </>} />
 
       {['timed', 'live'].includes(d.delivery) && d.state !== 'draft' && <TimedPanel id={id} onPhase={() => { a.reload(true); results.reload(true) }} openLive={() => navigate(`/assessments/${id}/live`)} />}
@@ -103,7 +103,7 @@ function Results({ r, questions }) {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard label="Participants" value={`${r.participants}/${r.total_students}`} icon={Users} hint="students answered" />
+        <StatCard label="Participants" value={`${r.participants}/${r.total_interns}`} icon={Users} hint="interns answered" />
         <StatCard label="Submissions" value={r.submissions} icon={ScanLine} tone="sky" hint="QR scans recorded" />
         <StatCard label="Correct" value={r.correct} icon={CheckCircle2} tone="green" hint={`${r.incorrect} incorrect`} />
         <StatCard label="Accuracy" value={pct(r.accuracy_pct)} icon={Target} tone="amber" />
@@ -113,7 +113,7 @@ function Results({ r, questions }) {
         <Card className="xl:col-span-2">
           <CardHeader title="Question-wise performance" description="Correct vs incorrect responses · refreshes every 5 s" action={<Legend items={[{ label: 'Correct', color: t.colors.correct }, { label: 'Incorrect', color: t.colors.incorrect }]} />} />
           <CardBody className="h-[260px]">
-            {r.submissions === 0 ? <EmptyState icon={ScanLine} title="Waiting for the first scan" description="Results appear here in near real time as students scan answers." /> : (
+            {r.submissions === 0 ? <EmptyState icon={ScanLine} title="Waiting for the first scan" description="Results appear here in near real time as interns scan answers." /> : (
               <ResponsiveContainer>
                 <BarChart data={r.questions.map((q) => ({ name: `Q${q.position + 1}`, correct: q.correct, incorrect: q.responses - q.correct, text: q.text }))}>
                   <CartesianGrid vertical={false} stroke={t.grid} />
@@ -145,12 +145,12 @@ function Results({ r, questions }) {
         </Card>
       </div>
       <Card className="mt-4">
-        <CardHeader title="Student results" description="Selected answers per question · ✓ correct · ✗ incorrect" />
+        <CardHeader title="Intern results" description="Selected answers per question · ✓ correct · ✗ incorrect" />
         <div className="mt-3">
-          <DataTable rows={r.students} rowKey={(s) => s.student_id} searchKeys={['full_name', 'username']} initialSort={{ key: 'score_pct', dir: 'desc' }}
-            empty={<EmptyState icon={GraduationCap} title="No students have answered yet" />}
+          <DataTable rows={r.interns} rowKey={(s) => s.intern_id} searchKeys={['full_name', 'username']} initialSort={{ key: 'score_pct', dir: 'desc' }}
+            empty={<EmptyState icon={GraduationCap} title="No interns have answered yet" />}
             columns={[
-              { key: 'full_name', header: 'Student', cell: (s) => <div className="flex items-center gap-2.5"><Avatar name={s.full_name} size={28} /><div><p className="font-medium">{s.full_name}</p><p className="text-xs text-muted">{s.username}</p></div></div> },
+              { key: 'full_name', header: 'Intern', cell: (s) => <div className="flex items-center gap-2.5"><Avatar name={s.full_name} size={28} /><div><p className="font-medium">{s.full_name}</p><p className="text-xs text-muted">{s.username}</p></div></div> },
               ...questions.map((q, i) => ({ key: `q${q.id}`, header: `Q${i + 1}`, sortable: false, cell: (s) => {
                 const x = s.answers[q.id]
                 return x ? <span className={cn('inline-grid size-7 place-items-center rounded-md text-xs font-semibold', x.is_correct ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300')} title={x.text}>{x.letter}</span> : <span className="text-faint">·</span>
@@ -168,7 +168,7 @@ function Results({ r, questions }) {
 function QuestionSheet({ a }) {
   return (
     <div className="space-y-4">
-      <Callout tone="brand" icon={ScanLine} className="no-print">Display or print this sheet. Students sign in and scan the QR next to their chosen option. QR codes contain only a random token — never the correct answer.</Callout>
+      <Callout tone="brand" icon={ScanLine} className="no-print">Display or print this sheet. Interns sign in and scan the QR next to their chosen option. QR codes contain only a random token — never the correct answer.</Callout>
       <div className="no-print flex justify-end"><Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print sheet</Button></div>
       <PrintBrand title={a.title} />
       {a.questions.map((q, i) => (
@@ -280,7 +280,7 @@ function ScheduleDialog({ open, a, onClose, onSaved }) {
     try { onSaved(await api(`/api/assessments/${a.id}/schedule`, { method: 'PATCH', body: { starts_at: s.starts_at || null, ends_at: s.ends_at || null } })); toast.success('Schedule updated') } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   return (
-    <Dialog open={open} onClose={onClose} title="Assessment schedule" description="Times are in IST. Students can only submit between start and end." size="sm"
+    <Dialog open={open} onClose={onClose} title="Assessment schedule" description="Times are in IST. Interns can only submit between start and end." size="sm"
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={save} loading={busy}>Save</Button></>}>
       <div className="space-y-4">
         <Field label="Starts">{(i) => <Input id={i} type="datetime-local" value={s.starts_at} onChange={(e) => setS({ ...s, starts_at: e.target.value })} />}</Field>

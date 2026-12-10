@@ -11,6 +11,8 @@ export const DAY_STATUS = {
   upcoming: { label: 'Upcoming', tone: 'gray' },
   non_working: { label: 'Non-working day', tone: 'gray' },
   not_joined: { label: '—', tone: 'gray' },
+  ended: { label: 'Internship ended', tone: 'gray' },
+  outside_internship: { label: 'Outside internship dates', tone: 'gray' },
 }
 export const DayStatus = ({ status }) => {
   const s = DAY_STATUS[status] || { label: status, tone: 'gray' }

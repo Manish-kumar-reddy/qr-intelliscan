@@ -40,7 +40,7 @@ export default function Company() {
 
   return (
     <>
-      <PageHeader title="Company" description="One company profile for the whole application. Every employee and student QR page reads it live, so changes appear on existing QR codes at once, without regenerating them."
+      <PageHeader title="Company" description="One company profile for the whole application. Every employee and intern QR page reads it live, so changes appear on existing QR codes at once, without regenerating them."
         actions={<>
           <Button variant="secondary" icon={Eye} onClick={() => setPreviewOpen(true)} disabled={!c} data-testid="public-preview">Public preview</Button>
           <Button icon={Pencil} onClick={() => setEditOpen(true)} disabled={!c} data-testid="edit-company">Edit profile</Button>
@@ -238,7 +238,7 @@ function PublicPreview({ open, onClose }) {
   const [data, setData] = useState(null)
   useEffect(() => { if (open) { setData(null); api('/api/company/public-view').then(setData).catch((e) => toast.error(e.message)) } }, [open])
   return (
-    <Dialog open={open} onClose={onClose} size="md" title="Public QR profile" description="Exactly what anyone scanning an employee or student QR code sees about the company now.">
+    <Dialog open={open} onClose={onClose} size="md" title="Public QR profile" description="Exactly what anyone scanning an employee or intern QR code sees about the company now.">
       <div className="rounded-2xl bg-canvas p-3" data-testid="preview-body">{data ? <CompanySections company={data} /> : <Skeleton className="h-60" />}</div>
     </Dialog>
   )

@@ -15,7 +15,7 @@ const FEATURES = [
   { icon: DoorOpen, title: 'Smart meeting rooms', text: 'Scan the door QR to see availability and book without conflicts.' },
 ]
 
-const DEMO = ['admin', 'employee', 'trainer', 'student']
+const DEMO = ['admin', 'employee', 'trainer', 'intern']
 
 export default function Login() {
   const { user, login } = useAuth()

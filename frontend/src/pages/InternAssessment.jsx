@@ -9,7 +9,7 @@ import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progres
 import { AssessmentState } from '../components/status'
 import { RequestRescanDialog, RescanStatus } from '../components/sessions'
 
-export default function StudentAssessment() {
+export default function InternAssessment() {
   const { id } = useParams()
   const navigate = useNavigate()
   // Live sessions poll faster so a newly started question appears within ~2 s; the countdown itself runs locally on the synced clock.
@@ -93,7 +93,7 @@ export default function StudentAssessment() {
   )
 }
 
-/** Status of the student's rescan request for one answered question, and the actions it allows. */
+/** Status of the intern's rescan request for one answered question, and the actions it allows. */
 function RescanControls({ q, onAsk, onScan }) {
   const g = q.rescan
   if (g && g.status === 'approved') {

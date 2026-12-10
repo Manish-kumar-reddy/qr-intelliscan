@@ -9,7 +9,7 @@ export default function Rescans() {
   return (
     <>
       <PageHeader eyebrow="Assessments" title="Rescan requests"
-        description="Students cannot change a confirmed answer themselves. Approving a request allows exactly one more answer for that student and question – nobody else’s answers reopen."
+        description="Interns cannot change a confirmed answer themselves. Approving a request allows exactly one more answer for that intern and question – nobody else’s answers reopen."
         actions={<Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Assessments</Button>} />
       <Card><CardBody><RescanManager /></CardBody></Card>
     </>

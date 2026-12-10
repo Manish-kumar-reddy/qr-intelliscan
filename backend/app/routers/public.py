@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..database import get_db
-from ..models import AnswerOption, Employee, MeetingRoom, StudentProfile
+from ..models import AnswerOption, Employee, MeetingRoom, InternProfile
 from ..services import branding
 from ..services.company import branding_dict, company_dict, get_company, is_verified, public_company, public_email
 from ..services.qr import make_png
@@ -80,9 +80,9 @@ def public_employee(token: str, db: Session = Depends(get_db)):
     }
 
 
-@router.get("/qr/{kind}/{token}.png", summary="QR image for an employee (e), student (s), room (r) or answer option (a)")
+@router.get("/qr/{kind}/{token}.png", summary="QR image for an employee (e), intern (s), room (r) or answer option (a)")
 def qr_image(kind: str, token: str, request: Request, size: int = 10, db: Session = Depends(get_db)):
-    model = {"e": Employee, "s": StudentProfile, "r": MeetingRoom, "a": AnswerOption}.get(kind)
+    model = {"e": Employee, "s": InternProfile, "r": MeetingRoom, "a": AnswerOption}.get(kind)
     if not model:
         raise HTTPException(404, "Unknown QR type.")
     if not db.scalar(select(model.id).where(model.qr_token == token)):

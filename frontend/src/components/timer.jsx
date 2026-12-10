@@ -229,7 +229,7 @@ export function DurationButton({ value, onChange, onApplyAll, applyAllLabel = 'A
   )
 }
 
-/** Small inline live timer for lists / student cards. */
+/** Small inline live timer for lists / intern cards. */
 export function TimerPill({ remainingMs, phase, className }) {
   const low = phase === 'running' && remainingMs != null && remainingMs <= 5000
   return (

@@ -1,4 +1,4 @@
-"""Credential information slip (A4 PDF) for an employee or student account.
+"""Credential information slip (A4 PDF) for an employee or intern account.
 
 The slip never contains a stored password - passwords are only kept as bcrypt hashes and cannot be read back.
 It contains a password only when the caller has just generated a new temporary password in the same request
@@ -90,7 +90,7 @@ def slip_pdf(*, company, kind: str, name: str, code: str, username: str, email: 
         y += 36
     y += 28
 
-    id_label = "Employee ID" if kind == "employee" else "Student ID"
+    id_label = "Employee ID" if kind == "employee" else "Intern ID"
     rows = [("Name", name), (id_label, code), ("Username", f"{username}  (not case-sensitive)"),
             ("Sign-in address", login_url), ("E-mail", email or "—"),
             ("Designation" if kind == "employee" else "Course / Program", title or "—"),

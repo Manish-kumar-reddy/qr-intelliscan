@@ -10,12 +10,12 @@ A web platform for workplaces and training centres that uses QR codes for employ
 assessments answered by scanning, and meeting-room booking, with AI assistance. The brand is AI SAMRAT.
 
 **2. Who are the users?**
-Five roles: admin, employee, trainer, student and technical support. An admin creates every account; there is no
+Five roles: admin, employee, trainer, intern and technical support. An admin creates every account; there is no
 public sign-up.
 
 **3. What problem does the assessment module solve?**
 Quick in-class quizzes without clickers or app installs. Each answer option is a QR code on the projector, and a
-student answers by scanning it with a phone browser.
+intern answers by scanning it with a phone browser.
 
 **4. Why put a URL in the QR code instead of the data?**
 Any phone camera can open a URL, so the code works even without our app. The URL carries only a random token, so
@@ -165,8 +165,8 @@ Object–relational mapping: tables are Python classes and rows are objects, and
 **33. Name the main tables of the assessment module.**
 `assessments`, `questions`, `answer_options`, `submissions` and `rescan_grants`.
 
-**34. How do you guarantee one answer per student per question?**
-A unique constraint on `submissions(student_id, question_id)`. Even a buggy or concurrent request cannot create a
+**34. How do you guarantee one answer per intern per question?**
+A unique constraint on `submissions(intern_id, question_id)`. Even a buggy or concurrent request cannot create a
 second row.
 
 **35. Then how can a rescan change an answer?**
@@ -183,7 +183,7 @@ Code the database runs automatically before or after an insert or update. Ours r
 overlaps an existing one for the same room.
 
 **38. How do you allow only one open rescan request per question?**
-`rescan_grants.open_key` is UNIQUE. It holds `"student:question"` while the request is pending or approved and
+`rescan_grants.open_key` is UNIQUE. It holds `"intern:question"` while the request is pending or approved and
 becomes NULL when it closes. A unique column allows many NULLs, so closed requests never collide.
 
 **39. How are schema changes applied?**
@@ -209,14 +209,14 @@ In UTC. The UI displays it in IST. The server's clock is authoritative.
 A group of changes that either all succeed or all fail. Each request commits once at the end.
 
 **45. Why is `audience` a JSON column?**
-It holds `{mode, values}`: all students, chosen batches, programmes or individual user ids. The shape varies and is
+It holds `{mode, values}`: all interns, chosen batches, programmes or individual user ids. The shape varies and is
 read only as a whole.
 
 **46. What indexes did you add?**
 Among others, `assessments.series_id` (sessions of one assessment) and the unique `rescan_grants.open_key`.
-Foreign-key columns such as `question_id` and `student_id` are indexed.
+Foreign-key columns such as `question_id` and `intern_id` are indexed.
 
-**47. How do you count distinct students and correct answers efficiently?**
+**47. How do you count distinct interns and correct answers efficiently?**
 `_stats()` runs one grouped query for many assessments at once instead of one query per assessment.
 
 **48. Where does the real employee data live?**
@@ -243,14 +243,14 @@ The token carries a password version. After a change or reset the version differ
 At most 8 failed attempts per IP address and username every 10 minutes (HTTP 429). Passwords must also pass
 strength rules.
 
-**54. How does the server stop a student from seeing correct answers early?**
-Correctness is never included in student responses (`is_correct` is omitted) until results are released. The
+**54. How does the server stop an intern from seeing correct answers early?**
+Correctness is never included in intern responses (`is_correct` is omitted) until results are released. The
 preview and confirm screens show only the letter and text.
 
-**55. Can a student submit after the timer ends by changing their phone clock?**
+**55. Can an intern submit after the timer ends by changing their phone clock?**
 No. The client never sends a time. The server compares its own clock with `closes_at`.
 
-**56. Can a student answer an assessment they are not assigned to?**
+**56. Can an intern answer an assessment they are not assigned to?**
 No. `assert_participant()` returns 403 (`not_participant`) if the session's audience excludes them.
 
 **57. Can an old session's QR code be used in a new session?**
@@ -275,7 +275,7 @@ It stops other sites from embedding our pages in a frame (clickjacking).
 the cloud deployment instead of being sent to Gemini.
 
 **62. Who can approve a rescan?**
-An admin, or the trainer who created that assessment. Students can only request one, or withdraw their own
+An admin, or the trainer who created that assessment. Interns can only request one, or withdraw their own
 pending request.
 
 ## E. Assessments, sessions and rescans (63–82)
@@ -309,7 +309,7 @@ One run of an assessment, stored as its own `assessments` row. It has copied que
 tokens, its own timers, participants, answers, rescans and result release. Sessions share a `series_id`.
 
 **70. Why copy the questions for every session?**
-- Snapshots: editing session 2 cannot change what session 1 students answered.
+- Snapshots: editing session 2 cannot change what session 1 interns answered.
 - New tokens mean old printed codes cannot leak into the new session.
 
 **71. What does Duplicate do compared with Run again?**
@@ -317,7 +317,7 @@ Duplicate creates a new draft copy to edit, outside the series. Run again create
 assessment, ready to run.
 
 **72. What is a rescan?**
-A staff-approved permission for one student to answer one question of one session once more. It is for honest
+A staff-approved permission for one intern to answer one question of one session once more. It is for honest
 mistakes such as scanning the neighbouring code.
 
 **73. What are the rescan statuses?**
@@ -325,7 +325,7 @@ pending, approved, rejected, expired, used and cancelled.
 
 **74. What happens if the question has already closed when a rescan is approved?**
 The grant gets an individual window (default 2 minutes, 30 s to 60 min) stored in `window_until`. Only that
-student can answer during it; the question is not reopened for anyone else.
+intern can answer during it; the question is not reopened for anyone else.
 
 **75. How do you ensure a rescan is used only once?**
 `consume()` runs `UPDATE … SET status='used' WHERE id=? AND status='approved'` and checks that exactly one row
@@ -333,7 +333,7 @@ changed. A second concurrent attempt changes zero rows and is refused. A test ru
 check this.
 
 **76. How is double counting avoided?**
-The rescan replaces the answer in the same submission row, so there is still only one row per student and
+The rescan replaces the answer in the same submission row, so there is still only one row per intern and
 question. The score counts the latest answer.
 
 **77. Can rescans happen after results are released?**
@@ -345,8 +345,8 @@ No. New requests return 409 (`released`), and open requests are marked expired.
 - The replacement option and the time it was used.
 - An activity-log entry.
 
-**79. Why not let students rescan freely?**
-That would let a student change answers after seeing classmates or after the reveal. Staff approval keeps the
+**79. Why not let interns rescan freely?**
+That would let an intern change answers after seeing classmates or after the reveal. Staff approval keeps the
 first answer final by default.
 
 **80. What does the preview endpoint do?**
@@ -356,7 +356,7 @@ but writes nothing. It returns what the confirm screen shows.
 **81. Why validate again on Confirm?**
 Time may have run out, or a rescan may have been used or withdrawn, between preview and confirm.
 
-**82. What does a student see after a duplicate scan?**
+**82. What does an intern see after a duplicate scan?**
 A locked message showing their existing answer, with a **Request rescan** button. Nothing changes.
 
 ## F. Camera and QR scanning (83–94)
@@ -375,10 +375,10 @@ button is hidden when unsupported.
 
 **86. Why a shutter button instead of continuous scanning?**
 Continuous scanning can submit a neighbouring option by accident while the phone moves. With the shutter, nothing
-is read until the student presses it, and only the scan box is decoded.
+is read until the intern presses it, and only the scan box is decoded.
 
 **87. How do you handle two codes in the box?**
-`decodeCapture()` finds every distinct code in the box. If there is more than one, it refuses and asks the student
+`decodeCapture()` finds every distinct code in the box. If there is more than one, it refuses and asks the intern
 to zoom or move closer.
 
 **88. What image processing helps decoding?**
@@ -476,7 +476,7 @@ On the live site after deployment:
 
 **107. How does routing work?**
 React Router maps URLs to page components in `App.jsx`. `RequireAuth` checks the role, and `RoleSwitch` shows the
-trainer or the student view of `/assessments/:id`.
+trainer or the intern view of `/assessments/:id`.
 
 **108. What is lazy loading and what did it achieve?**
 Each page is loaded only when first opened (`React.lazy`). The initial JavaScript fell from 358 kB to 165 kB gzip.

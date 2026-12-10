@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ClipboardCopy, FileText, History, IdCard as IdIcon, KeyRound, Link2, Mail, MailCheck, RotateCcw, Send, Settings2, ShieldCheck } from 'lucide-react'
+import { ClipboardCopy, FileText, History, IdCard as IdIcon, KeyRound, Link2, Mail, MailCheck, QrCode, RotateCcw, Send, Settings2, ShieldCheck, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { api } from '../lib/api'
+import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
 import { fmtDateTime } from '../lib/utils'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, Field, Input, Select, Spinner, Switch } from './ui/primitives'
 import { DataTable } from './ui/table'
-import { Dialog } from './ui/dialog'
+import { Dialog, useConfirm } from './ui/dialog'
 import { ActionMenu } from './ui/menu'
 import { ActivationBadge, DeliveryBadge, errText, useAccountActions } from './AccountManager'
 
@@ -41,7 +41,7 @@ export function DeliveryCard() {
           {!d.mail.configured && <p className="text-[12.5px] text-muted">{d.mail.problem} Approvals still work; e-mails are recorded as failed and can be retried later. See docs/EMAIL_SETUP.md.</p>}
           {d.mail.auth_error && <Callout tone="red" title="Gmail authorisation problem - e-mails are failing" data-testid="mail-auth-error">{d.mail.auth_error} <span className="block text-[12px] opacity-80">Detected {fmtDateTime(d.mail.auth_error_at)}. Approvals still work; use Retry after fixing it.</span></Callout>}
           {d.mail.configured && <Button size="sm" variant="ghost" icon={ShieldCheck} loading={checking} onClick={check} data-testid="mail-check">Check connection (sends nothing)</Button>}
-          <p className="text-[12.5px] text-muted">Next IDs: <span className="font-mono text-fg">{d.next_ids.employee}</span> (employees) · <span className="font-mono text-fg">{d.next_ids.student}</span> (students). The ID is also the username.</p>
+          <p className="text-[12.5px] text-muted">Next IDs: <span className="font-mono text-fg">{d.next_ids.employee}</span> (employees) · <span className="font-mono text-fg">{d.next_ids.intern}</span> (interns). The ID is also the username.</p>
         </>}
       </CardBody>
       {d && <DeliverySettings open={open} data={d} onClose={() => setOpen(false)} onSaved={(x) => { s.setData(x); setOpen(false) }} />}
@@ -72,14 +72,14 @@ function DeliverySettings({ open, data, onClose, onSaved }) {
       <div className="space-y-5">
         <div className="space-y-3">
           <p className="text-[13px] font-semibold">ID formats</p>
-          {['employee', 'student'].map((aud) => (
+          {['employee', 'intern'].map((aud) => (
             <div key={aud} className="grid grid-cols-3 gap-3">
-              <Field label={`${aud === 'employee' ? 'Employee' : 'Student'} prefix`}><Input value={v.id_formats[aud].prefix} onChange={fmt(aud, 'prefix')} maxLength={16} className="font-mono" /></Field>
+              <Field label={`${aud === 'employee' ? 'Employee' : 'Intern'} prefix`}><Input value={v.id_formats[aud].prefix} onChange={fmt(aud, 'prefix')} maxLength={16} className="font-mono" /></Field>
               <Field label="Start at"><Input type="number" min={1} value={v.id_formats[aud].start} onChange={fmt(aud, 'start')} /></Field>
               <Field label="Digits" hint={`e.g. ${example(aud)}`}><Input type="number" min={3} max={8} value={v.id_formats[aud].digits} onChange={fmt(aud, 'digits')} /></Field>
             </div>
           ))}
-          <p className="text-[12px] text-muted">Changes apply to new IDs only; existing IDs, usernames and QR codes never change. Numbers already in use are skipped automatically. Next now: {data.next_ids.employee} / {data.next_ids.student}.</p>
+          <p className="text-[12px] text-muted">Changes apply to new IDs only; existing IDs, usernames and QR codes never change. Numbers already in use are skipped automatically. Next now: {data.next_ids.employee} / {data.next_ids.intern}.</p>
           <Switch checked={v.username_from_id} onChange={(x) => setV({ ...v, username_from_id: x })} label="Use the ID as the username" description="e.g. username aisemp1001 (sign-in is not case-sensitive)." />
         </div>
         <div className="space-y-3 border-t border-line pt-4">
@@ -113,37 +113,72 @@ export function ApprovedPeople({ form, onOpen }) {
   const [busy, setBusy] = useState(false)
   const [history, setHistory] = useState(false)
   const act = useAccountActions()
+  const confirm = useConfirm()
   const rows = people.data || []
-  const notSent = rows.filter((p) => p.email && (!p.email_delivery || p.email_delivery.status === 'failed'))
+  const who = form.audience === 'intern' ? 'intern' : 'employee'
+  const notSent = rows.filter((p) => p.user_id && p.email && (!p.email_delivery || p.email_delivery.status === 'failed'))
   const reload = () => people.reload(true)
+  const chosen = rows.filter((p) => picked.has(p.submission_id))
+  const inFlight = (p) => ['pending', 'sending'].includes(p.email_delivery?.status)
 
+  const send = async (ids, { resend = false, label } = {}) => {
+    if (!ids.length) return 0
+    const r = await api('/api/onboarding/send', { method: 'POST', body: { submission_ids: ids, resend } })
+    const skipped = r.results.filter((x) => x.status === 'skipped')
+    if (r.queued) toast.success(`${r.queued} e-mail${r.queued === 1 ? '' : 's'} ${resend ? 'resent' : 'queued'}${label ? ` (${label})` : ''}`, { description: r.mail?.configured ? 'Status updates below.' : 'E-mail is not set up yet, so they will be recorded as failed.' })
+    if (skipped.length) toast.warning(`${skipped.length} skipped`, { description: skipped.slice(0, 3).map((x) => x.message).join(' · ') })
+    return r.queued
+  }
   const bulk = async (ids, label) => {
-    if (!ids.length) return
+    setBusy(true)
+    try { await send(ids, { label }); setPicked(new Set()); reload() } catch (e) { toast.error(errText(e)) } finally { setBusy(false) }
+  }
+  // E-mail the selection: never-sent / failed people go first; anyone whose e-mail is being sent right now is left
+  // out; people who already received it are resent only after an explicit confirmation.
+  const emailSelected = async () => {
+    const usable = chosen.filter((p) => p.user_id && p.email)
+    const sending = usable.filter(inFlight)
+    const sent = usable.filter((p) => p.email_delivery?.status === 'sent')
+    const fresh = usable.filter((p) => !inFlight(p) && p.email_delivery?.status !== 'sent')
+    const noMail = chosen.length - usable.length
+    if (sending.length) toast.info(`${sending.length} left out: their e-mail is being sent right now.`)
+    if (noMail) toast.info(`${noMail} left out: no e-mail address or account.`)
     setBusy(true)
     try {
-      const r = await api('/api/onboarding/send', { method: 'POST', body: { submission_ids: ids } })
-      const skipped = r.results.filter((x) => x.status === 'skipped')
-      if (r.queued) toast.success(`${r.queued} e-mail${r.queued === 1 ? '' : 's'} queued${label ? ` (${label})` : ''}`, { description: r.mail?.configured ? 'Status updates below.' : 'E-mail is not set up yet, so they will be recorded as failed.' })
-      if (skipped.length) toast.warning(`${skipped.length} skipped`, { description: skipped.slice(0, 3).map((s) => s.message).join(' · ') })
+      await send(fresh.map((p) => p.submission_id))
+      if (sent.length && await confirm({
+        title: `Resend to ${sent.length} ${sent.length === 1 ? 'person' : 'people'} who already received it?`,
+        description: `${sent.slice(0, 5).map((p) => p.full_name).join(', ')}${sent.length > 5 ? ` and ${sent.length - 5} more` : ''} already received the welcome e-mail. Resending includes a new activation link for accounts that are not active yet; older links stop working.`,
+        confirmLabel: `Resend ${sent.length}`,
+      })) await send(sent.map((p) => p.submission_id), { resend: true })
+      if (!fresh.length && !sent.length && !sending.length && !noMail) toast.info('Nothing to send.')
       setPicked(new Set()); reload()
     } catch (e) { toast.error(errText(e)) } finally { setBusy(false) }
   }
-  const toggle = (id) => setPicked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
+  const exportSelected = (kind) => {
+    const ids = chosen.map((p) => p.submission_id).join(',')
+    const name = `${who}-${kind === 'qr' ? 'qr-codes' : 'id-cards'}-selected-${chosen.length}.zip`
+    return download(`/api/collect/forms/${form.id}/exports/${kind}.zip?ids=${ids}`, name).catch((e) => toast.error(errText(e)))
+  }
   const after = (p) => p.then(reload)
 
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-subtle/50 px-3 py-2 text-[12.5px]" data-testid="delivery-bar">
-        <span className="text-muted">{picked.size} selected</span>
-        <Button size="sm" icon={Mail} disabled={!picked.size} loading={busy} onClick={() => bulk([...picked])} data-testid="email-selected">E-mail selected</Button>
-        <Button size="sm" variant="secondary" icon={Send} disabled={!notSent.length} loading={busy} onClick={() => bulk(notSent.map((p) => p.submission_id), 'not sent or failed')} data-testid="email-unsent">E-mail all not sent / failed ({notSent.length})</Button>
+        <span className="tabular text-muted" data-testid="selected-count">{picked.size ? `${picked.size} of ${rows.filter((p) => p.user_id).length} selected` : 'None selected'}</span>
+        {picked.size > 0 && <Button size="sm" variant="ghost" icon={X} onClick={() => setPicked(new Set())} data-testid="clear-selection">Clear</Button>}
+        <Button size="sm" icon={Mail} disabled={!picked.size} loading={busy} onClick={emailSelected} data-testid="email-selected">E-mail selected</Button>
+        <Button size="sm" variant="secondary" icon={IdIcon} disabled={!picked.size} onClick={() => exportSelected('id-cards')} data-testid="cards-selected">ID cards</Button>
+        <Button size="sm" variant="secondary" icon={QrCode} disabled={!picked.size} onClick={() => exportSelected('qr')} data-testid="qr-selected">QR codes</Button>
+        <span className="mx-1 hidden h-5 w-px bg-line sm:block" />
+        <Button size="sm" variant="secondary" icon={Send} disabled={!notSent.length} loading={busy} onClick={() => bulk(notSent.filter((p) => !inFlight(p)).map((p) => p.submission_id), 'not sent or failed')} data-testid="email-unsent">E-mail all not sent / failed ({notSent.length})</Button>
         <Button size="sm" variant="ghost" icon={History} onClick={() => setHistory(true)} data-testid="delivery-history-btn">Delivery history</Button>
       </div>
       <DataTable rows={rows} loading={people.loading} pageSize={10} rowKey={(p) => p.submission_id} onRowClick={(p) => onOpen(p.submission_id)}
         searchKeys={['full_name', 'email', 'code', 'username']} searchPlaceholder="Search name, e-mail or ID…"
+        selection={{ selected: picked, onChange: setPicked, selectable: (p) => !!p.user_id, label: (p) => p.full_name }}
         empty={<div className="py-10 text-center text-sm text-muted">No approved people yet.</div>}
         columns={[
-          { key: 'pick', header: '', sortable: false, className: 'w-8', cell: (p) => <input type="checkbox" aria-label={`Select ${p.full_name}`} className="size-4 accent-brand-600" checked={picked.has(p.submission_id)} disabled={!p.user_id} onClick={(e) => e.stopPropagation()} onChange={() => toggle(p.submission_id)} /> },
           { key: 'full_name', header: 'Name', cell: (p) => <span><span className="font-medium">{p.full_name}</span><span className="block text-[12px] text-muted">{p.email || 'No e-mail'}</span></span> },
           { key: 'code', header: 'ID / username', cell: (p) => <span className="font-mono text-[12px]">{p.code}<span className="block text-muted">{p.username}</span></span> },
           { key: 'activation', header: 'Account', sortValue: (p) => p.activation.status, cell: (p) => <ActivationBadge status={p.activation.status} /> },

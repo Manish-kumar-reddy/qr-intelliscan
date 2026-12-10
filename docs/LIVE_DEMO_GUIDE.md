@@ -7,7 +7,7 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
 
 **The day before**
 - [ ] Run the manual device checks in section 6 on at least one Android phone and one iPhone, and note the results.
-- [ ] Prepare the dummy demo data: one trainer account, one or two student accounts and one short live assessment
+- [ ] Prepare the dummy demo data: one trainer account, one or two intern accounts and one short live assessment
       (2–3 questions, 4 options, 60–90 s each). Use dummy names only.
 - [ ] Charge every phone. Install nothing; the app runs in the browser.
 - [ ] Decide who presents each part (section 3) and rehearse the hand-overs once.
@@ -16,7 +16,7 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
 - [ ] Open https://qr-intelliscan-frontend.onrender.com on the presenting laptop and **sign in**. The free server
       sleeps after about 15 minutes without use, and the first load can take 15–20 s or more. A "waking the server"
       message is normal.
-- [ ] Sign in on the student phone(s) and allow camera access once.
+- [ ] Sign in on the intern phone(s) and allow camera access once.
 - [ ] Laptop: set the projector display to mirror or extend. Turn screen brightness up; turn notifications off.
 - [ ] Keep these tabs open on the laptop: Dashboard (admin), the demo assessment's detail page (trainer), and
       Rescans.
@@ -28,7 +28,7 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
 |---|---|
 | Admin | Dashboard, employees, attendance reports, rooms, System Health |
 | Trainer | Assessments, live projector, rescans |
-| Student (phone) | Scanning answers, requesting a rescan |
+| Intern (phone) | Scanning answers, requesting a rescan |
 | Employee (optional) | QR + GPS attendance (works only inside an attendance window and near the office location) |
 
 Do not show passwords on the projector. Sign in before the session starts.
@@ -41,7 +41,7 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 |---|---|---|
 | **Presenter 1: Introduction and architecture** | Problem and goals; the roles; architecture diagram (React → FastAPI → PostgreSQL/Supabase, Gemini); technology list; free-tier deployment | 4–5 min |
 | **Presenter 2: Identity, attendance and rooms** | Employee QR and public verification page; ID card; attendance windows + geofence; room door QR, availability and booking (double booking refused) | 5–6 min |
-| **Presenter 3: Assessments live** | Create/AI-generate questions; Run live on the projector; student scans with capture + confirm; End now / ±15 s; results release | 7–8 min |
+| **Presenter 3: Assessments live** | Create/AI-generate questions; Run live on the projector; intern scans with capture + confirm; End now / ±15 s; results release | 7–8 min |
 | **Presenter 4: Reliability, rescans, sessions and testing** | Rescan request → approval → one extra answer; Run again → Session 2 with new QR codes; AI fallback (model shown); performance before/after; tests and limitations | 5–6 min |
 
 ## 4. Demonstration script
@@ -73,7 +73,7 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 ### 4.5 Live session on the projector
 1. Open the demo assessment and click **Run live**, then turn on **projector mode** (full screen).
 2. Start question 1. Each option shows its own QR code and a countdown.
-3. On the student phone, follow these steps:
+3. On the intern phone, follow these steps:
    - Tap **Scan**.
    - Point the scan box at one option. If needed, use zoom; on Android, the torch too.
    - Press the **shutter**.
@@ -86,11 +86,11 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
    now offers **Run again**.
 
 ### 4.6 Rescan with approval
-1. On the student phone, scan the same question again. It is locked and offers **Request rescan**.
+1. On the intern phone, scan the same question again. It is locked and offers **Request rescan**.
 2. Request a rescan with a reason, for example "Scanned option C by mistake".
-3. On the laptop, open **Rescan requests**. Show the student, question, original answer and reason, then click
+3. On the laptop, open **Rescan requests**. Show the intern, question, original answer and reason, then click
    **Approve**. Choose a window such as 2 minutes, because the question has closed.
-4. The student scans again and confirms. The answer is replaced once. Try again: the permission cannot be reused.
+4. The intern scans again and confirms. The answer is replaced once. Try again: the permission cannot be reused.
 5. Show the history: the original answer, who approved it and when.
 
 ### 4.7 Run again (new session)
@@ -101,7 +101,7 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 3. Open **Sessions** to see the history, with a CSV per session.
 
 ### 4.8 Results
-- **Release results**: students now see their score. Rescan requests can no longer be made.
+- **Release results**: interns now see their score. Rescan requests can no longer be made.
 
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.

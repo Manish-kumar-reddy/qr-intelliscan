@@ -102,7 +102,7 @@ export default function LiveSession() {
   return (
     <>
       <PageHeader eyebrow="Live session" title={d.title}
-        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} students · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
+        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} interns · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(`/assessments/${id}`)}>Results</Button>
           <Button variant="secondary" icon={full ? Minimize2 : Maximize2} onClick={toggleFull}>{full ? 'Exit full screen' : 'Projector mode'}</Button>

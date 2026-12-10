@@ -1,9 +1,9 @@
-"""Collect & Share Details: onboarding forms for employees or students, reviewed and approved by an administrator.
+"""Collect & Share Details: onboarding forms for employees or interns, reviewed and approved by an administrator.
 
 Deterministic only - submitted personal details are never sent to any AI provider and never shown publicly.
 
 Security model
-- Only an administrator creates a form, and the form's *audience* (employee | student) is fixed at creation.
+- Only an administrator creates a form, and the form's *audience* (employee | intern) is fixed at creation.
   The account role is derived from that audience on the server. Nothing a respondent sends can choose a role:
   unknown keys (``role``, ``is_admin`` ...) are ignored.
 - A submission never creates an account. Accounts, temporary passwords and QR identities are created only when an
@@ -25,7 +25,7 @@ from fastapi import HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import CollectionForm, Employee, FormSubmission, StudentProfile, User
+from ..models import CollectionForm, Employee, FormSubmission, InternProfile, User
 from . import activation
 from . import employee_import as imp
 from . import idgen
@@ -33,8 +33,8 @@ from . import onboarding_settings as ons
 from . import photos
 from .accounts import normalize_email, normalize_name
 
-AUDIENCES = ("employee", "student")
-ROLE_FOR = {"employee": "employee", "student": "student"}      # the only place a role is chosen
+AUDIENCES = ("employee", "intern")
+ROLE_FOR = {"employee": "employee", "intern": "intern"}      # the only place a role is chosen
 MAX_PER_FORM = 5000
 FIELD_STATES = ("required", "optional", "hidden")
 
@@ -63,14 +63,23 @@ FIELDS: dict[str, list[FieldSpec]] = {
         _emp("joining_date", "date", locked=True),
         _emp("blood_group", "select"),
     ],
-    "student": [
-        FieldSpec("full_name", "Full Name", True, imp.FIELDS[0][3] + ("student name",), "2-120 characters."),
-        FieldSpec("email", "Email Address", True, imp.FIELDS[1][3] + ("student email", "college email"),
+    "intern": [
+        FieldSpec("full_name", "Full Name", True, imp.FIELDS[0][3] + ("intern name",), "2-120 characters."),
+        FieldSpec("email", "Email Address", True, imp.FIELDS[1][3] + ("intern email", "college email"),
                   "Valid e-mail; must be unique.", "email", "required"),
         FieldSpec("phone", "Phone Number", False, imp.FIELDS[2][3], "7-15 digits; + ( ) - and spaces allowed.", "tel"),
-        FieldSpec("program", "Course / Program", True,
+        _emp("department", locked=True),
+        FieldSpec("designation", "Designation", True, imp.FIELDS[[x[0] for x in imp.FIELDS].index("designation")][3],
+                  "For example Software Engineering Intern (2-120 characters).", "text", "required"),
+        FieldSpec("joining_date", "Date of Joining", True,
+                  ("date of joining", "joining date", "doj", "internship start", "start date", "joined on"),
+                  "DD/MM/YYYY.", "date", "required"),
+        FieldSpec("end_date", "Internship End Date", False,
+                  ("internship end date", "end date", "internship end", "completion date", "last day", "end on"),
+                  "DD/MM/YYYY; on or after the date of joining.", "date", "required"),
+        FieldSpec("program", "Course / Program", False,
                   ("course", "program", "programme", "course name", "degree", "stream", "course program",
-                   "course programme", "specialisation", "specialization"), "2-120 characters.", "text", "required"),
+                   "course programme", "specialisation", "specialization"), "2-120 characters.", "text", "hidden"),
         FieldSpec("batch", "Batch / Year", False,
                   ("batch", "year", "batch year", "academic year", "semester", "class year", "section", "intake"),
                   "For example 2026 or 2nd year."),
@@ -78,9 +87,10 @@ FIELDS: dict[str, list[FieldSpec]] = {
                   ("college", "institution", "school", "university", "institute", "college institution",
                    "college name", "school name"), "2-160 characters."),
         FieldSpec("roll_number", "Roll Number", False,
-                  ("roll number", "roll no", "student id", "registration number", "reg no", "registration no",
+                  ("roll number", "roll no", "intern id", "registration number", "reg no", "registration no",
                    "enrollment number", "enrolment number", "admission number", "usn", "hall ticket"),
                   "Letters, digits, '/', '-' (up to 40)."),
+        _emp("blood_group", "select"),
     ],
 }
 # The photo is a file, not a text value: it is configured like a field but stored on the submission itself.
@@ -134,6 +144,8 @@ def visible_fields(form: CollectionForm, branches: list[str] | None = None) -> l
                      help="Optional. Kept confidential: never shown on your public profile or ID card.")
         if f.key == "joining_date":
             d.update(help="Your first working day. Pick it from the calendar or type DD/MM/YYYY.")
+        if f.key == "end_date":
+            d.update(help="Last day of your internship. Pick it from the calendar or type DD/MM/YYYY.")
         out.append(d)
     return out
 
@@ -189,6 +201,10 @@ def form_state(form: CollectionForm, received: int, now) -> tuple[bool, str | No
 
 
 # --------------------------------------------------------------------------- values
+def _iso(d):
+    return d.isoformat() if d else None
+
+
 def normalise(audience: str, raw: dict, cfg: dict, branches: list[str] | None = None) -> tuple[dict, list[dict]]:
     """Clean every value. Returns (values, errors[{field, message}]). Hidden fields are dropped.
 
@@ -227,7 +243,14 @@ def normalise(audience: str, raw: dict, cfg: dict, branches: list[str] | None = 
         run("full_name", name)
         run("email", lambda: normalize_email(raw["email"], required=True))
         run("phone", lambda: imp.parse_phone(raw["phone"]))
-        run("program", lambda: imp._text(raw["program"], "Course / Program", 2, 120, True))
+        run("department", lambda: imp._text(raw["department"], "Department", 2, 120, False))
+        run("designation", lambda: imp._text(raw["designation"], "Designation", 2, 120, False))
+        run("joining_date", lambda: _iso(imp.parse_date(raw["joining_date"])))
+        run("end_date", lambda: _iso(imp.parse_date(raw["end_date"])))
+        run("blood_group", lambda: imp.parse_blood_group(raw["blood_group"]))
+        if vals.get("joining_date") and vals.get("end_date") and vals["end_date"] < vals["joining_date"]:
+            errors.append({"field": "end_date", "message": "The internship end date is before the date of joining."})
+        run("program", lambda: imp._text(raw["program"], "Course / Program", 2, 120, False))
         run("batch", lambda: imp._text(raw["batch"], "Batch / Year", 1, 60, False))
         run("institution", lambda: imp._text(raw["institution"], "College / Institution", 2, 160, False))
         run("roll_number", roll)
@@ -294,8 +317,8 @@ def find_duplicates(db: Session, audience: str, vals: dict, *, exclude_id: int |
             flags.append({"kind": "account", "message": f"An account ({u.role}) with this e-mail already exists."})
         elif db.scalar(select(Employee.id).where(func.lower(Employee.work_email) == email)):
             flags.append({"kind": "employee", "message": "An employee record with this e-mail already exists."})
-    if roll and db.scalar(select(StudentProfile.id).where(StudentProfile.roll_number == roll)):
-        flags.append({"kind": "student", "message": f"A student with roll number {roll} is already registered."})
+    if roll and db.scalar(select(InternProfile.id).where(InternProfile.roll_number == roll)):
+        flags.append({"kind": "intern", "message": f"An intern with roll number {roll} is already registered."})
     return flags
 
 
@@ -383,7 +406,7 @@ def template(audience: str) -> tuple[list[str], list[list[str]]]:
     heads = [f.label for f in FIELDS[audience]]
     instructions = [[f.label, "Mandatory" if f.locked else "Optional", f.help, ", ".join(f.aliases[:5])]
                     for f in FIELDS[audience]]
-    who = "employee" if audience == "employee" else "student"
+    who = "employee" if audience == "employee" else "intern"
     instructions += [["", "", "", ""],
                      ["Notes", "", f"One {who} per row. Do not add passwords - a temporary password is issued after "
                                    "an administrator approves the details.", ""],
@@ -408,9 +431,9 @@ def blockers(db: Session, sub: FormSubmission) -> tuple[dict, list[str]]:
                 func.lower(Employee.work_email) == email.lower())):
             out.append("An employee with this e-mail already exists. Use Bulk import → Update / Link account "
                        "for existing employees.")
-    if form.audience == "student" and vals.get("roll_number") and db.scalar(
-            select(StudentProfile.id).where(StudentProfile.roll_number == vals["roll_number"])):
-        out.append(f"A student with roll number {vals['roll_number']} is already registered.")
+    if form.audience == "intern" and vals.get("roll_number") and db.scalar(
+            select(InternProfile.id).where(InternProfile.roll_number == vals["roll_number"])):
+        out.append(f"An intern with roll number {vals['roll_number']} is already registered.")
     return vals, out
 
 
@@ -421,7 +444,7 @@ def approve(db: Session, subs: list[FormSubmission], admin: User, cleanup: list[
     others still go through. Returns per-submission results; temporary passwords appear only here.
     """
     taken = {u.lower() for u in db.scalars(select(User.username))}
-    used_codes: dict[str, set[str]] = {"employee": set(), "student": set()}
+    used_codes: dict[str, set[str]] = {"employee": set(), "intern": set()}
     emails_now: set[str] = set()
     results, plan = [], []
     for sub in subs:
@@ -478,15 +501,19 @@ def approve(db: Session, subs: list[FormSubmission], admin: User, cleanup: list[
             db.flush()
             sub.employee_id = e.id
         else:
-            s = StudentProfile(user_id=user.id, student_code=code, full_name=vals["full_name"],
-                               program=vals["program"], batch=vals.get("batch"), institution=vals.get("institution"),
-                               roll_number=vals.get("roll_number"), phone=vals.get("phone"),
-                               show_photo_public=bool(sub.photo_public))
+            s = InternProfile(user_id=user.id, intern_code=code, full_name=vals["full_name"],
+                               program=vals.get("program") or "", batch=vals.get("batch"),
+                               institution=vals.get("institution"), roll_number=vals.get("roll_number"),
+                               phone=vals.get("phone"), department=vals.get("department"),
+                               designation=vals.get("designation"),
+                               joined_on=date.fromisoformat(vals["joining_date"]) if vals.get("joining_date") else None,
+                               end_on=date.fromisoformat(vals["end_date"]) if vals.get("end_date") else None,
+                               blood_group=vals.get("blood_group"), show_photo_public=bool(sub.photo_public))
             if sub.photo_path:
-                s.photo_path = photos.publish(sub.photo_path, "students")
+                s.photo_path = photos.publish(sub.photo_path, "interns")
             db.add(s)
             db.flush()
-            sub.student_id = s.id
+            sub.intern_id = s.id
         if sub.photo_path and cleanup is not None:
             cleanup.append(sub.photo_path)         # private copy: deleted by the caller after commit
         sub.photo_path = None
@@ -498,7 +525,7 @@ def approve(db: Session, subs: list[FormSubmission], admin: User, cleanup: list[
         sub.reviewed_at = imp_now()
         out = {**base, "status": "approved", "role": user.role, "code": code, "username": uname, "user_id": user.id,
                "submission_id": sub.id, "credential_method": "temporary_password" if pw else "activation",
-               "message": f"{'Employee' if audience == 'employee' else 'Student'} account and QR identity created"}
+               "message": f"{'Employee' if audience == 'employee' else 'Intern'} account and QR identity created"}
         if pw:
             out["temp_password"] = pw
         results.append(out)
@@ -523,19 +550,20 @@ def identities(db: Session, form: CollectionForm, ids: list[int] | None = None):
         emp_ids = [s.employee_id for s in subs if s.employee_id]
         return list(db.scalars(select(Employee).where(Employee.id.in_(emp_ids or [-1]))
                                .order_by(Employee.employee_code))), "e"
-    stu_ids = [s.student_id for s in subs if s.student_id]
+    stu_ids = [s.intern_id for s in subs if s.intern_id]
     out = []
-    for p in db.scalars(select(StudentProfile).where(StudentProfile.id.in_(stu_ids or [-1]))
-                        .order_by(StudentProfile.student_code)):
-        out.append(student_card(p))
+    for p in db.scalars(select(InternProfile).where(InternProfile.id.in_(stu_ids or [-1]))
+                        .order_by(InternProfile.intern_code)):
+        out.append(intern_card(p))
     return out, "s"
 
 
-def student_card(p: StudentProfile) -> SimpleNamespace:
-    """Adapter so the employee ID-card renderer can draw a student card."""
-    return SimpleNamespace(employee_code=p.student_code, full_name=p.full_name, designation=p.program,
-                           department=" · ".join(x for x in (p.batch, p.institution) if x) or "Student",
-                           photo_path=p.photo_path, qr_token=p.qr_token)
+def intern_card(p: InternProfile) -> SimpleNamespace:
+    """Adapter so the ID-card renderer can draw an intern card (emerald theme)."""
+    dept = p.department or " · ".join(x for x in (p.batch, p.institution) if x) or "Internship"
+    return SimpleNamespace(employee_code=p.intern_code, full_name=p.full_name,
+                           designation=p.designation or p.program or "Intern", department=dept,
+                           joined_on=p.joined_on, end_on=p.end_on, photo_path=p.photo_path, qr_token=p.qr_token)
 
 
 # --------------------------------------------------------------------------- throttle (public submissions)

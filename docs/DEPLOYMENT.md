@@ -79,7 +79,7 @@ API (HTTPS). Without these, `MAIL_PROVIDER=none`: approvals work and e-mails are
 See [EMAIL_SETUP.md](EMAIL_SETUP.md).
 
 ## Trial phase (dummy data)
-The cloud database holds only generated dummy data. The demo accounts (`admin`, `employee`, `trainer`, `student`) use a
+The cloud database holds only generated dummy data. The demo accounts (`admin`, `employee`, `trainer`, `intern`) use a
 long random password from the Keychain, not `Demo12345`. Production refuses to start if an admin still uses
 `Demo12345`, and the login page never shows demo accounts in production.
 
@@ -90,7 +90,7 @@ long random password from the Keychain, not `Demo12345`. Production refuses to s
 4. Set `SEED_DEMO_DATA=false` and remove `DEMO_PASSWORD`, then reset the real admin passwords.
 
 QR tokens are copied unchanged. Every QR printed from the local app encodes a LAN address (`http://<wifi-ip>:5173/…`),
-so after the move **all printed employee ID cards, student QRs and meeting-room door QRs must be reprinted**: re-download
+so after the move **all printed employee ID cards, intern QRs and meeting-room door QRs must be reprinted**: re-download
 them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 
 ## Backups

@@ -1,4 +1,4 @@
-// Adaptive QR answer layout for projected assessments (classroom projectors, students far from the screen).
+// Adaptive QR answer layout for projected assessments (classroom projectors, interns far from the screen).
 //
 // Priorities, in order:
 //   1. Scan safety - every QR has the same size (>= a scannable minimum), a quiet zone, and the codes are as far

@@ -71,16 +71,16 @@ def test_users_table_rebuilt_for_tech_support(tmp_path):
     with eng.begin() as c:
         c.exec_driver_sql("CREATE TABLE users (id INTEGER NOT NULL, username VARCHAR(64) NOT NULL, role VARCHAR(16) "
                           "NOT NULL, PRIMARY KEY (id), CONSTRAINT ck_user_role CHECK (role IN "
-                          "('admin','employee','trainer','student')))")
+                          "('admin','employee','trainer','intern')))")
         c.exec_driver_sql("CREATE UNIQUE INDEX ix_users_username ON users (username)")
         c.exec_driver_sql("CREATE TABLE notes (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id))")
-        c.exec_driver_sql("INSERT INTO users VALUES (1,'a','admin'),(2,'s','student')")
+        c.exec_driver_sql("INSERT INTO users VALUES (1,'a','admin'),(2,'s','intern')")
         c.exec_driver_sql("INSERT INTO notes VALUES (1, 2)")
     assert upgrade_user_roles(eng) is True
     assert upgrade_user_roles(eng) is False                          # idempotent
     with eng.begin() as c:
         assert c.exec_driver_sql("SELECT id, username, role FROM users ORDER BY id").fetchall() == \
-            [(1, "a", "admin"), (2, "s", "student")]
+            [(1, "a", "admin"), (2, "s", "intern")]
         c.exec_driver_sql("INSERT INTO users VALUES (3,'t','tech_support')")
         assert c.exec_driver_sql("PRAGMA foreign_key_check").fetchall() == []
         assert "ix_users_username" in [r[1] for r in c.exec_driver_sql("PRAGMA index_list(users)")]
@@ -122,15 +122,15 @@ def test_tech_support_permissions(client, tech):
     assert client.put("/api/company", headers=tech, json={}).status_code in (403, 422)
 
 
-def test_tickets_for_every_role_are_routed(client, admin, employee, trainer, student, tech):
+def test_tickets_for_every_role_are_routed(client, admin, employee, trainer, intern, tech):
     with _db() as db:
         a = db.scalar(select(Assessment).join(User, User.id == Assessment.created_by)
                       .where(User.username == "trainer", Assessment.status != "draft"))
     t_emp = _ticket(client, employee, "Attendance correction", "My attendance shows absent but I checked in at 10:05.")
     assert t_emp["team"] == "admin" and t_emp["category"] == "attendance" and t_emp["assignee"]["role"] == "admin"
-    t_stu = _ticket(client, student, "Marks look wrong", f"My score in {a.title} is wrong for question 2.")
+    t_stu = _ticket(client, intern, "Marks look wrong", f"My score in {a.title} is wrong for question 2.")
     assert t_stu["team"] == "trainer" and t_stu["assignee"]["role"] == "trainer"
-    t_stu2 = _ticket(client, student, "Timer issue", "The countdown said time up early.", related_assessment_id=a.id)
+    t_stu2 = _ticket(client, intern, "Timer issue", "The countdown said time up early.", related_assessment_id=a.id)
     assert t_stu2["assignee"]["name"] == t_stu["assignee"]["name"]
     t_tr = _ticket(client, trainer, "Room booking conflict", "Booking says already booked for room 101.")
     assert t_tr["team"] == "admin" and t_tr["category"] == "booking"
@@ -141,11 +141,11 @@ def test_tickets_for_every_role_are_routed(client, admin, employee, trainer, stu
     assert t_emp["number"].startswith("TKT-") and t_emp["diagnostics"]["app_version"]
 
 
-def test_general_question_answered_by_assistant_then_admin(client, student):
-    t = _ticket(client, student, "How do I", "Where can I see the list of things in the menu?")
+def test_general_question_answered_by_assistant_then_admin(client, intern):
+    t = _ticket(client, intern, "How do I", "Where can I see the list of things in the menu?")
     assert t["team"] == "ai" and t["status"] == "waiting_user"
     assert any("AI Support Assistant" in m["body"] for m in t["messages"])
-    r = client.post(f"/api/support/tickets/{t['id']}/messages", headers=student, json={"body": "Still need help"})
+    r = client.post(f"/api/support/tickets/{t['id']}/messages", headers=intern, json={"body": "Still need help"})
     t2 = r.json()
     assert t2["team"] == "admin" and t2["assignee"]["role"] == "admin" and t2["status"] == "assigned"
 
@@ -161,8 +161,8 @@ def test_idempotent_ticket_creation(client, employee):
                                                                    "abc12345-click")) == 1
 
 
-def test_ticket_spam_limit(client, student):
-    codes = [client.post("/api/support/tickets", headers=student, json={"subject": f"Spam {i}",
+def test_ticket_spam_limit(client, intern):
+    codes = [client.post("/api/support/tickets", headers=intern, json={"subject": f"Spam {i}",
              "description": "spam spam spam"}).status_code for i in range(12)]
     assert codes.count(201) == 10 and codes[-1] == 429
 
@@ -173,14 +173,14 @@ def test_passwords_are_scrubbed_from_ticket_text(client, employee):
 
 
 # --------------------------------------------------------------------------- access control & conversation
-def test_unauthorised_ticket_access(client, admin, employee, student, trainer, tech):
+def test_unauthorised_ticket_access(client, admin, employee, intern, trainer, tech):
     t = _ticket(client, employee, "Department wrong", "My department is wrong on my profile.")
     tid = t["id"]
-    assert client.get(f"/api/support/tickets/{tid}", headers=student).status_code == 404
+    assert client.get(f"/api/support/tickets/{tid}", headers=intern).status_code == 404
     assert client.get(f"/api/support/tickets/{tid}", headers=trainer).status_code == 404
     assert client.get(f"/api/support/tickets/{tid}", headers=tech).status_code == 404       # not technical
-    assert client.post(f"/api/support/tickets/{tid}/messages", headers=student, json={"body": "hi"}).status_code == 404
-    assert all(x["id"] != tid for x in client.get("/api/support/tickets", headers=student).json())
+    assert client.post(f"/api/support/tickets/{tid}/messages", headers=intern, json={"body": "hi"}).status_code == 404
+    assert all(x["id"] != tid for x in client.get("/api/support/tickets", headers=intern).json())
     # staff private note is hidden from the requester
     client.post(f"/api/support/tickets/{tid}/messages", headers=admin, json={"body": "Check HR file", "internal": True})
     r = client.post(f"/api/support/tickets/{tid}/messages", headers=employee, json={"body": "x", "internal": True})
@@ -255,7 +255,7 @@ def test_assignment_override_escalation_and_take(client, admin, employee, tech, 
 
 
 # --------------------------------------------------------------------------- screenshots
-def test_screenshot_validation_privacy_and_access(client, employee, student, admin):
+def test_screenshot_validation_privacy_and_access(client, employee, intern, admin):
     from app.config import get_settings
     t = _ticket(client, employee, "Screenshot", "Attaching a screenshot of the error page.")
     raw = _png()
@@ -267,7 +267,7 @@ def test_screenshot_validation_privacy_and_access(client, employee, student, adm
     img = client.get(att["url"], headers=employee)
     assert img.status_code == 200 and img.content[:8] == b"\x89PNG\r\n\x1a\n"
     assert b"owner@example.com" not in img.content and b"tEXt" not in img.content      # metadata removed
-    assert client.get(att["url"], headers=student).status_code == 404
+    assert client.get(att["url"], headers=intern).status_code == 404
     assert client.get(att["url"], headers=admin).status_code == 200
     files = list((get_settings().private_upload_path / "support").glob("*.png"))
     assert files and not list(get_settings().upload_path.rglob("*support*"))
@@ -277,7 +277,7 @@ def test_screenshot_validation_privacy_and_access(client, employee, student, adm
     big = client.post(f"/api/support/tickets/{t['id']}/attachments", headers=employee,
                       files={"file": ("big.png", b"\x89PNG" + b"0" * (5 * 1024 * 1024 + 10), "image/png")})
     assert big.status_code == 413
-    other = client.post(f"/api/support/tickets/{t['id']}/attachments", headers=student,
+    other = client.post(f"/api/support/tickets/{t['id']}/attachments", headers=intern,
                         files={"file": ("x.png", _png(), "image/png")})
     assert other.status_code == 404
 
@@ -340,8 +340,8 @@ def test_error_recorded_to_file_when_database_is_down_then_imported(tmp_path):
         assert monitoring.import_pending(db) == 0
 
 
-def test_frontend_errors_render_network_dedupe_and_recovery(client, student):
-    r = client.post("/api/support/client-errors", headers=student, json={
+def test_frontend_errors_render_network_dedupe_and_recovery(client, intern):
+    r = client.post("/api/support/client-errors", headers=intern, json={
         "kind": "render", "message": "TypeError: x is undefined", "component_stack": "at Profile\nat AppShell",
         "page": "/profile", "app_version": "2.2.0"})
     assert r.json()["incident"]                                    # render failures open an incident at once
@@ -478,10 +478,10 @@ def test_assistant_uses_gemini_fallback_chain_and_sanitizes(client, employee, fa
     assert ai.OUTCOME["last_model"] == "gemini-test-b"
 
 
-def test_assistant_falls_back_to_guides_when_ai_fails(client, student, fake_gemini):
+def test_assistant_falls_back_to_guides_when_ai_fails(client, intern, fake_gemini):
     _, state = fake_gemini
     state["fail_all"] = True
-    r = client.post("/api/help/assistant", headers=student, json={"messages": [
+    r = client.post("/api/help/assistant", headers=intern, json={"messages": [
         {"role": "user", "content": "The QR code will not scan, the box turns red"}]})
     d = r.json()
     assert d["source"] == "guides" and d["steps"] and "not available right now" in d["notes"][0]
@@ -751,16 +751,16 @@ def test_admin_stats_come_from_records_and_export(client, admin, employee):
     assert client.get("/api/support/export.csv", headers=employee).status_code == 403
 
 
-def test_feedback_and_feature_requests(client, admin, student):
-    r = client.post("/api/support/feedback", headers=student, json={"kind": "feature", "module": "assessments",
+def test_feedback_and_feature_requests(client, admin, intern):
+    r = client.post("/api/support/feedback", headers=intern, json={"kind": "feature", "module": "assessments",
                                                                     "message": "Please add a practice mode."})
     assert r.status_code == 201
     fb = client.get("/api/support/feedback", headers=admin).json()
     assert fb["items"][0]["message"] == "Please add a practice mode." and fb["recurring"]
     client.patch(f"/api/support/feedback/{r.json()['id']}", headers=admin, json={"status": "planned",
                                                                                  "admin_note": "Next release"})
-    assert client.get("/api/support/feedback/mine", headers=student).json()[0]["status"] == "planned"
-    assert client.get("/api/support/feedback", headers=student).status_code == 403
+    assert client.get("/api/support/feedback/mine", headers=intern).json()[0]["status"] == "planned"
+    assert client.get("/api/support/feedback", headers=intern).status_code == 403
 
 
 def test_sign_in_page_help_and_account_request(client, admin):
@@ -784,8 +784,8 @@ def test_sign_in_page_help_and_account_request(client, admin):
     assert any(t["source"] == "login" and t["requester"]["role"] == "guest" for t in tickets)
 
 
-def test_help_articles_are_role_specific(client, student, admin):
-    s = {a["id"] for a in client.get("/api/help/articles", headers=student).json()}
+def test_help_articles_are_role_specific(client, intern, admin):
+    s = {a["id"] for a in client.get("/api/help/articles", headers=intern).json()}
     a = {a["id"] for a in client.get("/api/help/articles", headers=admin).json()}
     assert "as-results" in s and "onb-collect" not in s and "onb-collect" in a and "tech-monitor" in a
     found = client.get("/api/help/articles?q=gps location", headers=admin).json()

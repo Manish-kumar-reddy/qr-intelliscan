@@ -86,7 +86,9 @@ SQLITE_TRIGGERS = [
 
 def create_schema() -> None:
     from . import models  # noqa: F401  (register models)
+    from .intern_migration import migrate as migrate_interns
 
+    migrate_interns(engine)          # student -> intern renames; must run before create_all (idempotent)
     Base.metadata.create_all(engine)
     if engine.url.get_backend_name() == "sqlite":
         upgrade_user_roles(engine)
@@ -142,7 +144,7 @@ PG_INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_recovery_events_incident_id ON recovery_events(incident_id)",
     "CREATE INDEX IF NOT EXISTS ix_ticket_attachments_message_id ON ticket_attachments(message_id)",
     "CREATE INDEX IF NOT EXISTS ix_form_submissions_employee_id ON form_submissions(employee_id)",
-    "CREATE INDEX IF NOT EXISTS ix_form_submissions_student_id ON form_submissions(student_id)",
+    "CREATE INDEX IF NOT EXISTS ix_form_submissions_intern_id ON form_submissions(intern_id)",
     "CREATE INDEX IF NOT EXISTS ix_form_submissions_user_id ON form_submissions(user_id)",
     "CREATE INDEX IF NOT EXISTS ix_attendance_records_office_id ON attendance_records(office_id)",
     "CREATE INDEX IF NOT EXISTS ix_ticket_messages_author_id ON ticket_messages(author_id)",
@@ -196,7 +198,9 @@ SQLITE_COLUMN_UPGRADES = {
         ("logo_dark_path", "VARCHAR(255)"), ("icon_path", "VARCHAR(255)"),
         ("show_headcount_public", "BOOLEAN NOT NULL DEFAULT 0"), ("public_sections", "JSON"),
     ],
-    "student_profiles": [("photo_path", "VARCHAR(255)"), ("show_photo_public", "BOOLEAN NOT NULL DEFAULT 1")],
+    "intern_profiles": [("photo_path", "VARCHAR(255)"), ("show_photo_public", "BOOLEAN NOT NULL DEFAULT 1"),
+                        ("department", "VARCHAR(120)"), ("designation", "VARCHAR(120)"), ("joined_on", "DATE"),
+                        ("end_on", "DATE"), ("blood_group", "VARCHAR(24)")],
     "form_submissions": [("photo_path", "VARCHAR(255)"), ("photo_public", "BOOLEAN NOT NULL DEFAULT 1")],
     "assessments": [("delivery", "VARCHAR(16) NOT NULL DEFAULT 'self_paced'"), ("series_id", "INTEGER"),
                     ("session_no", "INTEGER NOT NULL DEFAULT 1"), ("session_label", "VARCHAR(120)"),

@@ -13,7 +13,7 @@ const MODE = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 
 
 export default function Assessments() {
   const { user } = useAuth()
-  return user.role === 'student' ? <StudentList /> : <TrainerList />
+  return user.role === 'intern' ? <InternList /> : <TrainerList />
 }
 
 function TrainerList() {
@@ -26,7 +26,7 @@ function TrainerList() {
   const count = (s) => (data || []).filter((a) => a.state === s).length
   return (
     <>
-      <PageHeader title="Assessments" description="Create questions manually with AI-generated distractors, or generate full assessments with AI. Students answer by scanning option QR codes."
+      <PageHeader title="Assessments" description="Create questions manually with AI-generated distractors, or generate full assessments with AI. Interns answer by scanning option QR codes."
         actions={<><Button variant="ghost" icon={KeyRound} onClick={() => navigate('/assessments/rescans')}>Rescan requests{pending.data?.pending ? <Badge tone="amber" className="ml-1">{pending.data.pending}</Badge> : null}</Button><Button variant="secondary" icon={Wand2} onClick={() => navigate('/assessments/new?mode=ai')}>Generate with AI</Button><Button icon={PlusCircle} onClick={() => navigate('/assessments/new')}>New assessment</Button></>} />
       <Card>
         <div className="border-b border-line p-3">
@@ -39,7 +39,7 @@ function TrainerList() {
             { key: 'title', header: 'Assessment', cell: (a) => <div><p className="flex flex-wrap items-center gap-1.5 font-medium">{a.title}<SessionBadge a={a} /></p><p className="text-xs text-muted">{a.topic || '—'} · {plural(a.question_count, 'question')}{a.delivery === 'live' && a.live_progress?.started > 0 && a.state !== 'ended' && ` · ${a.live_progress.ended}/${a.live_progress.total} run`}</p></div> },
             { key: 'state', header: 'Status', cell: (a) => <AssessmentState state={a.state} /> },
             { key: 'creation_mode', header: 'Mode', className: 'hidden md:table-cell', cell: (a) => <Badge tone={MODE[a.creation_mode]?.tone}>{MODE[a.creation_mode]?.label}</Badge> },
-            { key: 'participant_count', header: 'Students', cell: (a) => <span className="tabular">{a.participant_count}</span> },
+            { key: 'participant_count', header: 'Interns', cell: (a) => <span className="tabular">{a.participant_count}</span> },
             { key: 'accuracy', header: 'Accuracy', className: 'hidden sm:table-cell', cell: (a) => (a.accuracy === null ? <span className="text-faint">—</span> : <div className="flex w-28 items-center gap-2"><Progress value={a.accuracy} tone={a.accuracy >= 70 ? 'green' : a.accuracy >= 40 ? 'amber' : 'red'} /><span className="text-xs tabular">{pct(a.accuracy)}</span></div>) },
             { key: 'starts_at', header: 'Window', className: 'hidden lg:table-cell', cell: (a) => <span className="text-xs text-muted">{a.starts_at ? fmtDateTime(a.starts_at) : 'Immediately'}{a.ends_at && ` → ${fmtDateTime(a.ends_at)}`}</span> },
             { key: 'results_released', header: 'Results', className: 'hidden lg:table-cell', cell: (a) => (a.results_released ? <Badge tone="green">Released</Badge> : <Badge>Hidden</Badge>) },
@@ -50,7 +50,7 @@ function TrainerList() {
   )
 }
 
-function StudentList() {
+function InternList() {
   const navigate = useNavigate()
   const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })
   if (error) return <ErrorState error={error} onRetry={reload} />

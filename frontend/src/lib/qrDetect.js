@@ -2,7 +2,7 @@
 //
 // jsQR decodes one code per pass, so after each hit the code's area is painted white and the region is decoded
 // again. This reveals whether more than one QR code sits inside the scanner's targeting box - in which case the
-// scanner refuses to submit and asks the student to aim at a single code.
+// scanner refuses to submit and asks the intern to aim at a single code.
 import jsQR from 'jsqr'
 
 /**

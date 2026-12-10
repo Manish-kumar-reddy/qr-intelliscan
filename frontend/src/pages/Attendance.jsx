@@ -19,7 +19,9 @@ import { toast } from 'sonner'
 
 export default function Attendance() {
   const { user } = useAuth()
-  return user.role === 'admin' ? <AdminAttendance /> : <EmployeeAttendance />
+  if (user.role === 'admin') return <AdminAttendance />
+  if (user.role === 'intern') return <SelfAttendance base="/api/intern-attendance" who="intern" />
+  return <SelfAttendance />
 }
 
 /* ===================================================================== Employee */
@@ -34,11 +36,12 @@ function getPosition() {
   })
 }
 
-function EmployeeAttendance() {
-  const today = useApi('/api/attendance/me/today', { interval: 30000 })
+/** Own attendance (check in, today, calendar, history) for employees (default) or interns (separate API and schedule). */
+export function SelfAttendance({ base = '/api/attendance', who = 'employee' }) {
+  const today = useApi(`${base}/me/today`, { interval: 30000 })
   const [month, setMonth] = useState(() => todayISO().slice(0, 7))
-  const cal = useApi('/api/attendance/me/month', { params: { month } })
-  const history = useApi('/api/attendance/me/history')
+  const cal = useApi(`${base}/me/month`, { params: { month } })
+  const history = useApi(`${base}/me/history`)
   const [phase, setPhase] = useState('scan') // scan | locating | submitting | result
   const [result, setResult] = useState(null)
 
@@ -47,7 +50,7 @@ function EmployeeAttendance() {
     const loc = await getPosition()
     setPhase('submitting')
     try {
-      const r = await api('/api/attendance/scan', { method: 'POST', body: { qr_payload: payload, ...(loc.error ? { location_error: loc.error } : loc) } })
+      const r = await api(`${base}/scan`, { method: 'POST', body: { qr_payload: payload, ...(loc.error ? { location_error: loc.error } : loc) } })
       setResult({ ok: true, ...r })
       today.setData(r.today)
       cal.reload(true); history.reload(true)
@@ -62,16 +65,16 @@ function EmployeeAttendance() {
 
   return (
     <>
-      <PageHeader title="Attendance" description="Scan your own employee ID QR during each window. Location is verified against the office geofence using server time." />
+      <PageHeader title="Attendance" description={`Scan your own ${who} ID QR during each window. Location is verified against the office geofence using server time.`} />
       <div className="grid gap-4 xl:grid-cols-5">
         <Card className="xl:col-span-2">
-          <CardHeader title="Check in" description={t?.current_window ? `${t.current_window.label} window is open` : 'Attendance windows: 10:00, 14:00 and 17:30 IST'} icon={ScanLine} />
+          <CardHeader title="Check in" description={t?.current_window ? `${t.current_window.label} window is open` : t ? `Attendance windows: ${t.checkpoints.map((c) => c.start).join(', ')} IST` : ' '} icon={ScanLine} />
           <CardBody>
             <AnimatePresence mode="wait">
               {phase === 'scan' && (
                 <motion.div key="scan" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   {t && !t.current_window && <Callout tone="gray" icon={Clock3} className="mb-3">No window is open right now. {t.next_window && <>Next: <b>{t.next_window.label}</b> at {fmtDateTime(t.next_window.opens_at)}.</>} You can still scan — the server will confirm.</Callout>}
-                  <QrScanner onResult={onScan} hint="Scan the QR on your own employee ID card" />
+                  <QrScanner onResult={onScan} hint={`Scan the QR on your own ${who} ID card`} />
                   <p className="mt-3 flex items-start gap-2 text-xs text-muted"><MapPin className="mt-0.5 size-3.5 shrink-0" />Your browser will ask for location permission after scanning.</p>
                 </motion.div>
               )}
@@ -122,9 +125,9 @@ function EmployeeAttendance() {
           </Card>
           <Card>
             <CardHeader title="Monthly calendar" icon={CalendarDays}
-              description={cal.data?.summary.percentage !== undefined ? `${pct(cal.data.summary.percentage)} attendance · ${cal.data.summary.full} full · ${cal.data.summary.partial} partial · ${cal.data.summary.absent} absent` : ' '}
+              description={cal.data?.summary.percentage !== undefined ? `${pct(cal.data.summary.percentage)} attendance · ${cal.data.summary.full} full · ${cal.data.summary.partial} partial · ${cal.data.summary.absent} absent${cal.data.summary.missed_checkpoints !== undefined ? ` · ${cal.data.summary.missed_checkpoints} missed checkpoints` : ''}` : ' '}
               action={<div className="flex items-center gap-1"><Button variant="ghost" size="icon-sm" onClick={() => shiftMonth(-1)} aria-label="Previous month"><ChevronLeft className="size-4" /></Button><span className="w-24 text-center text-[13px] font-medium">{fmtPlainDate(month + '-01', { month: 'short', year: 'numeric' })}</span><Button variant="ghost" size="icon-sm" onClick={() => shiftMonth(1)} disabled={month >= todayISO().slice(0, 7)} aria-label="Next month"><ChevronRight className="size-4" /></Button></div>} />
-            <CardBody>{cal.data ? <MonthCalendar days={cal.data.days} /> : <Skeleton className="h-56" />}</CardBody>
+            <CardBody>{cal.data ? <MonthCalendar days={cal.data.days} required={t?.required || 3} /> : <Skeleton className="h-56" />}</CardBody>
           </Card>
         </div>
       </div>
@@ -148,9 +151,9 @@ function EmployeeAttendance() {
 
 const CAL_CLS = {
   full: 'bg-emerald-500 text-white', partial: 'bg-amber-400 text-amber-950', absent: 'bg-rose-500/90 text-white', in_progress: 'bg-brand-500 text-white',
-  pending: 'bg-subtle text-muted ring-1 ring-brand-300', non_working: 'text-faint', upcoming: 'text-faint', not_joined: 'text-faint',
+  pending: 'bg-subtle text-muted ring-1 ring-brand-300', non_working: 'text-faint', upcoming: 'text-faint', not_joined: 'text-faint', ended: 'text-faint',
 }
-export function MonthCalendar({ days }) {
+export function MonthCalendar({ days, required = 3 }) {
   const first = new Date(days[0].date + 'T00:00:00Z').getUTCDay()
   const pad = (first + 6) % 7 // Monday first
   return (
@@ -159,10 +162,10 @@ export function MonthCalendar({ days }) {
       <div className="mt-1.5 grid grid-cols-7 gap-1.5">
         {[...Array(pad)].map((_, i) => <span key={'p' + i} />)}
         {days.map((d) => (
-          <div key={d.date} title={`${d.date}: ${DAY_STATUS[d.status]?.label} (${d.checkpoints}/3)`}
+          <div key={d.date} title={`${d.date}: ${DAY_STATUS[d.status]?.label || d.status} (${d.checkpoints}/${required})`}
             className={cn('flex aspect-square flex-col items-center justify-center rounded-lg text-[13px] font-medium tabular transition', CAL_CLS[d.status] || 'text-faint')}>
             {Number(d.date.slice(8))}
-            {['full', 'partial', 'in_progress'].includes(d.status) && <span className="text-[9px] opacity-80">{d.checkpoints}/3</span>}
+            {['full', 'partial', 'in_progress'].includes(d.status) && <span className="text-[9px] opacity-80">{d.checkpoints}/{required}</span>}
           </div>
         ))}
       </div>
@@ -254,7 +257,7 @@ function AdminAttendance() {
               columns={[
                 { key: 'full_name', header: 'Employee', cell: (r) => <div><p className="font-medium">{r.full_name}</p><p className="text-xs text-muted">{r.employee_code} · {r.department}</p></div> },
                 ...(s?.windows || []).map((w) => ({ key: w.key, header: `${w.label}`, sortValue: (r) => r.checkpoints[w.key]?.scanned_at || '', cell: (r) => cp(r, w.key) })),
-                { key: 'count', header: 'Scans', cell: (r) => <span className="tabular">{r.count}/3</span> },
+                { key: 'count', header: 'Scans', cell: (r) => <span className="tabular">{r.count}/{s?.windows?.length || 3}</span> },
                 { key: 'status', header: 'Status', cell: (r) => <DayStatus status={r.status} /> },
               ]} />
           )

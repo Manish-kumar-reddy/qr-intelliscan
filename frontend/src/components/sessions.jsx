@@ -19,10 +19,10 @@ export function SessionBadge({ a, className }) {
 
 // --------------------------------------------------------------------------- participants
 const MODES = [
-  { value: 'all', label: 'All students' },
+  { value: 'all', label: 'All interns' },
   { value: 'batches', label: 'Classes' },
   { value: 'programs', label: 'Programmes' },
-  { value: 'students', label: 'Individual students' },
+  { value: 'interns', label: 'Individual interns' },
 ]
 
 /** value: { mode, values } */
@@ -33,13 +33,13 @@ export function AudiencePicker({ value, onChange }) {
   const values = value.values || []
   const toggle = (v) => onChange({ mode, values: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] })
   const list = mode === 'batches' ? opts.data?.batches : mode === 'programs' ? opts.data?.programs : null
-  const students = useMemo(() => (opts.data?.students || []).filter((s) => !q || `${s.full_name} ${s.username} ${s.student_code || ''} ${s.batch || ''}`.toLowerCase().includes(q.toLowerCase())), [opts.data, q])
+  const interns = useMemo(() => (opts.data?.interns || []).filter((s) => !q || `${s.full_name} ${s.username} ${s.intern_code || ''} ${s.batch || ''}`.toLowerCase().includes(q.toLowerCase())), [opts.data, q])
   return (
     <div className="space-y-3">
       <Tabs value={mode} onChange={(m) => onChange({ mode: m, values: [] })} className="w-full flex-wrap [&>button]:flex-1" items={MODES} />
-      {mode === 'all' && <p className="text-[13px] text-muted">Every active student can take this session{opts.data ? ` (${opts.data.students.length} students)` : ''}.</p>}
+      {mode === 'all' && <p className="text-[13px] text-muted">Every active intern can take this session{opts.data ? ` (${opts.data.interns.length} interns)` : ''}.</p>}
       {opts.loading && !opts.data && mode !== 'all' && <Skeleton className="h-24" />}
-      {list && (list.length === 0 ? <Callout tone="amber">No student has a {mode === 'batches' ? 'class (batch)' : 'programme'} recorded yet. Choose individual students instead.</Callout> : (
+      {list && (list.length === 0 ? <Callout tone="amber">No intern has a {mode === 'batches' ? 'class (batch)' : 'programme'} recorded yet. Choose individual interns instead.</Callout> : (
         <div className="flex flex-wrap gap-2">
           {list.map((b) => (
             <button key={b.name} type="button" onClick={() => toggle(b.name)} className={cn('rounded-full border px-3 py-1.5 text-[13px] transition', values.includes(b.name) ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'border-line hover:bg-subtle')}>
@@ -48,14 +48,14 @@ export function AudiencePicker({ value, onChange }) {
           ))}
         </div>
       ))}
-      {mode === 'students' && opts.data && (
+      {mode === 'interns' && opts.data && (
         <div className="space-y-2">
           <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID or class" />
           <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line">
-            {students.length === 0 ? <p className="p-3 text-[13px] text-muted">No students match.</p> : students.map((s) => (
+            {interns.length === 0 ? <p className="p-3 text-[13px] text-muted">No interns match.</p> : interns.map((s) => (
               <label key={s.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-[13px] hover:bg-subtle">
                 <input type="checkbox" className="size-4 accent-brand-600" checked={values.includes(s.id)} onChange={() => toggle(s.id)} />
-                <span className="min-w-0 flex-1 truncate"><b className="font-medium">{s.full_name}</b> <span className="text-muted">{s.student_code || s.username}{s.batch ? ` · ${s.batch}` : ''}</span></span>
+                <span className="min-w-0 flex-1 truncate"><b className="font-medium">{s.full_name}</b> <span className="text-muted">{s.intern_code || s.username}{s.batch ? ` · ${s.batch}` : ''}</span></span>
               </label>
             ))}
           </div>
@@ -177,13 +177,13 @@ export function RescanManager({ assessmentId, compact = false }) {
     <div className="space-y-3">
       <Tabs value={tab} onChange={setTab} items={[{ value: 'pending', label: 'Requests', count: count((g) => g.status === 'pending') }, { value: 'open', label: 'Approved – not used yet', count: count((g) => g.status === 'approved') }, { value: 'history', label: 'History' }]} />
       {r.error ? <Callout tone="red">{r.error.message}</Callout> : !r.data ? <Skeleton className="h-28" /> : rows.length === 0 ? (
-        <EmptyState icon={ShieldCheck} title={tab === 'pending' ? 'No rescan requests' : tab === 'open' ? 'No unused permissions' : 'No rescan history yet'} description={tab === 'pending' ? 'Students can ask for one more scan after submitting a wrong code by mistake.' : undefined} className="py-8" />
+        <EmptyState icon={ShieldCheck} title={tab === 'pending' ? 'No rescan requests' : tab === 'open' ? 'No unused permissions' : 'No rescan history yet'} description={tab === 'pending' ? 'Interns can ask for one more scan after submitting a wrong code by mistake.' : undefined} className="py-8" />
       ) : (
         <div className="divide-y divide-line rounded-xl border border-line">
           {rows.map((g) => (
             <div key={g.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1 text-[13px]">
-                <p className="flex flex-wrap items-center gap-2"><b className="font-medium">{g.student.full_name}</b><span className="text-muted">{g.student.student_code || g.student.username}</span><RescanStatus status={g.status} />{g.origin === 'staff' && <Badge>Granted by staff</Badge>}</p>
+                <p className="flex flex-wrap items-center gap-2"><b className="font-medium">{g.intern.full_name}</b><span className="text-muted">{g.intern.intern_code || g.intern.username}</span><RescanStatus status={g.status} />{g.origin === 'staff' && <Badge>Granted by staff</Badge>}</p>
                 <p className="mt-0.5 text-muted">{!compact && <>{g.assessment.title} · Session {g.assessment.session_no}{g.assessment.session_label ? ` (${g.assessment.session_label})` : ''} · </>}Question {g.question.number} · original answer <b className="text-fg">{g.original ? `${g.original.letter} – ${g.original.text}` : 'none'}</b>{g.replacement && <> → new answer <b className="text-fg">{g.replacement.letter} – {g.replacement.text}</b></>}</p>
                 {g.reason && <p className="mt-1 rounded-lg bg-subtle px-2.5 py-1.5 text-[12.5px]">“{g.reason}”</p>}
                 <p className="mt-1 text-xs text-faint">Requested {relativeTime(g.requested_at)}{g.decided_at && ` · ${g.status === 'rejected' ? 'rejected' : 'approved'} by ${g.decided_by || '—'} ${relativeTime(g.decided_at)}`}{g.window_until && g.status === 'approved' && ` · window until ${fmtDateTime(g.window_until)}`}{g.decision_note && ` · “${g.decision_note}”`}</p>
@@ -210,17 +210,17 @@ function DecideDialog({ d, onClose, onDone }) {
     setBusy(true)
     try {
       await api(`/api/rescans/${g.id}/decide`, { method: 'POST', body: { approve, note: note.trim() || null, window_s: approve ? win : null } })
-      toast.success(approve ? 'Rescan approved' : 'Request rejected', { description: approve ? `${g.student.full_name} may submit one more answer for question ${g.question.number}.` : undefined })
+      toast.success(approve ? 'Rescan approved' : 'Request rejected', { description: approve ? `${g.intern.full_name} may submit one more answer for question ${g.question.number}.` : undefined })
       onDone()
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   return (
     <Dialog open onClose={onClose} size="sm" icon={approve ? CheckCircle2 : X} title={approve ? 'Approve one rescan' : 'Reject request'}
-      description={`${g.student.full_name} · question ${g.question.number}`}
+      description={`${g.intern.full_name} · question ${g.question.number}`}
       footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button variant={approve ? 'primary' : 'danger'} loading={busy} onClick={submit}>{approve ? 'Approve' : 'Reject'}</Button></>}>
       <div className="space-y-4">
         {approve && <>
-          <Callout tone="sky" icon={KeyRound}>The student gets exactly one more confirmed answer for this question. Nobody else’s answers reopen. Their original answer stays in the history.</Callout>
+          <Callout tone="sky" icon={KeyRound}>The intern gets exactly one more confirmed answer for this question. Nobody else’s answers reopen. Their original answer stays in the history.</Callout>
           <Field label="Answer window" hint="Used if the question has already closed; otherwise the permission lasts while the question is open.">
             <Select value={win} onChange={(e) => setWin(Number(e.target.value))}>{WINDOWS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select>
           </Field>
@@ -231,32 +231,32 @@ function DecideDialog({ d, onClose, onDone }) {
   )
 }
 
-/** Directly allow one student to rescan one question (no request needed). */
+/** Directly allow one intern to rescan one question (no request needed). */
 export function GrantRescanDialog({ open, a, onClose, onDone }) {
   const opts = useApi('/api/assessment-audience', { enabled: open })
-  const [studentId, setStudentId] = useState('')
+  const [internId, setInternId] = useState('')
   const [questionId, setQuestionId] = useState('')
   const [win, setWin] = useState(120)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setStudentId(''); setQuestionId(a.questions?.[0]?.id || ''); setWin(120); setNote('') } }, [open, a])
+  useEffect(() => { if (open) { setInternId(''); setQuestionId(a.questions?.[0]?.id || ''); setWin(120); setNote('') } }, [open, a])
   const submit = async () => {
     setBusy(true)
     try {
-      await api('/api/rescans/grant', { method: 'POST', body: { assessment_id: a.id, question_id: Number(questionId), student_id: Number(studentId), window_s: win, note: note.trim() || null } })
+      await api('/api/rescans/grant', { method: 'POST', body: { assessment_id: a.id, question_id: Number(questionId), intern_id: Number(internId), window_s: win, note: note.trim() || null } })
       toast.success('Rescan permission granted')
       onDone?.()
       onClose()
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   return (
-    <Dialog open={open} onClose={onClose} size="md" icon={KeyRound} title="Grant a rescan" description="Let one student submit one more answer for one question in this session."
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!studentId || !questionId} onClick={submit}>Grant permission</Button></>}>
+    <Dialog open={open} onClose={onClose} size="md" icon={KeyRound} title="Grant a rescan" description="Let one intern submit one more answer for one question in this session."
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={!internId || !questionId} onClick={submit}>Grant permission</Button></>}>
       <div className="space-y-4">
-        <Field label="Student">
-          <Select value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-            <option value="">Choose a student…</option>
-            {(opts.data?.students || []).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.student_code || s.username}{s.batch ? ` · ${s.batch}` : ''})</option>)}
+        <Field label="Intern">
+          <Select value={internId} onChange={(e) => setInternId(e.target.value)}>
+            <option value="">Choose an intern…</option>
+            {(opts.data?.interns || []).map((s) => <option key={s.id} value={s.id}>{s.full_name} ({s.intern_code || s.username}{s.batch ? ` · ${s.batch}` : ''})</option>)}
           </Select>
         </Field>
         <Field label="Question">
@@ -273,7 +273,7 @@ export function GrantRescanDialog({ open, a, onClose, onDone }) {
   )
 }
 
-// --------------------------------------------------------------------------- rescans (student)
+// --------------------------------------------------------------------------- rescans (intern)
 export function RequestRescanDialog({ open, question, onClose, onDone }) {
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)

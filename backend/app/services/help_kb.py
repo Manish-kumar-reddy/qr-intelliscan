@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-ALL = ("admin", "employee", "trainer", "student", "tech_support")
+ALL = ("admin", "employee", "trainer", "intern", "tech_support")
 STAFF = ("admin", "tech_support")
 
 
@@ -114,11 +114,11 @@ ARTICLES: list[Article] = [
        "The camera needs HTTPS when the app is opened from another device."),
       ("scan", "camera", "qr", "not scanning", "red box", "blurry")),
     # ------------------------------------------------------------------ assessments & timers
-    A("as-first-final", "Can I change my answer?", "assessments", "faq", ("student", "trainer", "admin"),
+    A("as-first-final", "Can I change my answer?", "assessments", "faq", ("intern", "trainer", "admin"),
       "No. The first answer you submit for a question is final - a second scan is rejected as a duplicate.",
       (), ("change answer", "wrong option", "first answer", "duplicate answer")),
     A("as-time-up", "'Time is up' / 'not started' when answering", "timers", "troubleshooting",
-      ("student", "trainer", "admin"),
+      ("intern", "trainer", "admin"),
       "Timers run on the server. Answers after 00:00 are rejected (time_up) and answers before the question opens are "
       "rejected (not_started). Refreshing the page cannot extend a timer.",
       ("Watch the countdown on your Assessment page; scan as soon as the question opens.",
@@ -126,10 +126,10 @@ ARTICLES: list[Article] = [
        "automatically.",
        "If you believe you answered in time, raise an Assessment ticket - your trainer reviews it."),
       ("time up", "timer", "countdown", "not started", "expired question", "late"), category="assessment"),
-    A("as-results", "When will I see my results?", "assessments", "faq", ("student",),
+    A("as-results", "When will I see my results?", "assessments", "faq", ("intern",),
       "Correct answers and scores stay hidden until your trainer releases results.",
       (), ("results", "score", "marks", "grade")),
-    A("as-marks-dispute", "I think my marks are wrong", "assessments", "faq", ("student",),
+    A("as-marks-dispute", "I think my marks are wrong", "assessments", "faq", ("intern",),
       "Marks are never changed automatically. Your trainer reviews disputes.",
       ("Raise a ticket with category Assessment, the assessment name and the question number.",),
       ("marks", "wrong marks", "dispute", "re-evaluate"), category="assessment"),
@@ -138,7 +138,7 @@ ARTICLES: list[Article] = [
       ("Assessments → New. Add questions and options or use Mode A / Mode B.",
        "Choose Delivery: Timed automatic (default), Timed trainer-starts-each-question (Run live), or Self-paced.",
        "Publish. Present QR shows each option as its own QR code; Run live has Start Question / Next question.",
-       "Watch live results, then Release results to students."),
+       "Watch live results, then Release results to interns."),
       ("create assessment", "mode a", "mode b", "publish", "run live", "present")),
     # ------------------------------------------------------------------ meeting rooms
     A("room-booked", "'Already booked' when booking a room", "rooms", "troubleshooting", ("trainer", "admin"),
@@ -150,9 +150,9 @@ ARTICLES: list[Article] = [
       ("booking", "booked", "overlap", "room", "conflict", "meeting"), category="booking"),
     A("room-who", "Who can book rooms?", "rooms", "faq", ALL,
       "Administrators and trainers book rooms. Trainers can change or cancel only their own bookings. Employees and "
-      "students can view availability.", (), ("who can book", "book room", "meeting room")),
+      "interns can view availability.", (), ("who can book", "book room", "meeting room")),
     # ------------------------------------------------------------------ onboarding, Google, ID cards
-    A("onb-collect", "Collecting new employees' or students' details", "onboarding", "guide", ("admin",),
+    A("onb-collect", "Collecting new employees' or interns' details", "onboarding", "guide", ("admin",),
       "Employees → Bulk import & onboarding → Collect & share. Share a link/QR, a Google Form or a template; "
       "approve each submission to create the account.",
       ("Create a form, choose which fields are required, share the link or QR.",

@@ -50,7 +50,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
 
-CLOCK_MODULES = ["app.utils", "app.routers.attendance", "app.routers.assessments", "app.routers.rooms",
+CLOCK_MODULES = ["app.utils", "app.routers.attendance", "app.routers.intern_attendance", "app.routers.assessments", "app.routers.rooms",
                  "app.services.rooms", "app.routers.misc", "app.routers.company", "app.routers.sessions",
                  "app.services.assessment_sessions", "app.services.activation", "app.services.delivery"]
 
@@ -83,8 +83,8 @@ def trainer(client):
 
 
 @pytest.fixture(scope="session")
-def student(client):
-    return login(client, "student")
+def intern(client):
+    return login(client, "intern")
 
 
 @pytest.fixture

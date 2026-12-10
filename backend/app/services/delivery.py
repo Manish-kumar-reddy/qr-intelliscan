@@ -25,7 +25,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..models import CredentialDelivery, Employee, FormSubmission, StudentProfile, User
+from ..models import CredentialDelivery, Employee, FormSubmission, InternProfile, User
 from ..utils import audit, now_utc, public_base_url, qr_url, to_local
 from . import activation, credential_slip, mailer
 from .company import get_company
@@ -39,14 +39,14 @@ OPEN = ("pending", "sending")
 @dataclass
 class Person:
     user: User
-    kind: str                       # employee | student
+    kind: str                       # employee | intern
     code: str
     name: str
     email: str | None
     phone: str | None
     title: str                      # designation / programme
     unit: str                       # department / batch · institution
-    record: object                  # Employee or StudentProfile
+    record: object                  # Employee or InternProfile
 
 
 def person_for(db: Session, user: User) -> Person | None:
@@ -54,23 +54,23 @@ def person_for(db: Session, user: User) -> Person | None:
     if e is not None:
         return Person(user, "employee", e.employee_code, e.full_name, e.work_email or user.email, e.work_phone,
                       e.designation or "", e.department or "", e)
-    p = db.scalar(select(StudentProfile).where(StudentProfile.user_id == user.id))
+    p = db.scalar(select(InternProfile).where(InternProfile.user_id == user.id))
     if p is not None:
-        unit = " · ".join(x for x in (p.batch, p.institution) if x) or "Student"
-        return Person(user, "student", p.student_code, p.full_name, user.email, p.phone, p.program or "", unit, p)
+        unit = p.department or " · ".join(x for x in (p.batch, p.institution) if x) or "Internship"
+        return Person(user, "intern", p.intern_code, p.full_name, user.email, p.phone,
+                      p.designation or p.program or "Intern", unit, p)
     return None
 
 
 def _card(db: Session, person: Person):
-    from types import SimpleNamespace
     c = get_company(db)
     r = person.record
-    obj = r if person.kind == "employee" else SimpleNamespace(
-        employee_code=r.student_code, full_name=r.full_name, designation=r.program, department=person.unit,
-        photo_path=r.photo_path, qr_token=r.qr_token, joined_on=None)
+    from .collect import intern_card
+    obj = r if person.kind == "employee" else intern_card(r)
     url = qr_url("e" if person.kind == "employee" else "s", r.qr_token)
-    badge, label = ("EMPLOYEE", "Employee ID") if person.kind == "employee" else ("STUDENT", "Student ID")
-    img = card_image(obj, c.name, url, card_site(c.website), badge=badge, id_label=label, logo=card_logo(c))
+    badge, label = ("EMPLOYEE", "Employee ID") if person.kind == "employee" else ("INTERN", "Intern ID")
+    img = card_image(obj, c.name, url, card_site(c.website), badge=badge, id_label=label, logo=card_logo(c),
+                     theme="navy" if person.kind == "employee" else "emerald")
     return c, img
 
 
@@ -117,7 +117,7 @@ def _fmt(dt: datetime | None) -> str:
 def compose(db: Session, person: Person, *, login_url: str, link: str | None, expires_at: datetime | None) -> mailer.Mail:
     c, img = _card(db, person)
     company = c.name or "AI SAMRAT"
-    id_label = "Employee ID" if person.kind == "employee" else "Student ID"
+    id_label = "Employee ID" if person.kind == "employee" else "Intern ID"
     username = person.user.username
     subject = f"Welcome to {company} - your QR IntelliScan account and ID card"
     rows = [("Name", person.name), (id_label, person.code), ("Username", f"{username} (not case-sensitive)"),
@@ -203,7 +203,7 @@ def queue(db: Session, user: User, *, kind: str, requested_by: User | None, subm
     """Create a pending e-mail delivery. Raises HTTPException 409 for duplicates, 422 without an address."""
     person = person_for(db, user)
     if person is None:
-        raise HTTPException(422, "This account has no employee or student identity to send.")
+        raise HTTPException(422, "This account has no employee or intern identity to send.")
     if not person.email:
         raise HTTPException(422, "No e-mail address is recorded for this person.")
     if not user.is_active:

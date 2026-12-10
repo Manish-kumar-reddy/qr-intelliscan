@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Camera, CheckCircle2, ClipboardCopy, Download, Eye, FileSpreadsheet, FileText, IdCard as IdIcon, KeyRound, Mail, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users } from 'lucide-react'
+import { Camera, CheckCircle2, ClipboardCopy, X, Download, Eye, FileSpreadsheet, FileText, IdCard as IdIcon, KeyRound, Mail, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
@@ -14,6 +14,7 @@ import { ActionMenu } from '../components/ui/menu'
 import { PasswordFields, suggestUsername } from '../components/accounts'
 import { DateField } from '../components/DateField'
 import { AccountPanel, useAccountActions } from '../components/AccountManager'
+import { useBulkAccountEmail } from '../components/bulk'
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown', 'Prefer not to disclose']
 
@@ -30,12 +31,19 @@ export default function Employees() {
   const [accountFor, setAccountFor] = useState(null)
   const navigate = useNavigate()
   const acct = useAccountActions()
+  const [picked, setPicked] = useState(() => new Set())
+  const bulkMail = useBulkAccountEmail('employee')
   const base = (e) => `${e.employee_code}_${e.full_name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}`
 
   useEffect(() => { if (params.get('new')) { setEditing('new'); setParams({}, { replace: true }) } }, [params, setParams])
 
   const departments = useMemo(() => [...new Set((data || []).map((e) => e.department))].sort(), [data])
   const rows = useMemo(() => (data || []).filter((e) => (!dept || e.department === dept) && (status === 'all' || (status === 'active') === e.is_active)), [data, dept, status])
+
+  const chosen = (data || []).filter((e) => picked.has(e.id))
+  const exportSelected = (kind) => download(`/api/employee-import/exports/${kind}.zip?ids=${chosen.map((e) => e.id).join(',')}`,
+    `employee-${kind === 'qr' ? 'qr-codes' : 'id-cards'}-selected-${chosen.length}.zip`).catch((err) => toast.error(err.message))
+  const emailSelected = async () => { await bulkMail.run(chosen); setPicked(new Set()) }
 
   const upsert = (e) => {
     setData((list) => { const i = (list || []).findIndex((x) => x.id === e.id); if (i < 0) return [...(list || []), e]; const c = [...list]; c[i] = e; return c })
@@ -79,13 +87,21 @@ export default function Employees() {
             { label: 'Download all QR codes (ZIP)', icon: QrCode, onSelect: () => download('/api/employee-import/exports/qr.zip', 'employee-qr-codes.zip') },
             { label: 'Download all ID cards (ZIP + PDF)', icon: IdIcon, onSelect: () => download('/api/employee-import/exports/id-cards.zip', 'employee-id-cards.zip') },
             { label: 'Import history', icon: RefreshCw, onSelect: () => navigate('/employees/import?tab=history') },
-            { label: 'Collect & share details (employees / students)', icon: Share2, onSelect: () => navigate('/employees/import?tab=collect') },
+            { label: 'Collect & share details (employees / interns)', icon: Share2, onSelect: () => navigate('/employees/import?tab=collect') },
           ]} />
           <Button variant="secondary" icon={Upload} onClick={() => navigate('/employees/import')}>Bulk import</Button>
           <Button icon={UserPlus} onClick={() => setEditing('new')}>Add employee</Button>
         </>} />
       <Card>
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-subtle/50 px-3 py-2 text-[12.5px]" data-testid="employee-selection-bar">
+          <span className="tabular text-muted" data-testid="selected-count">{picked.size ? `${picked.size} selected` : 'Select employees for bulk actions'}</span>
+          {picked.size > 0 && <Button size="sm" variant="ghost" icon={X} onClick={() => setPicked(new Set())}>Clear</Button>}
+          <Button size="sm" icon={Mail} disabled={!picked.size} loading={bulkMail.busy} onClick={emailSelected} data-testid="email-selected">E-mail selected</Button>
+          <Button size="sm" variant="secondary" icon={IdIcon} disabled={!picked.size} onClick={() => exportSelected('id-cards')} data-testid="cards-selected">ID cards</Button>
+          <Button size="sm" variant="secondary" icon={QrCode} disabled={!picked.size} onClick={() => exportSelected('qr')} data-testid="qr-selected">QR codes</Button>
+        </div>
         <DataTable rows={rows} columns={columns} loading={loading} onRowClick={setViewing}
+          selection={{ selected: picked, onChange: setPicked, label: (e) => e.full_name }}
           searchKeys={['full_name', 'employee_code', 'designation', 'work_email', 'department']} searchPlaceholder="Search name, ID, email…"
           filters={<>
             <Select value={dept} onChange={(e) => setDept(e.target.value)} className="w-44"><option value="">All departments</option>{departments.map((d) => <option key={d}>{d}</option>)}</Select>

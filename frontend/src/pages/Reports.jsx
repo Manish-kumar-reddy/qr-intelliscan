@@ -43,7 +43,7 @@ function Exports() {
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title="Assessment results" description="Student-wise answers, scores and accuracy" icon={ClipboardList} />
+        <CardHeader title="Assessment results" description="Intern-wise answers, scores and accuracy" icon={ClipboardList} />
         <CardBody className="space-y-3">
           <Select value={aid} onChange={(e) => setAid(e.target.value)}><option value="">Select assessment…</option>{(assessments.data || []).filter((a) => a.status !== 'draft').map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</Select>
           <Button className="w-full" icon={Download} disabled={!aid} onClick={() => run(() => download(`/api/assessments/${aid}/results.csv`, `results_${aid}.csv`))}>Download CSV</Button>

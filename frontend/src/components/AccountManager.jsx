@@ -9,7 +9,7 @@ import { Dialog, useConfirm } from './ui/dialog'
 import { copyText } from '../lib/clipboard'
 
 /*
- * Permanent account management for an employee or student login (administrators only).
+ * Permanent account management for an employee or intern login (administrators only).
  * Passwords are stored only as hashes: nothing here can show an existing password. Viewing, copying or downloading
  * account details never changes the password; a new temporary password or activation link is created only when the
  * administrator explicitly asks for one.
@@ -43,7 +43,7 @@ export function DeliveryBadge({ d, none = 'Not sent' }) {
 }
 
 export const accountText = (a) => [
-  `Name: ${a.full_name}`, `${a.kind === 'student' ? 'Student' : 'Employee'} ID: ${a.code}`, `Username: ${a.username}`,
+  `Name: ${a.full_name}`, `${a.kind === 'intern' ? 'Intern' : 'Employee'} ID: ${a.code}`, `Username: ${a.username}`,
   `Sign in: ${a.login_url || `${window.location.origin}/login`}`,
 ].join('\n')
 
@@ -140,7 +140,7 @@ export function AccountPanel({ userId, fileBase }) {
         <ActivationBadge status={a.activation.status} />
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-        {[[a.kind === 'student' ? 'Student ID' : 'Employee ID', <span key="c" className="font-mono">{a.code}</span>], ['Username', <span key="u" className="font-mono" data-testid="account-username">{a.username}</span>],
+        {[[a.kind === 'intern' ? 'Intern ID' : 'Employee ID', <span key="c" className="font-mono">{a.code}</span>], ['Username', <span key="u" className="font-mono" data-testid="account-username">{a.username}</span>],
           ['E-mail', a.email || '—'], ['Last sign-in', a.last_login_at ? fmtDateTime(a.last_login_at) : 'Never'],
           ...(a.activation.expires_at && a.activation.status !== 'active' ? [[a.activation.status === 'temporary_password' ? 'Password expires' : 'Link valid until', fmtDateTime(a.activation.expires_at)]] : [])].map(([k, v]) => (
           <div key={k} className="min-w-0"><dt className="text-xs text-muted">{k}</dt><dd className="break-words font-medium">{v}</dd></div>

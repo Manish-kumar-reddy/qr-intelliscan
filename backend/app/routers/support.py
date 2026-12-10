@@ -1,7 +1,7 @@
 """Help desk API: tickets, conversations, screenshots, assignment, notifications, feedback, statistics and
 browser error reports. Access is enforced here, never only in the UI:
 
-  * employees and students see only their own tickets;
+  * employees and interns see only their own tickets;
   * trainers see their own tickets and those assigned to them (assessment complaints);
   * Technical Support sees technical tickets and its own; it gets NO access to employee records, attendance
     changes, assessment answers, passwords or company administration (those endpoints require other roles);
@@ -104,7 +104,7 @@ def meta(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
         out["my_assessments"] = [{"id": a.id, "title": a.title} for a in db.scalars(
             select(Assessment).where(Assessment.status != "draft").order_by(Assessment.id.desc()).limit(50))] \
             if user.role != "trainer" else []
-    if user.role in ("student",):
+    if user.role in ("intern",):
         out["my_assessments"] = [{"id": a.id, "title": a.title} for a in db.scalars(
             select(Assessment).where(Assessment.status != "draft").order_by(Assessment.id.desc()).limit(30))]
     if user.role == "admin":
@@ -191,7 +191,7 @@ def create_ticket(body: TicketIn, request: Request, user: User = Depends(get_cur
     cls = sv.classify(text, hint_module=body.module, hint_category=body.category)
     routed = sv.route(db, cls, text, body.related_assessment_id)
     priority = body.priority or cls["priority"]
-    if priority == "critical" and user.role in ("student", "employee") and cls["team"] != "technical":
+    if priority == "critical" and user.role in ("intern", "employee") and cls["team"] != "technical":
         priority = "high"                                 # critical is reserved for outages / technical incidents
     diag = dict(body.diagnostics or {})
     diag.setdefault("app_version", APP_VERSION)

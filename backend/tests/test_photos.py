@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models import CompanyInfo, Employee, FormSubmission, OfficeLocation, PhotoRequest, StudentProfile, User
+from app.models import CompanyInfo, Employee, FormSubmission, OfficeLocation, PhotoRequest, InternProfile, User
 from app.services import collect as col
 from app.services import photos
 from app.services.id_cards import card_image, card_site
@@ -118,19 +118,19 @@ def test_photo_private_until_approval_then_on_profile_and_card(client, admin, em
 
 
 def test_photo_privacy_choice_and_admin_toggle(client, admin):
-    f = make_form(client, admin, "student")
+    f = make_form(client, admin, "intern")
     t = tag()
     assert submit_mp(client, f, stu_values(t), img(), photo_public=False).status_code == 201
     s = subs(client, admin, f)[0]
     assert s["photo_public"] is False
     res = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()["results"][0]
     with SessionLocal() as db:
-        p = db.scalar(select(StudentProfile).where(StudentProfile.student_code == res["code"]))
+        p = db.scalar(select(InternProfile).where(InternProfile.intern_code == res["code"]))
         token, has = p.qr_token, bool(p.photo_path)
     assert has
-    assert client.get(f"/api/public/students/{token}").json()["student"]["photo_url"] is None
+    assert client.get(f"/api/public/interns/{token}").json()["intern"]["photo_url"] is None
     client.post(f"/api/collect/submissions/{s['id']}/photo-visibility", json={"public": True}, headers=admin)
-    assert client.get(f"/api/public/students/{token}").json()["student"]["photo_url"]
+    assert client.get(f"/api/public/interns/{token}").json()["intern"]["photo_url"]
     # The ID card always carries the photo.
     z = zipfile.ZipFile(io.BytesIO(client.get(f"/api/collect/forms/{f['id']}/exports/id-cards.zip", headers=admin).content))
     card = Image.open(io.BytesIO(z.read(next(n for n in z.namelist() if n.endswith(".png"))))).convert("RGB")
@@ -204,7 +204,7 @@ def test_branch_hidden_by_default_and_dropdown_from_office_locations(client, adm
 
 
 # --------------------------------------------------------------------------- update requests
-def test_employee_photo_update_request_keeps_qr(client, admin, student):
+def test_employee_photo_update_request_keeps_qr(client, admin, intern):
     emp = login(client, "employee")
     with SessionLocal() as db:
         e = db.scalar(select(Employee).join(User, Employee.user_id == User.id).where(User.username == "employee"))
@@ -218,7 +218,7 @@ def test_employee_photo_update_request_keeps_qr(client, admin, student):
     mine = [x for x in pending if x["employee_id"] == before[0]]
     assert len(mine) == 1                                                          # the older one was replaced
     assert client.get("/api/collect/photo-requests", headers=emp).status_code == 403
-    assert client.post("/api/employees/me/photo-request", headers=student,
+    assert client.post("/api/employees/me/photo-request", headers=intern,
                        files={"file": ("s.jpg", img(), "image/jpeg")}).status_code == 404
     assert client.post("/api/employees/me/photo-request", headers=emp,
                        files={"file": ("x.jpg", b"GIF89a....", "image/jpeg")}).status_code == 422

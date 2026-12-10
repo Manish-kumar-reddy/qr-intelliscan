@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/onboarding", tags=["Onboarding delivery"])
 
 def _settings_out(db: Session) -> dict:
     return {"settings": ons.get(db), "mail": mailer.status(),
-            "next_ids": {a: idgen.preview(db, a) for a in ("employee", "student")}}
+            "next_ids": {a: idgen.preview(db, a) for a in ("employee", "intern")}}
 
 
 @router.get("/settings", summary="Delivery settings, e-mail status and the next IDs")
@@ -206,7 +206,7 @@ def _account(db: Session, uid: int) -> tuple[User, delivery.Person]:
     u = db.get(User, uid)
     p = delivery.person_for(db, u) if u else None
     if not u or p is None:
-        raise HTTPException(404, "No employee or student account found.")
+        raise HTTPException(404, "No employee or intern account found.")
     return u, p
 
 
