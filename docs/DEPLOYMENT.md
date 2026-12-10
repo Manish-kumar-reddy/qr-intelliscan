@@ -1,0 +1,73 @@
+# Cloud deployment (₹0): GitHub + Render + Supabase
+
+| Part | Service | Plan |
+|---|---|---|
+| Website | Render Static Site `qr-intelliscan-frontend`: https://qr-intelliscan-frontend.onrender.com | Free |
+| API | Render Web Service `qr-intelliscan-backend` (Singapore): https://qr-intelliscan-backend.onrender.com | Free |
+| Database | Supabase project `qr-intelliscan` (PostgreSQL 17, Tokyo), session pooler, port 5432 | Free |
+| Files | Supabase Storage private buckets `uploads` and `private-uploads` | Free (1 GB) |
+| Code | Private GitHub repo `Manish-kumar-reddy/qr-intelliscan`, branch `main` | Free |
+
+No billing, card or trial is enabled anywhere. The backend sleeps after about 15 idle minutes. The first visit afterwards
+takes up to about a minute, and the site shows "Starting the server…" during that time. No keep-alive pinger is used,
+so the app stays within the 750 free instance hours, which all free services share.
+
+## How it fits together
+- The browser calls the API directly (`VITE_API_URL`, with strict CORS for the site origin only). The site also proxies
+  `/api/*` and `/uploads/*` to the API (Render rewrite rules), so relative image links work. `/*` is rewritten to
+  `/index.html` so QR deep links like `/e/<token>` open the app.
+- Files: the local disk is a cache. Every upload is first copied to a private Supabase bucket. After a restart or
+  redeploy has wiped the disk, a file is downloaded again on first use. Browsers never get Supabase URLs.
+- The database is PostgreSQL through `DATABASE_URL`. The schema is created and upgraded automatically at startup,
+  and a PostgreSQL trigger blocks double bookings. The tests run on both engines:
+  `TEST_DATABASE_URL=postgresql://… pytest`.
+- AI: Gemini on the free tier (`AI_PROVIDER=gemini`). Ollama cannot run on a free cloud instance, so
+  `AI_PRIVATE_PROVIDER=none` and `AI_FALLBACK_PROVIDER=none`. Private-data AI tasks therefore stay off in the cloud
+  and fall back to the guides, so no private data is sent to Gemini.
+- Google Sheets: the service-account key is a Render **secret file** (`/etc/secrets/service-account.json`), never in Git.
+- Monitoring: the in-app health checks and incidents work (System Health page). The macOS launchd monitor
+  (`backend/monitor`) is for the local install only.
+- Auto-deploy: every push to `main` rebuilds the changed service. Changes under `frontend/` rebuild the frontend,
+  and changes under `backend/` rebuild the backend.
+
+## Render environment (values live only in Render and the macOS Keychain)
+`APP_ENV=production`, `DATABASE_URL`, `DB_POOL_SIZE=3`, `DB_MAX_OVERFLOW=2`, `JWT_SECRET`, `PUBLIC_APP_URL`,
+`CORS_ORIGINS`, `FRONTEND_HEALTH_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `AI_*`,
+`GOOGLE_SERVICE_ACCOUNT_FILE`, `APP_TIMEZONE=Asia/Kolkata`, `SEED_DEMO_DATA`, `DEMO_PASSWORD`, `PYTHON_VERSION`.
+
+Keychain items on the Mac:
+- `qr-intelliscan-supabase-db`: the database password;
+- `qr-intelliscan-supabase-service`: the storage service key;
+- `qr-intelliscan-jwt`: the JWT signing secret;
+- `qr-intelliscan-demo-password`: the password of the dummy test accounts.
+
+Read one with `security find-generic-password -s <name> -w`.
+
+## Trial phase (dummy data)
+The cloud database holds only generated dummy data. The demo accounts (`admin`, `employee`, `trainer`, `student`) use a
+long random password from the Keychain, not `Demo12345`. Production refuses to start if an admin still uses
+`Demo12345`, and the login page never shows demo accounts in production.
+
+## Moving real data (only after approval)
+1. Back up the local SQLite database (see below).
+2. Copy all rows from SQLite to Supabase, replacing the dummy rows, and reset the PostgreSQL ID sequences.
+3. Upload `backend/uploads` and `backend/private_uploads` to the two buckets.
+4. Set `SEED_DEMO_DATA=false` and remove `DEMO_PASSWORD`, then reset the real admin passwords.
+
+QR tokens are copied unchanged. Every QR printed from the local app encodes a LAN address (`http://<wifi-ip>:5173/…`),
+so after the move **all printed employee ID cards, student QRs and meeting-room door QRs must be reprinted**: re-download
+them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
+
+## Backups
+- Local app: stop the backend, then
+  `cp backend/qr_intelliscan.db ~/Downloads/qr-intelliscan-backups/$(date +%Y%m%d-%H%M%S).db`.
+- Cloud database: the free Supabase plan has no downloadable automatic backups, so take your own:
+  ```
+  PGPASSWORD="$(security find-generic-password -s qr-intelliscan-supabase-db -w)" \
+  /opt/homebrew/opt/libpq/bin/pg_dump "host=aws-0-ap-northeast-1.pooler.supabase.com port=5432 \
+  user=postgres.hbwkgamxtifvujxenehc dbname=postgres sslmode=require" -Fc -f ~/Downloads/qris-cloud-$(date +%F).dump
+  ```
+  Restore with `pg_restore --clean --no-owner -d "<same connection>" file.dump`.
+- Cloud files: Supabase dashboard → Storage → the two buckets (download), or keep the local `uploads` folders.
+- Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
+  7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.

@@ -952,7 +952,7 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 ## 10. Tests
 
 ```sh
-cd backend && source .venv/bin/activate && pytest -q      # 328 tests
+cd backend && source .venv/bin/activate && pytest -q      # 334 tests
 cd frontend && npm run build                              # production build / compile check
 ```
 
@@ -1062,3 +1062,9 @@ The tests cover:
   phones normally produce 2–5 MB.
 - **Credential delivery is manual**: you print slips or copy each password. No e-mail or SMS service is configured.
 - **Public profiles** show only fields the employee or admin approved. Obtain employee consent before publishing photos and contact details.
+
+## Cloud deployment
+
+Live site: **https://qr-intelliscan-frontend.onrender.com** (Render free tier, Supabase PostgreSQL and Storage, ₹0).
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the architecture, environment variables, backups, the real-data
+migration steps and which printed QR codes must be reprinted. The local app keeps working unchanged with SQLite.
