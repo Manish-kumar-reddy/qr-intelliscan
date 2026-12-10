@@ -50,12 +50,15 @@ FIELDS: list[tuple[str, str, bool, tuple[str, ...], str]] = [
     ("branch", "Branch", False,
      ("branch", "location", "office", "city", "work location", "office location", "branch office", "site"),
      "Optional office / city."),
-    ("joining_date", "Joining Date", False,
+    ("joining_date", "Date of Joining", False,
      ("joining date", "date of joining", "doj", "joined on", "start date", "join date", "joining"),
      "YYYY-MM-DD or DD/MM/YYYY (Excel dates are read automatically)."),
+    ("blood_group", "Blood Group", False,
+     ("blood group", "blood type", "blood"),
+     "Optional: A+, A-, B+, B-, AB+, AB-, O+, O-, Unknown or Prefer not to disclose. Confidential."),
     ("employee_id", "Employee ID", False,
      ("employee id", "emp id", "employee code", "emp code", "staff id", "employee number", "emp no", "id"),
-     "Optional; letters, digits and '-'. Generated (EMP-xxxx) when empty."),
+     "Optional; letters, digits and '-'. Generated in the configured format (e.g. AISEMP1001) when empty."),
     ("username", "Username", False,
      ("username", "user name", "login", "login id", "user id"),
      "Optional; generated from the name when empty."),
@@ -69,10 +72,10 @@ LABEL = {f[0]: f[1] for f in FIELDS}
 
 SAMPLE_ROWS = [
     ["Aarav Sharma", "aarav.sharma@example.com", "+91 98450 12345", "Software Engineer", "Engineering",
-     "Hyderabad", "2026-01-05", "", "", ""],
+     "Hyderabad", "2026-01-05", "O+", "", "", ""],
     ["Meera Iyer", "meera.iyer@example.com", "+91 99860 54321", "HR Executive", "Human Resources",
-     "Bengaluru", "15/02/2026", "EMP-2001", "meera.iyer", ""],
-    ["Rahul Verma", "rahul.verma@example.com", "", "Sales Manager", "Sales", "", "", "", "", ""],
+     "Bengaluru", "15/02/2026", "", "AISEMP2001", "meera.iyer", ""],
+    ["Rahul Verma", "rahul.verma@example.com", "", "Sales Manager", "Sales", "", "", "", "", "", ""],
 ]
 
 
@@ -284,6 +287,32 @@ _MONTHS = {m: i + 1 for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "j
                                            "nov", "dec"))}
 
 
+def USERNAME_OK(v: str) -> bool:  # noqa: N802 - used like a constant predicate
+    from .accounts import USERNAME_RE
+    return bool(USERNAME_RE.match(v))
+
+
+BLOOD_GROUPS = ("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown", "Prefer not to disclose")
+
+
+def parse_blood_group(v: str | None) -> str | None:
+    """Canonical blood group from common spellings ("b positive", "AB -ve", "o+"); empty stays empty."""
+    t = re.sub(r"\s+", " ", (v or "").strip()).lower()
+    if not t:
+        return None
+    if t in ("unknown", "not known", "don't know", "dont know", "not sure"):
+        return "Unknown"
+    if t.replace("'", "") in ("prefer not to disclose", "prefer not to say", "do not disclose", "not disclosed",
+                              "rather not say"):
+        return "Prefer not to disclose"
+    m = re.fullmatch(r"(ab|a|b|o)\s*(\+|-|\+ve|-ve|positive|negative|pos|neg|ve\+|ve-)", t.replace("(", "")
+                     .replace(")", "").replace(" group", ""))
+    if not m:
+        raise ValueError("Blood group must be A+, A-, B+, B-, AB+, AB-, O+, O-, Unknown or Prefer not to disclose.")
+    sign = "+" if m.group(2) in ("+", "+ve", "positive", "pos", "ve+") else "-"
+    return m.group(1).upper() + sign
+
+
 def parse_date(v: str, order: str = "DMY") -> date | None:
     v = (v or "").strip()
     if not v:
@@ -350,6 +379,7 @@ def normalise(rec: dict, order: str = "DMY") -> tuple[dict, list[dict], list[str
     run("department", lambda: _text(raw["department"], "Department", 2, 80, True))
     run("branch", lambda: _text(raw["branch"], "Branch", 2, 120, False))
     run("joining_date", lambda: parse_date(raw["joining_date"], order))
+    run("blood_group", lambda: parse_blood_group(raw["blood_group"]))
 
     def code():
         v = raw["employee_id"].upper().replace(" ", "")
@@ -491,17 +521,13 @@ def username_for(name: str, taken: set[str]) -> str:
     return cand
 
 
-def next_codes(db: Session):
-    """Generator of unused EMP-xxxx codes (checked against the DB and codes issued in this batch)."""
-    used = {c.upper() for c in db.scalars(select(Employee.employee_code))}
-    nums = [int(c[4:]) for c in used if c.startswith("EMP-") and c[4:].isdigit()]
-    n = (max(nums) + 1) if nums else 1001
+def next_codes(db: Session, reserved: set[str] | None = None):
+    """Generator of unused employee IDs in the configured format (AISEMP1001 ...). `reserved`: IDs typed in the
+    same file, which must not be handed out again. Concurrency-safe (see services/idgen.py)."""
+    from . import idgen
+    reserved = {c.upper() for c in (reserved or set())}
     while True:
-        code = f"EMP-{n:04d}"
-        n += 1
-        if code not in used:
-            used.add(code)
-            yield code
+        yield idgen.allocate(db, "employee", check_username=False, reserved=reserved)
 
 
 def hash_many(passwords: list[str]) -> list[str]:

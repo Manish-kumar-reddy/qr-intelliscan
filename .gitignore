@@ -44,3 +44,7 @@ service-account*.json
 *.xls
 *.csv
 backend/monitor/*.log
+
+# Local e-mail outbox (MAIL_PROVIDER=outbox): may contain activation links
+backend/outbox/
+client_secret*.json

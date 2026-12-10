@@ -189,7 +189,7 @@ SQLITE_COLUMN_UPGRADES = {
         ("temp_password_expires_at", "DATETIME"),
     ],
     "employees": [("branch", "VARCHAR(120)"), ("show_photo_public", "BOOLEAN NOT NULL DEFAULT 1"),
-                  ("personal_email_public", "BOOLEAN NOT NULL DEFAULT 0")],
+                  ("personal_email_public", "BOOLEAN NOT NULL DEFAULT 0"), ("blood_group", "VARCHAR(24)")],
     "company_info": [
         ("legal_name", "VARCHAR(200)"), ("mission", "TEXT"), ("vision", "TEXT"), ("careers_url", "VARCHAR(300)"),
         ("products", "JSON"), ("social_links", "JSON"), ("logo_path", "VARCHAR(255)"),

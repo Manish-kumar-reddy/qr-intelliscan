@@ -33,6 +33,7 @@ const QrTools = lazy(() => import('./pages/QrTools'))
 const PublicProfile = lazy(() => import('./pages/public/EmployeeProfile'))
 const EmployeeImport = lazy(() => import('./pages/EmployeeImport'))
 const OnboardingForm = lazy(() => import('./pages/public/OnboardingForm'))
+const Activate = lazy(() => import('./pages/public/Activate'))
 const StudentProfile = lazy(() => import('./pages/public/StudentProfile'))
 const ChangeTempPassword = lazy(() => import('./pages/ChangeTempPassword'))
 const Help = lazy(() => import('./pages/Help'))
@@ -92,6 +93,7 @@ export default function App() {
                 <Route path="/e/:token" element={<PublicProfile />} />
                 <Route path="/s/:token" element={<StudentProfile />} />
                 <Route path="/f/:token" element={<OnboardingForm />} />
+                <Route path="/activate" element={<Activate />} />
                 <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                   <Route index element={<Dashboard />} />
                   <Route path="company" element={<RequireAuth roles={['admin']}><Company /></RequireAuth>} />

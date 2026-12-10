@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { fmtDateTime } from '../../lib/utils'
 import { Button, Callout, Field, Input, Select, Spinner } from '../../components/ui/primitives'
 import { PhotoPicker } from '../../components/PhotoPicker'
+import { DateField } from '../../components/DateField'
 import { PublicShell as Shell } from '../../components/PublicShell'
 
 /**
@@ -33,6 +34,7 @@ export default function OnboardingForm() {
     const missing = {}
     form.fields.forEach((f) => {
       if (f.type === 'photo') { if (f.required && !photo) missing.photo = 'A profile photo is required.' } else if (f.required && !String(values[f.key] || '').trim()) missing[f.key] = `${f.label} is required.`
+      else if (f.type === 'date' && values[f.key] && !/^\d{4}-\d{2}-\d{2}$/.test(values[f.key])) missing[f.key] = 'Enter a valid date as DD/MM/YYYY, or pick it from the calendar.'
     })
     setErrors(missing)
     if (Object.keys(missing).length) return
@@ -99,6 +101,11 @@ export default function OnboardingForm() {
                   </label>
                 )}
               </Field>
+            ) : f.type === 'date' ? (
+              <Field key={f.key} label={f.label} required={f.required} hint={errors[f.key] ? undefined : f.help} error={errors[f.key]}>
+                {(id) => <DateField id={id} name={f.key} value={values[f.key] || ''} inputClassName="h-11 text-base sm:h-10 sm:text-sm"
+                  onChange={(v) => { setValues((x) => ({ ...x, [f.key]: v })); setErrors((x) => ({ ...x, [f.key]: undefined })) }} />}
+              </Field>
             ) : f.type === 'select' ? (
               <Field key={f.key} label={f.label} required={f.required} hint={errors[f.key] ? undefined : f.help} error={errors[f.key]}>
                 <Select name={f.key} value={values[f.key] || ''} className="h-11 text-base sm:h-10 sm:text-sm"
@@ -121,7 +128,7 @@ export default function OnboardingForm() {
               <label>Website<input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} name="website" /></label>
             </div>
             {errors._ && <Callout tone="red">{errors._}</Callout>}
-            <Callout tone="gray" icon={Lock}>Your details are visible only to the administrators who review them. Do not enter any password: after approval you receive a temporary password and choose your own at first sign-in.</Callout>
+            <Callout tone="gray" icon={Lock}>Your details are visible only to the administrators who review them. Do not enter any password: after approval you receive an e-mail with your ID card and a secure link to choose your own password.</Callout>
             <Button type="submit" size="lg" className="w-full" icon={Send} loading={busy}>Submit details</Button>
           </form>
         )}

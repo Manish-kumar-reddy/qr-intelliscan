@@ -68,3 +68,19 @@ export function answerKey(text) {
   if (NUMBER_RE.test(t)) { const n = Number(t.replace(/,/g, '')); if (Number.isFinite(n)) return `#${n === 0 ? 0 : n}` }
   return t
 }
+
+/** 'YYYY-MM-DD' -> 'DD/MM/YYYY' (dates without a time zone, e.g. Date of Joining). */
+export const fmtDMY = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '') }
+
+/** 'DD/MM/YYYY' (or D-M-YYYY, D.M.YYYY) or ISO -> 'YYYY-MM-DD', or null when it is not a real date. */
+export function parseDMY(text) {
+  const s = (text || '').trim()
+  let y, m, d
+  let r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+  if (r) [, y, m, d] = r.map(Number)
+  else if ((r = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(s))) [, d, m, y] = r.map(Number)
+  else return null
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+}

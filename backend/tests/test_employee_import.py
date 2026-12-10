@@ -165,8 +165,9 @@ def test_column_mapping_aliases_and_google_form_headers(client, admin):
     m = p["mapping"]
     assert m == {"full_name": "What is your full name?", "email": "Email address", "phone": "Mobile",
                  "designation": "Job Role", "department": "Dept", "branch": "Work location",
-                 "joining_date": "Date of joining", "employee_id": "Employee ID (if already assigned)",
-                 "username": None, "photo_url": "Upload your photo"}
+                 "joining_date": "Date of joining", "blood_group": None,
+                 "employee_id": "Employee ID (if already assigned)", "username": None,
+                 "photo_url": "Upload your photo"}
 
 
 def test_dates_numbers_and_excel_cells(client, admin):

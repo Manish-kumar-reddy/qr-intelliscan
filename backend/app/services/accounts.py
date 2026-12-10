@@ -65,9 +65,9 @@ def assert_available(db: Session, username: str, email: str | None, *, exclude_i
 
 
 def next_employee_code(db: Session) -> str:
-    codes = db.scalars(select(Employee.employee_code).where(Employee.employee_code.like("EMP-%"))).all()
-    nums = [int(c[4:]) for c in codes if c[4:].isdigit()]
-    return f"EMP-{(max(nums) + 1) if nums else 1001:04d}"
+    """Next employee ID in the configured format (AISEMP1001 ...); concurrency-safe, see services/idgen.py."""
+    from . import idgen
+    return idgen.allocate(db, "employee", check_username=False)
 
 
 def create_account(db: Session, *, username: str, full_name: str, email: str | None, role: str,

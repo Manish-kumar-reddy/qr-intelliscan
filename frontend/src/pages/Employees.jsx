@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Camera, CheckCircle2, ClipboardCopy, Download, Eye, FileSpreadsheet, IdCard as IdIcon, KeyRound, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users } from 'lucide-react'
+import { Camera, CheckCircle2, ClipboardCopy, Download, Eye, FileSpreadsheet, FileText, IdCard as IdIcon, KeyRound, Mail, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
-import { fmtDate } from '../lib/utils'
+import { fmtDMY } from '../lib/utils'
 import { Avatar, Badge, Button, Callout, Card, Field, Input, PageHeader, Select, Switch } from '../components/ui/primitives'
 import { DataTable } from '../components/ui/table'
 import { Dialog, useConfirm } from '../components/ui/dialog'
@@ -12,8 +12,12 @@ import { IdCard, IdCardActions } from '../components/IdCard'
 import { QrActions, QrImage } from '../components/Qr'
 import { ActionMenu } from '../components/ui/menu'
 import { PasswordFields, suggestUsername } from '../components/accounts'
+import { DateField } from '../components/DateField'
+import { AccountPanel, useAccountActions } from '../components/AccountManager'
 
-const EMPTY = { full_name: '', designation: '', department: '', branch: '', work_email: '', work_phone: '', personal_phone: '', show_email_public: true, personal_email_public: false, show_phone_public: false, show_photo_public: true, joined_on: '', employee_code: '', create_account: false, username: '', password: '' }
+export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown', 'Prefer not to disclose']
+
+const EMPTY = { full_name: '', designation: '', department: '', branch: '', work_email: '', work_phone: '', personal_phone: '', show_email_public: true, personal_email_public: false, show_phone_public: false, show_photo_public: true, joined_on: '', blood_group: '', employee_code: '', create_account: false, username: '', password: '' }
 
 export default function Employees() {
   const [params, setParams] = useSearchParams()
@@ -24,15 +28,9 @@ export default function Employees() {
   const [editing, setEditing] = useState(null) // null | 'new' | employee
   const [viewing, setViewing] = useState(null)
   const [accountFor, setAccountFor] = useState(null)
-  const [issued, setIssued] = useState(null)
   const navigate = useNavigate()
-  const confirm = useConfirm()
-  const issueTemp = (e) => confirm({
-    title: `Issue a temporary password for ${e.full_name}?`,
-    description: `Their current password stops working and they are signed out everywhere. They must choose a new password at next sign-in.`,
-    confirmLabel: 'Issue temporary password',
-    action: async () => { setIssued(await api(`/api/employee-import/employees/${e.id}/temporary-password`, { method: 'POST' })) },
-  })
+  const acct = useAccountActions()
+  const base = (e) => `${e.employee_code}_${e.full_name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}`
 
   useEffect(() => { if (params.get('new')) { setEditing('new'); setParams({}, { replace: true }) } }, [params, setParams])
 
@@ -61,7 +59,12 @@ export default function Employees() {
           { label: 'View ID card & details', icon: Eye, onSelect: () => setViewing(e) },
           { label: 'Edit employee', icon: Pencil, onSelect: () => setEditing(e) },
           { label: 'Create login account', icon: KeyRound, onSelect: () => setAccountFor(e), hidden: !!e.username },
-          { label: 'Issue temporary password', icon: KeyRound, onSelect: () => issueTemp(e), hidden: !e.username },
+          { label: 'Copy account details', icon: ClipboardCopy, hidden: !e.username, onSelect: () => acct.copyDetails({ full_name: e.full_name, kind: 'employee', code: e.employee_code, username: e.username }) },
+          { label: 'Download credential slip (PDF)', icon: FileText, hidden: !e.user_id, onSelect: () => acct.slip(e.user_id, base(e)) },
+          { label: 'Download ID card (PDF)', icon: IdIcon, hidden: !e.user_id, onSelect: () => acct.card(e.user_id, base(e)) },
+          { label: 'E-mail ID card & account details', icon: Mail, hidden: !e.user_id || !e.is_active, onSelect: () => acct.send(e.user_id, e.full_name) },
+          { label: 'Account status & e-mail history', icon: ShieldCheck, hidden: !e.user_id, onSelect: () => setViewing(e) },
+          { label: 'New temporary password', icon: KeyRound, hidden: !e.user_id || !e.is_active, onSelect: () => acct.tempPassword(e.user_id, e.full_name) },
         ]} />
       </div>) },
   ]
@@ -95,7 +98,7 @@ export default function Employees() {
         onClose={() => setEditing(null)} onSaved={(e) => { upsert(e); setEditing(null); if (!viewing) setViewing(e) }} />
       <EmployeeDrawer employee={viewing} company={company.data} onClose={() => setViewing(null)} onEdit={(e) => setEditing(e)} onChange={upsert} onCreateAccount={setAccountFor} reload={reload} />
       <CreateLoginAccount employee={accountFor} onClose={() => setAccountFor(null)} onSaved={upsert} />
-      <IssuedPassword issued={issued} onClose={() => setIssued(null)} />
+      {acct.dialog}
     </>
   )
 }
@@ -122,7 +125,7 @@ function EmployeeForm({ open, employee, departments, onClose, onSaved }) {
       const body = {
         full_name: f.full_name, designation: f.designation, department: f.department, branch: f.branch || null, work_email: f.work_email || null,
         work_phone: f.work_phone || null, personal_phone: f.personal_phone || null, show_email_public: f.show_email_public, personal_email_public: !!f.personal_email_public,
-        show_phone_public: f.show_phone_public, show_photo_public: f.show_photo_public, joined_on: f.joined_on || null, employee_code: f.employee_code || null,
+        show_phone_public: f.show_phone_public, show_photo_public: f.show_photo_public, joined_on: f.joined_on || null, blood_group: f.blood_group || null, employee_code: f.employee_code || null,
       }
       let saved = employee
         ? await api(`/api/employees/${employee.id}`, { method: 'PATCH', body })
@@ -161,8 +164,9 @@ function EmployeeForm({ open, employee, departments, onClose, onSaved }) {
           <Field label="Designation" required>{(id) => <Input id={id} value={f.designation} onChange={set('designation')} required placeholder="Software Engineer" />}</Field>
           <Field label="Department" required>{(id) => <><Input id={id} list="depts" value={f.department} onChange={set('department')} required placeholder="Engineering" /><datalist id="depts">{departments.map((d) => <option key={d} value={d} />)}</datalist></>}</Field>
           <Field label="Branch">{(id) => <Input id={id} value={f.branch} onChange={set('branch')} placeholder="Hyderabad" />}</Field>
-          <Field label="Employee ID" hint={employee ? undefined : 'Leave blank to auto-generate'}>{(id) => <Input id={id} value={f.employee_code} onChange={set('employee_code')} placeholder="EMP-1001" pattern="[A-Za-z0-9-]+" />}</Field>
-          <Field label="Joined on">{(id) => <Input id={id} type="date" value={f.joined_on} onChange={set('joined_on')} />}</Field>
+          <Field label="Employee ID" hint={employee ? undefined : 'Leave blank to auto-generate (AISEMP1001, AISEMP1002, …)'}>{(id) => <Input id={id} value={f.employee_code} onChange={set('employee_code')} placeholder="AISEMP1001" pattern="[A-Za-z0-9-]+" />}</Field>
+          <Field label="Date of Joining" hint="DD/MM/YYYY · printed on the ID card">{(id) => <DateField id={id} value={f.joined_on} onChange={set('joined_on')} />}</Field>
+          <Field label="Blood group" hint="Optional · confidential, never on the public profile">{(id) => <Select id={id} value={f.blood_group} onChange={set('blood_group')}><option value="">Not recorded</option>{BLOOD_GROUPS.map((b) => <option key={b}>{b}</option>)}</Select>}</Field>
           <Field label="Work email">{(id) => <Input id={id} type="email" value={f.work_email} onChange={set('work_email')} />}</Field>
           <Field label="Work phone">{(id) => <Input id={id} value={f.work_phone} onChange={set('work_phone')} />}</Field>
           <Field label="Personal phone" hint="Confidential — never shown on the public profile" className="sm:col-span-2">{(id) => <Input id={id} value={f.personal_phone} onChange={set('personal_phone')} />}</Field>
@@ -240,8 +244,9 @@ function EmployeeDrawer({ employee, company, onClose, onEdit, onChange, onCreate
             <Button size="sm" icon={KeyRound} onClick={() => onCreateAccount(e)}>Create login account</Button>
           </div>
         )}
+        {e.user_id && <AccountPanel userId={e.user_id} fileBase={`${e.employee_code}_${e.full_name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}`} />}
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl border border-line p-4 text-[13px]">
-          {[['Employee ID', e.employee_code], ['Login', e.username || 'No account'], ['Work email', e.work_email], ['Work phone', e.work_phone], ['Personal phone', e.personal_phone ? `${e.personal_phone} (confidential)` : null], ['Joined', fmtDate(e.joined_on)]].map(([k, v]) => (
+          {[['Employee ID', e.employee_code], ['Login', e.username || 'No account'], ['Work email', e.work_email], ['Work phone', e.work_phone], ['Personal phone', e.personal_phone ? `${e.personal_phone} (confidential)` : null], ['Date of Joining', e.joined_on ? fmtDMY(e.joined_on) : <button key="doj" type="button" className="text-brand-600 hover:underline" onClick={() => onEdit(e)}>Add</button>], ['Blood group', e.blood_group ? `${e.blood_group} (confidential)` : null]].map(([k, v]) => (
             <div key={k}><dt className="text-xs text-muted">{k}</dt><dd className="font-medium break-words">{v || '—'}</dd></div>
           ))}
         </dl>
@@ -294,24 +299,6 @@ function CreateLoginAccount({ employee: e, onClose, onSaved }) {
         {error && !['username', 'email'].includes(error.field) && <Callout tone="red">{error.message}</Callout>}
         {!e.is_active && <Callout tone="amber">This employee is inactive, so the login will stay disabled until they are reactivated.</Callout>}
       </form>
-    </Dialog>
-  )
-}
-
-/** One-time display of a re-issued temporary password (never stored in plain text, never shown again). */
-function IssuedPassword({ issued, onClose }) {
-  if (!issued) return null
-  const text = `Username: ${issued.username}\nTemporary password: ${issued.temp_password}\nSign in: ${window.location.origin}/login`
-  return (
-    <Dialog open onClose={onClose} title="Temporary password issued" description={`${issued.full_name} · ${issued.employee_code}`} icon={KeyRound}
-      footer={<><Button variant="secondary" icon={ClipboardCopy} onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success('Copied'))}>Copy</Button><Button onClick={onClose}>Done</Button></>}>
-      <div className="space-y-3">
-        <div className="rounded-xl border border-line p-4 font-mono text-sm">
-          <p><span className="text-muted">Username </span>{issued.username}</p>
-          <p data-testid="issued-password"><span className="text-muted">Password </span>{issued.temp_password}</p>
-        </div>
-        <Callout tone="amber" icon={ShieldCheck}>Shown only once. Deliver it to the employee privately. It expires {new Date(issued.expires_at).toLocaleDateString()} and must be changed at first sign-in.</Callout>
-      </div>
     </Dialog>
   )
 }

@@ -138,4 +138,4 @@ def test_settings_users_new_employee_still_creates_record(client, admin):
     before = _employee_count(client, admin)
     u = client.post("/api/users", headers=admin, json={"username": "fresh.hire", "full_name": "Fresh Hire", "role": "employee",
                                                        "password": "New-hire-2031", "department": "Sales"}).json()
-    assert u["employee"]["employee_code"].startswith("EMP-") and _employee_count(client, admin) == before + 1
+    assert u["employee"]["employee_code"].startswith("AISEMP") and _employee_count(client, admin) == before + 1

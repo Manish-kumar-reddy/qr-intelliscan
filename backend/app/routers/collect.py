@@ -14,7 +14,7 @@ import threading
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
@@ -111,7 +111,9 @@ def _bad(exc: ValueError):
 @router.get("/fields", summary="Fields per audience and Google connection status")
 def fields(_: User = Depends(require_admin), db: Session = Depends(get_db)):
     return {"audiences": {a: [{"key": f.key, "label": f.label, "locked": f.locked, "default": f.default,
-                               "type": f.kind, "help": f.help} for f in col.all_fields(a)] for a in col.FIELDS},
+                               "type": f.kind, "help": f.help,
+                               "options": list(imp.BLOOD_GROUPS) if f.key == "blood_group" else None}
+                              for f in col.all_fields(a)] for a in col.FIELDS},
             "branches": col.office_locations(db),
             "photo": {"max_bytes": photos.MAX_BYTES, "types": ["image/jpeg", "image/png", "image/webp"]},
             "google": {"configured": gs.status().get("configured", False)}}
@@ -537,9 +539,9 @@ class ApproveIn(BaseModel):
 
 
 @router.post("/forms/{fid}/approve", summary="Approve submissions: creates accounts + QR identities (role from "
-                                             "the form's audience). Temporary passwords are returned once.")
-def approve(fid: int, body: ApproveIn, request: Request, admin: User = Depends(require_admin),
-            db: Session = Depends(get_db)):
+                                             "the form's audience), then queues the welcome e-mails.")
+def approve(fid: int, body: ApproveIn, request: Request, background: BackgroundTasks,
+            admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     f = _form(db, fid)
     subs = list(db.scalars(select(FormSubmission).where(FormSubmission.form_id == f.id,
                                                         FormSubmission.id.in_(body.ids))))
@@ -566,8 +568,43 @@ def approve(fid: int, body: ApproveIn, request: Request, admin: User = Depends(r
             photos.delete(rel, private=True)
     finally:
         imp.commit_lock.release()
+    # Delivery is separate from approval: the accounts above are already committed, whatever happens next.
+    delivery_info = _auto_deliver(db, approved, admin, request, background)
     return {"results": results, "approved": len(approved), "audience": f.audience,
-            "credentials_once": bool(approved), "form": form_out(db, f, request)}
+            "credentials_once": any("temp_password" in r for r in approved), "delivery": delivery_info,
+            "form": form_out(db, f, request)}
+
+
+def _auto_deliver(db: Session, approved: list[dict], admin: User, request: Request,
+                  background: BackgroundTasks) -> dict:
+    from ..services import delivery, mailer
+    from ..services import onboarding_settings as ons
+    info = {"auto": bool(ons.get(db)["auto_email"]), "queued": 0, "skipped": [], "mail": mailer.status()}
+    if not info["auto"] or not approved:
+        return info
+    ids = []
+    for r in approved:
+        try:
+            u = db.get(User, r["user_id"])
+            d = delivery.queue(db, u, kind="auto", requested_by=admin, submission_id=r["submission_id"])
+            ids.append(d.id)
+            r["delivery"] = {"id": d.id, "status": "pending"}
+        except HTTPException as exc:
+            msg = exc.detail.get("message") if isinstance(exc.detail, dict) else exc.detail
+            info["skipped"].append({"reference": r["reference"], "message": msg})
+        except Exception:                       # delivery must never undo or fail an approval
+            log.exception("Could not queue the welcome e-mail for %s", r.get("reference"))
+            db.rollback()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("Could not save queued deliveries")
+        return info
+    info["queued"] = len(ids)
+    if ids:
+        background.add_task(delivery.process_in_background, ids, public_base_url(request))
+    return info
 
 
 class RejectIn(BaseModel):
@@ -616,6 +653,8 @@ def reissue(sid: int, request: Request, admin: User = Depends(require_admin), db
     u.must_change_password = True
     u.temp_password_expires_at = now_utc() + timedelta(days=imp.TEMP_PASSWORD_DAYS)
     u.password_changed_at = now_utc()
+    from ..services import activation as _act
+    _act.revoke_except(db, u.id)                          # outstanding activation links stop working
     audit(db, admin, "collect.temp_password_issued", f"Issued a temporary password for {u.username}",
           entity_type="user", entity_id=u.id, request=request)
     db.commit()

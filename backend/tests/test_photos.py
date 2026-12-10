@@ -195,10 +195,12 @@ def test_branch_hidden_by_default_and_dropdown_from_office_locations(client, adm
     assert submit_mp(client, g, emp_values(t, branch=cities[0].upper())).status_code == 201
     assert subs(client, admin, g)[0]["values"]["branch"] == cities[0]            # canonical spelling
     # Files keep their existing branch text (compatible with the importer).
-    data = f"Full Name,Email Address,Designation,Department,Branch\nOld Branch {t},ob.{t}@corp.example,Dev,Eng,Pune Old Office\n"
+    data = (f"Full Name,Email Address,Designation,Department,Branch,Date of Joining\n"
+            f"Old Branch {t},ob.{t}@corp.example,Dev,Eng,Pune Old Office,05/01/2026\n")
     client.post(f"/api/collect/forms/{g['id']}/upload", headers=admin, files={"file": ("e.csv", data.encode(), "text/csv")})
     fb = next(s for s in subs(client, admin, g) if s["source"] == "file")
     assert fb["values"]["branch"] == "Pune Old Office" and not fb["errors"]
+    assert fb["values"]["joining_date"] == "2026-01-05"                          # DD/MM/YYYY read correctly
 
 
 # --------------------------------------------------------------------------- update requests

@@ -174,6 +174,20 @@ request.
 Initial JavaScript went from 358 kB to 165 kB gzip, and the logo from 235 kB to 53 kB. Start-up work fell from 25
 statements to 5.
 
+### Automatic onboarding delivery (December 2026)
+
+- Approving a submitted employee/student form creates the account with a sequential ID (`AISEMP1001`, `AISSTU1001`;
+  prefixes and start numbers configurable, concurrency-safe, numbers in use are skipped). The ID is the username.
+- One welcome e-mail per person: name, ID, username, sign-in link, a single-use expiring activation link, and the ID
+  card and credential slip as PDF attachments. Approval never depends on e-mail; failures are recorded and retried
+  separately. E-mail only (Gmail API over HTTPS, free; Render free blocks SMTP) - see [EMAIL_SETUP.md](EMAIL_SETUP.md).
+- Every employee profile and action menu keeps permanent account options: view username/ID, copy details, credential
+  slip PDF, ID card PDF, e-mail/resend, copy activation link, new temporary password, activation status and e-mail
+  history. Existing passwords are never shown or reset by viewing.
+- Date of Joining (required on new form submissions, calendar picker, DD/MM/YYYY, editable by the admin before
+  approval, printed on the ID card) and optional confidential Blood Group (never on public QR profiles, e-mails or
+  slips). Existing employees keep their data; nothing is invented. Existing form links and QR codes are unchanged.
+
 ## 5. Running it locally
 
 ```sh

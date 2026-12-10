@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User
 from ..security import (
-    create_access_token, get_current_user, hash_password, login_throttle, needs_rehash,
+    LoginThrottle, create_access_token, get_current_user, hash_password, login_throttle, needs_rehash,
     validate_password_strength, verify_password,
 )
+from ..services import activation
 from ..services.uploads import upload_url
 from ..utils import audit, iso_utc, now_utc, qr_url
 
@@ -90,3 +91,54 @@ def change_password(body: ChangePasswordIn, request: Request, user: User = Depen
           entity_id=user.id, request=request)
     db.commit()
     return {"ok": True, "access_token": create_access_token(user), "token_type": "bearer"}
+
+
+# --------------------------------------------------------------------------- account activation (public)
+# The token travels in the JSON body (never in a URL), so it does not appear in access logs.
+activation_throttle = LoginThrottle(limit=20, window=600)
+
+
+class ActivationCheckIn(BaseModel):
+    token: str = Field(..., min_length=10, max_length=100)
+
+
+class ActivateIn(ActivationCheckIn):
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+def _activation_guard(request: Request) -> None:
+    activation_throttle.check(request, "activation")
+
+
+@router.post("/activation/check", summary="Validate an activation link (shows whose account it is)")
+def activation_check(body: ActivationCheckIn, request: Request, db: Session = Depends(get_db)):
+    _activation_guard(request)
+    try:
+        row = activation.check(db, body.token)
+    except HTTPException:
+        activation_throttle.fail(request, "activation")
+        raise
+    u = row.user
+    code = u.employee.employee_code if u.employee else None
+    if code is None:
+        from ..models import StudentProfile
+        p = db.scalar(select(StudentProfile).where(StudentProfile.user_id == u.id))
+        code = p.student_code if p else None
+    return {"full_name": u.full_name, "username": u.username, "code": code, "expires_at": iso_utc(row.expires_at)}
+
+
+@router.post("/activate", summary="Activate an account: choose a password with a single-use link")
+def activate(body: ActivateIn, request: Request, db: Session = Depends(get_db)):
+    _activation_guard(request)
+    try:
+        user = activation.activate(db, body.token, body.password)
+    except HTTPException as exc:
+        if exc.status_code in (404, 410):
+            activation_throttle.fail(request, "activation")
+        db.rollback()
+        raise
+    audit(db, user, "auth.account_activated", f"{user.full_name} activated their account", entity_type="user",
+          entity_id=user.id, request=request)
+    db.commit()
+    return {"ok": True, "username": user.username,
+            "message": "Your account is active. Sign in with your username and new password."}

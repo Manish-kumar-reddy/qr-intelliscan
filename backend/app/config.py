@@ -86,6 +86,27 @@ class Settings(BaseSettings):
     # Unset -> ~/.config/qr-intelliscan/service-account.json is used if it exists; empty string -> disabled.
     google_service_account_file: str | None = Field(None, alias="GOOGLE_SERVICE_ACCOUNT_FILE")
 
+    # --- E-mail (welcome e-mails with activation links and ID cards) -------------------------------------------
+    # gmail_api: Gmail API over HTTPS (works on Render's free plan, which blocks SMTP ports 25/465/587)
+    # smtp: any SMTP server (local installs only on Render's free plan); outbox: write .eml files to MAIL_OUTBOX_DIR
+    # (testing, nothing leaves the machine); none: e-mail off (deliveries are recorded as failed with the reason).
+    mail_provider: str = Field("none", alias="MAIL_PROVIDER")
+    mail_from: str = Field("", alias="MAIL_FROM")                       # sender address, e.g. the authorised Gmail
+    mail_from_name: str = Field("AI SAMRAT · QR IntelliScan", alias="MAIL_FROM_NAME")
+    mail_reply_to: str = Field("", alias="MAIL_REPLY_TO")
+    # Safety net for testing: when set, e-mail is sent ONLY to these addresses or @domains (comma-separated).
+    mail_allowed_recipients: str = Field("", alias="MAIL_ALLOWED_RECIPIENTS")
+    mail_outbox_dir: str = Field("outbox", alias="MAIL_OUTBOX_DIR")
+    mail_timeout: float = Field(20, alias="MAIL_TIMEOUT")
+    gmail_client_id: str = Field("", alias="GMAIL_CLIENT_ID")
+    gmail_client_secret: str = Field("", alias="GMAIL_CLIENT_SECRET")
+    gmail_refresh_token: str = Field("", alias="GMAIL_REFRESH_TOKEN")
+    smtp_host: str = Field("", alias="SMTP_HOST")
+    smtp_port: int = Field(587, alias="SMTP_PORT")
+    smtp_username: str = Field("", alias="SMTP_USERNAME")
+    smtp_password: str = Field("", alias="SMTP_PASSWORD")
+    smtp_starttls: bool = Field(True, alias="SMTP_STARTTLS")
+
     # --- Help desk, monitoring and diagnostics ----------------------------------------------------------------
     # Folder shared with the independent monitor (monitor/monitor.py). It is NOT the app database, so outages are
     # recorded even when the API or its database is down; the API imports the events once it is back.

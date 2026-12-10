@@ -6,14 +6,18 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download, saveBlob } from '../lib/api'
+import { copyText } from '../lib/clipboard'
 import { useConfig } from '../lib/auth'
 import { useApi } from '../lib/hooks'
-import { cn, fmtDateTime, fromLocalInput, toLocalInput } from '../lib/utils'
+import { cn, fmtDMY, fmtDateTime, fromLocalInput, toLocalInput } from '../lib/utils'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, Field, Input, Select, Spinner, StatCard, Switch, Tabs, Textarea, Avatar } from '../components/ui/primitives'
 import { PhotoPicker, usePrivatePhoto } from '../components/PhotoPicker'
 import { DataTable } from '../components/ui/table'
 import { Dialog, useConfirm } from '../components/ui/dialog'
 import { brandLogoAbsolute, useBrand } from '../components/Brand'
+import { DateField } from '../components/DateField'
+import { AccountPanel } from '../components/AccountManager'
+import { ApprovedPeople, DeliveryCard } from '../components/OnboardingDelivery'
 
 const AUD = {
   employee: { label: 'Employees', one: 'employee', Icon: Users, idLabel: 'Employee ID' },
@@ -24,23 +28,7 @@ const SOURCE = { form: 'Built-in form', file: 'Filled template', google_form: 'G
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
 /* ------------------------------------------------------------------ sharing helpers */
-/** Clipboard API needs HTTPS (or localhost); on a plain-HTTP LAN address fall back to a hidden textarea. */
-export async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true }
-  } catch { /* fall back */ }
-  const ta = document.createElement('textarea')
-  ta.value = text
-  ta.setAttribute('readonly', '')
-  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'
-  document.body.appendChild(ta)
-  ta.select()
-  ta.setSelectionRange(0, text.length)
-  let ok = false
-  try { ok = document.execCommand('copy') } catch { ok = false }
-  ta.remove()
-  return ok
-}
+export { copyText }
 export const whatsappUrl = (text) => `https://wa.me/?text=${encodeURIComponent(text)}`
 export const mailUrl = (subject, body) => `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
 const canNativeShare = () => typeof navigator !== 'undefined' && !!navigator.share && window.isSecureContext
@@ -89,7 +77,7 @@ export default function CollectShare() {
         <CardBody className="flex flex-col gap-3 md:flex-row md:items-center">
           <div className="flex-1">
             <p className="font-semibold">Collect &amp; share details</p>
-            <p className="text-[13px] text-muted">Share a template, a Google Form or the built-in form. Everything you receive waits here for your approval - accounts, temporary passwords and QR identities are created only when you approve.</p>
+            <p className="text-[13px] text-muted">Share a template, a Google Form or the built-in form. Everything you receive waits here for your approval - accounts, IDs (AISEMP1001, …) and QR identities are created only when you approve, then each person is e-mailed their ID card and a secure activation link.</p>
           </div>
           <Tabs className="self-start" value={audience} onChange={(a) => { setAudience(a); setSelected(null) }} items={Object.entries(AUD).map(([value, a]) => ({ value, label: a.label, icon: a.Icon }))} />
         </CardBody>
@@ -124,6 +112,7 @@ export default function CollectShare() {
         </div>
         <div className="space-y-4">
           {form && <SharePanel form={form} onForm={replace} onEdit={() => setEditing(form)} onDeleted={() => { setSelected(null); forms.reload() }} />}
+          <DeliveryCard />
           <Templates audience={audience} />
           {audience === 'employee' && <PhotoRequests />}
         </div>
@@ -321,7 +310,15 @@ function Submissions({ form, onForm }) {
       onForm(r.form)
       const ok = r.results.filter((x) => x.status === 'approved')
       const blocked = r.results.filter((x) => x.status === 'blocked')
-      if (ok.length) { setCreds((prev) => [...(prev || []), ...ok]); toast.success(`${ok.length} ${ok.length === 1 ? 'account' : 'accounts'} created`) }
+      const withPw = ok.filter((x) => x.temp_password)
+      if (withPw.length) setCreds((prev) => [...(prev || []), ...withPw])
+      if (ok.length) {
+        const dv = r.delivery || {}
+        const desc = !dv.auto ? 'Automatic e-mail is off - use Send on the Approved tab.'
+          : !dv.mail?.configured ? `E-mail is not set up (${dv.mail?.problem || 'see docs/EMAIL_SETUP.md'}). The accounts are created; send the e-mails later from the Approved tab.`
+            : `${dv.queued} welcome e-mail${dv.queued === 1 ? '' : 's'} with ID card and activation link queued${dv.skipped?.length ? ` · ${dv.skipped.length} skipped (${dv.skipped[0].message})` : ''}.`
+        toast.success(`${ok.length} ${ok.length === 1 ? 'account' : 'accounts'} created · ${ok.map((x) => x.code).slice(0, 3).join(', ')}${ok.length > 3 ? '…' : ''}`, { description: desc, duration: 8000 })
+      }
       if (blocked.length) toast.error(`${blocked.length} not approved: ${blocked[0].message}`)
       setPicked(new Set()); setOpen(null); list.reload(true)
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
@@ -373,7 +370,7 @@ function Submissions({ form, onForm }) {
             <Button size="sm" variant="secondary" icon={IdCard} onClick={() => download(`/api/collect/forms/${form.id}/exports/id-cards.zip`, `${form.audience}-id-cards-form-${form.id}.zip`)} data-testid="download-id-cards">ID cards (PNG + print PDF)</Button>
           </div>
         )}
-        <DataTable rows={rows} loading={list.loading} pageSize={10} onRowClick={setOpen} searchKeys={[(s) => s.values.full_name, (s) => s.values.email, 'reference']} searchPlaceholder="Search name, e-mail or reference…"
+        {status === 'approved' ? <ApprovedPeople form={form} onOpen={(sid) => { const s = rows.find((x) => x.id === sid); if (s) setOpen(s) }} /> : <DataTable rows={rows} loading={list.loading} pageSize={10} onRowClick={setOpen} searchKeys={[(s) => s.values.full_name, (s) => s.values.email, 'reference']} searchPlaceholder="Search name, e-mail or reference…"
           empty={<div className="py-10 text-center text-sm text-muted">No {status === 'all' ? '' : status} submissions yet.</div>}
           columns={[
             ...(status === 'pending' ? [{ key: 'pick', header: '', sortable: false, className: 'w-8', cell: (s) => <input type="checkbox" aria-label={`Select ${s.reference}`} className="size-4 accent-brand-600" checked={picked.has(s.id)} onClick={(e) => e.stopPropagation()} onChange={() => toggle(s.id)} /> }] : []),
@@ -388,15 +385,15 @@ function Submissions({ form, onForm }) {
                 {s.status === 'pending' && s.errors.length > 0 && <Badge tone="red">Needs fixing</Badge>}
               </span>) },
             { key: 'ref', header: 'Reference', cell: (s) => <span className="font-mono text-[12px]">{s.reference}</span> },
-          ]} />
+          ]} />}
       </Card>
       <SubmissionDialog sub={open} form={form} busy={busy} onClose={() => setOpen(null)} onApprove={(s) => approve([s.id])}
-        onChanged={(s) => { setOpen(s); reload() }} onCreds={(c1) => setCreds((p) => [...(p || []), c1])} label={a} />
+        onChanged={(s) => { setOpen(s); reload() }} label={a} />
     </>
   )
 }
 
-function SubmissionDialog({ sub, form, busy, onClose, onApprove, onChanged, onCreds, label }) {
+function SubmissionDialog({ sub, form, busy, onClose, onApprove, onChanged, label }) {
   const [edit, setEdit] = useState(null)
   const [note, setNote] = useState('')
   const [working, setWorking] = useState(false)
@@ -409,11 +406,6 @@ function SubmissionDialog({ sub, form, busy, onClose, onApprove, onChanged, onCr
   const save = async () => { const s = await call(() => api(`/api/collect/submissions/${sub.id}`, { method: 'PATCH', body: { values: edit } }), 'Saved'); if (s) { setEdit(null); onChanged(s) } }
   const reject = async () => { const s = await call(() => api(`/api/collect/submissions/${sub.id}/reject`, { method: 'POST', body: { note: note || null } }), 'Rejected - nothing was created'); if (s) onChanged(s) }
   const restore = async () => { const s = await call(() => api(`/api/collect/submissions/${sub.id}/restore`, { method: 'POST' }), 'Moved back to pending'); if (s) onChanged(s) }
-  const reissue = async () => {
-    if (!(await confirm({ title: 'Issue a new temporary password?', description: 'The current password stops working and the person is signed out everywhere. The new password is shown once.', confirmLabel: 'Issue password' }))) return
-    const r = await call(() => api(`/api/collect/submissions/${sub.id}/temporary-password`, { method: 'POST' }))
-    if (r) { onCreds({ id: sub.id, reference: sub.reference, full_name: r.full_name, code: r.code, username: r.username, temp_password: r.temp_password }); onClose() }
-  }
   const pending = sub.status === 'pending'
   return (
     <Dialog open onClose={onClose} size="lg" title={sub.values.full_name || sub.reference} description={`${sub.reference} · ${SOURCE[sub.source]} · received ${fmtDateTime(sub.submitted_at)}`}
@@ -426,7 +418,7 @@ function SubmissionDialog({ sub, form, busy, onClose, onApprove, onChanged, onCr
           </>}
         </>
       ) : sub.status === 'rejected' ? <Button variant="secondary" icon={RotateCcw} onClick={restore} loading={working}>Move back to pending</Button>
-        : <Button variant="secondary" icon={KeyRound} onClick={reissue} loading={working}>Issue new temporary password</Button>}>
+        : null}>
       <div className="space-y-3">
         <div className="flex flex-wrap gap-1.5"><Badge tone={STATUS_TONE[sub.status]} dot>{sub.status}</Badge>{sub.reviewed_by && <Badge>{sub.status} by {sub.reviewed_by} · {fmtDateTime(sub.reviewed_at)}</Badge>}</div>
         {sub.errors.length > 0 && <Callout tone="red" icon={AlertTriangle} title="Must be fixed before approval"><ul className="list-disc pl-4">{sub.errors.map((e, i) => <li key={i}>{e.message}</li>)}</ul></Callout>}
@@ -436,15 +428,24 @@ function SubmissionDialog({ sub, form, busy, onClose, onApprove, onChanged, onCr
           {specs.map((f) => (
             <div key={f.key} className="grid grid-cols-[150px_1fr] items-center gap-3 px-3 py-2 text-[13px]">
               <dt className="text-muted">{f.label}</dt>
-              <dd className="min-w-0 break-words">{edit ? <Input value={edit[f.key] || ''} onChange={(e) => setEdit((x) => ({ ...x, [f.key]: e.target.value }))} name={`edit-${f.key}`} /> : (sub.values[f.key] || <span className="text-faint">—</span>)}</dd>
+              <dd className="min-w-0 break-words">{edit ? <EditValue f={f} value={edit[f.key] || ''} onChange={(v) => setEdit((x) => ({ ...x, [f.key]: v }))} />
+                : f.type === 'date' && sub.values[f.key] ? fmtDMY(sub.values[f.key]) : (sub.values[f.key] || <span className="text-faint">{f.key === 'joining_date' && pending ? 'Missing - required before approval' : '—'}</span>)}</dd>
             </div>
           ))}
         </dl>
+        {sub.status === 'approved' && sub.user_id && <AccountPanel userId={sub.user_id} />}
         {form.field_config?.photo !== 'hidden' || sub.has_photo ? <SubmissionPhoto sub={sub} pending={pending} onChanged={onChanged} /> : null}
         {pending && !edit && <Field label="Rejection note (optional, internal)"><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></Field>}
       </div>
     </Dialog>
   )
+}
+
+/** One editable value in the review dialog: calendar for dates, a list for Blood Group, text otherwise. */
+function EditValue({ f, value, onChange }) {
+  if (f.type === 'date') return <DateField value={value} onChange={onChange} name={`edit-${f.key}`} />
+  if (f.options?.length) return <Select value={value} onChange={(e) => onChange(e.target.value)} name={`edit-${f.key}`}><option value="">Not given</option>{f.options.map((o) => <option key={o}>{o}</option>)}</Select>
+  return <Input value={value} onChange={(e) => onChange(e.target.value)} name={`edit-${f.key}`} />
 }
 
 function SubmissionPhoto({ sub, pending, onChanged }) {

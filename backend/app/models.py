@@ -75,6 +75,8 @@ class Employee(Base):
     photo_path: Mapped[str | None] = mapped_column(String(255))
     qr_token: Mapped[str] = mapped_column(String(64), unique=True, index=True, default=new_token)
     joined_on: Mapped[date | None] = mapped_column(Date)
+    # Confidential health detail: administrators and the employee only; never public, never on cards or exports.
+    blood_group: Mapped[str | None] = mapped_column(String(24))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -682,3 +684,59 @@ class Feedback(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
     user: Mapped[User | None] = relationship()
+
+
+class IdSequence(Base):
+    """Next number for generated IDs per prefix (AISEMP1001, AISEMP1002 ...). Advanced with a compare-and-swap
+    UPDATE, so two approvals running at the same time can never receive the same number."""
+    __tablename__ = "id_sequences"
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    next_value: Mapped[int] = mapped_column(Integer)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class AccountActivation(Base):
+    """Single-use, expiring link that lets a new user choose their own password. Only a SHA-256 hash of the token
+    is stored: the token itself exists only in the link that was delivered."""
+    __tablename__ = "account_activations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+
+
+class CredentialDelivery(Base):
+    """One attempt to deliver sign-in details and the ID card to a person (e-mail or a manual WhatsApp share).
+    status: pending | sending | sent | failed | shared (WhatsApp opened by an administrator) | cancelled.
+    open_key is set while the delivery is pending/sending, so the same person and channel cannot be queued twice."""
+    __tablename__ = "credential_deliveries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    submission_id: Mapped[int | None] = mapped_column(ForeignKey("form_submissions.id", ondelete="SET NULL"),
+                                                      index=True)
+    channel: Mapped[str] = mapped_column(String(16))                  # email | whatsapp
+    kind: Mapped[str] = mapped_column(String(16), default="manual")   # auto | manual | resend | bulk | retry
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    recipient: Mapped[str | None] = mapped_column(String(160))         # e-mail address or phone (admins only)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(300))         # sanitised: never a token or a secret
+    provider: Mapped[str | None] = mapped_column(String(24))
+    provider_ref: Mapped[str | None] = mapped_column(String(120))
+    open_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    activation_id: Mapped[int | None] = mapped_column(ForeignKey("account_activations.id", ondelete="SET NULL"))
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    requester: Mapped[User | None] = relationship(foreign_keys=[requested_by])

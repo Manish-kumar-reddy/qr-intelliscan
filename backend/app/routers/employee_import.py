@@ -137,6 +137,7 @@ class Record(BaseModel):
     department: str = Field("", max_length=imp.MAX_CELL)
     branch: str = Field("", max_length=imp.MAX_CELL)
     joining_date: str = Field("", max_length=imp.MAX_CELL)
+    blood_group: str = Field("", max_length=imp.MAX_CELL)
     employee_id: str = Field("", max_length=imp.MAX_CELL)
     username: str = Field("", max_length=imp.MAX_CELL)
     photo_url: str = Field("", max_length=imp.MAX_CELL)
@@ -162,7 +163,8 @@ class CommitIn(ValidateIn):
 
 
 UPDATABLE = (("full_name", "full_name"), ("designation", "designation"), ("department", "department"),
-             ("branch", "branch"), ("phone", "work_phone"), ("email", "work_email"), ("joining_date", "joined_on"))
+             ("branch", "branch"), ("phone", "work_phone"), ("email", "work_email"), ("joining_date", "joined_on"),
+             ("blood_group", "blood_group"))
 
 
 def _apply_update(e: Employee, v: dict) -> dict:
@@ -175,7 +177,9 @@ def _apply_update(e: Employee, v: dict) -> dict:
         if attr == "joined_on":
             new = date.fromisoformat(new)
         if getattr(e, attr) != new:
-            diff[attr] = {"from": str(getattr(e, attr) or ""), "to": str(new)}
+            # The blood group is confidential: record that it changed, never the value.
+            diff[attr] = ({"from": "(hidden)", "to": "(hidden)"} if attr == "blood_group"
+                          else {"from": str(getattr(e, attr) or ""), "to": str(new)})
             setattr(e, attr, new)
     if e.user and "full_name" in diff:
         e.user.full_name = e.full_name
@@ -194,7 +198,9 @@ def commit(body: CommitIn, request: Request, admin: User = Depends(require_admin
 
 def _commit(body: CommitIn, request: Request, admin: User, db: Session) -> dict:
     checked = imp.validate_records(db, [r.model_dump() for r in body.records], body.date_order)["rows"]
-    codes = imp.next_codes(db)
+    codes = imp.next_codes(db, {r["values"].get("employee_id") for r in checked if r["values"].get("employee_id")})
+    from ..services import onboarding_settings as ons
+    username_from_id = ons.get(db)["username_from_id"]
     taken = {u.lower() for u in db.scalars(select(User.username))}
     results, rejected, accounts = [], [], []           # accounts: (row_result, employee, values)
     counts = {"created": 0, "updated": 0, "linked": 0, "skipped": 0, "rejected": 0}
@@ -248,7 +254,8 @@ def _commit(body: CommitIn, request: Request, admin: User, db: Session) -> dict:
             e = Employee(employee_code=code, full_name=v["full_name"], designation=v["designation"],
                          department=v["department"], branch=v.get("branch"), work_email=v["email"],
                          work_phone=v.get("phone"),
-                         joined_on=date.fromisoformat(v["joining_date"]) if v.get("joining_date") else None)
+                         joined_on=date.fromisoformat(v["joining_date"]) if v.get("joining_date") else None,
+                         blood_group=v.get("blood_group"))
             db.add(e)
             db.flush()
             counts["created"] += 1
@@ -265,6 +272,10 @@ def _commit(body: CommitIn, request: Request, admin: User, db: Session) -> dict:
         for res, e, v in accounts:
             uname = v.get("username") if v.get("username") and v["username"] not in taken else None
             if uname:
+                taken.add(uname)
+            elif username_from_id and e.employee_code.lower() not in taken and \
+                    imp.USERNAME_OK(e.employee_code.lower()):
+                uname = e.employee_code.lower()         # the employee ID is the username (login ignores case)
                 taken.add(uname)
             else:
                 uname = imp.username_for(e.full_name, taken)
@@ -457,6 +468,8 @@ def reissue(employee_id: int, request: Request, admin: User = Depends(require_ad
     u.must_change_password = True
     u.temp_password_expires_at = now_utc() + timedelta(days=imp.TEMP_PASSWORD_DAYS)
     u.password_changed_at = now_utc()                     # signs out existing sessions
+    from ..services import activation as _act
+    _act.revoke_except(db, u.id)                          # outstanding activation links stop working
     audit(db, admin, "employee.temp_password_issued", f"Issued a temporary password for {u.username}",
           entity_type="employee", entity_id=e.id, request=request)
     db.commit()

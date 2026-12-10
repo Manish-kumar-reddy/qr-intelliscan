@@ -26,7 +26,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..models import CollectionForm, Employee, FormSubmission, StudentProfile, User
+from . import activation
 from . import employee_import as imp
+from . import idgen
+from . import onboarding_settings as ons
 from . import photos
 from .accounts import normalize_email, normalize_name
 
@@ -56,7 +59,9 @@ FIELDS: dict[str, list[FieldSpec]] = {
     "employee": [
         _emp("full_name", locked=True), _emp("email", "email", locked=True), _emp("phone", "tel"),
         _emp("designation", locked=True), _emp("department", locked=True), _emp("branch", default="hidden"),
-        _emp("joining_date", "date"),
+        # Required for every new employee submission (existing records are never given an invented date).
+        _emp("joining_date", "date", locked=True),
+        _emp("blood_group", "select"),
     ],
     "student": [
         FieldSpec("full_name", "Full Name", True, imp.FIELDS[0][3] + ("student name",), "2-120 characters."),
@@ -101,7 +106,6 @@ def office_locations(db: Session) -> list[str]:
         if name and name.lower() not in {x.lower() for x in out}:
             out.append(name)
     return out[:100]
-ID_PREFIX = {"employee": "EMP", "student": "STU"}
 ROLL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9/ -]{0,39}$")
 
 
@@ -125,6 +129,11 @@ def visible_fields(form: CollectionForm, branches: list[str] | None = None) -> l
              "type": f.kind, "help": f.help}
         if f.key == "branch" and branches:
             d.update(type="select", options=branches, help="Choose your office location.")
+        if f.key == "blood_group":
+            d.update(type="select", options=list(imp.BLOOD_GROUPS),
+                     help="Optional. Kept confidential: never shown on your public profile or ID card.")
+        if f.key == "joining_date":
+            d.update(help="Your first working day. Pick it from the calendar or type DD/MM/YYYY.")
         out.append(d)
     return out
 
@@ -359,7 +368,10 @@ def suggest_mapping(audience: str, columns: list[str]) -> dict[str, str | None]:
 def rows_to_raw(audience: str, columns: list[str], rows: list[list[str]]) -> tuple[list[tuple[list[str], dict]], list[str]]:
     """-> ([(row, raw_values)], missing required columns)."""
     mapping = suggest_mapping(audience, columns)
-    missing = [SPEC[audience][k].label for k, c in mapping.items() if c is None and SPEC[audience][k].locked]
+    # A missing Date of Joining column does not reject the file: each row is flagged instead, and the administrator
+    # adds the date while reviewing (approval stays blocked until then). Other required columns must exist.
+    missing = [SPEC[audience][k].label for k, c in mapping.items()
+               if c is None and SPEC[audience][k].locked and k != "joining_date"]
     idx = {c: i for i, c in enumerate(columns)}
     out = [(r, {k: (r[idx[c]] if c is not None and idx[c] < len(r) else "") for k, c in mapping.items()})
            for r in rows]
@@ -381,22 +393,6 @@ def template(audience: str) -> tuple[list[str], list[list[str]]]:
 
 
 # --------------------------------------------------------------------------- approval
-def next_code(db: Session, audience: str, used: set[str]) -> str:
-    prefix = ID_PREFIX[audience]
-    if audience == "employee":
-        existing = db.scalars(select(Employee.employee_code)).all()
-    else:
-        existing = db.scalars(select(StudentProfile.student_code)).all()
-    used |= {c.upper() for c in existing}
-    nums = [int(c[len(prefix) + 1:]) for c in used if c.startswith(prefix + "-") and c[len(prefix) + 1:].isdigit()]
-    n = (max(nums) + 1) if nums else 1001
-    while f"{prefix}-{n:04d}" in used:
-        n += 1
-    code = f"{prefix}-{n:04d}"
-    used.add(code)
-    return code
-
-
 def blockers(db: Session, sub: FormSubmission) -> tuple[dict, list[str]]:
     """Fresh, server-side checks at approval time. Any message blocks the approval."""
     form = sub.form
@@ -441,22 +437,40 @@ def approve(db: Session, subs: list[FormSubmission], admin: User, cleanup: list[
             results.append({**base, "status": "blocked", "message": " ".join(problems)})
             continue
         emails_now.add(vals["email"].lower())
-        uname = imp.username_for(vals["full_name"], taken)
-        plan.append((sub, vals, uname, imp.temp_password(uname, vals["email"]), base))
-    hashes = imp.hash_many([p[3] for p in plan])
-    expires = imp_now() + timedelta(days=imp.TEMP_PASSWORD_DAYS)
-    for (sub, vals, uname, pw, base), h in zip(plan, hashes):
+        plan.append((sub, vals, base))
+    settings = ons.get(db)
+    use_activation = settings["credential_method"] == "activation"
+    # IDs first (the ID is also the username), then passwords: hashed in parallel for the temporary-password
+    # method; the activation method stores an unusable hash until the person chooses a password.
+    rows = []
+    for sub, vals, base in plan:
         audience = sub.form.audience
-        user = User(username=uname, full_name=vals["full_name"], email=vals["email"], role=ROLE_FOR[audience],
-                    password_hash=h, must_change_password=True, temp_password_expires_at=expires)
+        code = idgen.allocate(db, audience, check_username=settings["username_from_id"], reserved=used_codes[audience])
+        if settings["username_from_id"] and code.lower() not in taken:
+            uname = code.lower()
+            taken.add(uname)
+        else:
+            uname = imp.username_for(vals["full_name"], taken)
+        rows.append((sub, vals, base, code, uname, None if use_activation else imp.temp_password(uname, vals["email"])))
+    hashes = imp.hash_many([r[5] for r in rows if r[5]])
+    hashes = iter(hashes)
+    expires = imp_now() + timedelta(days=imp.TEMP_PASSWORD_DAYS)
+    for sub, vals, base, code, uname, pw in rows:
+        audience = sub.form.audience
+        if pw:
+            user = User(username=uname, full_name=vals["full_name"], email=vals["email"], role=ROLE_FOR[audience],
+                        password_hash=next(hashes), must_change_password=True, temp_password_expires_at=expires)
+        else:
+            user = User(username=uname, full_name=vals["full_name"], email=vals["email"], role=ROLE_FOR[audience],
+                        password_hash=activation.unusable_hash(), must_change_password=False)
         db.add(user)
         db.flush()
-        code = next_code(db, audience, used_codes[audience])
         if audience == "employee":
             e = Employee(employee_code=code, user_id=user.id, full_name=vals["full_name"],
                          designation=vals["designation"], department=vals["department"], branch=vals.get("branch"),
                          work_email=vals["email"], work_phone=vals.get("phone"),
-                         joined_on=date.fromisoformat(vals["joining_date"]) if vals.get("joining_date") else None)
+                         joined_on=date.fromisoformat(vals["joining_date"]) if vals.get("joining_date") else None,
+                         blood_group=vals.get("blood_group"))
             if sub.photo_path:
                 e.photo_path = photos.publish(sub.photo_path, "employees")
             e.show_photo_public = bool(sub.photo_public)
@@ -482,9 +496,12 @@ def approve(db: Session, subs: list[FormSubmission], admin: User, cleanup: list[
         sub.user_id = user.id
         sub.reviewed_by = admin.id
         sub.reviewed_at = imp_now()
-        results.append({**base, "status": "approved", "role": user.role, "code": code, "username": uname,
-                        "temp_password": pw, "message": f"{'Employee' if audience == 'employee' else 'Student'} "
-                                                        "account and QR identity created"})
+        out = {**base, "status": "approved", "role": user.role, "code": code, "username": uname, "user_id": user.id,
+               "submission_id": sub.id, "credential_method": "temporary_password" if pw else "activation",
+               "message": f"{'Employee' if audience == 'employee' else 'Student'} account and QR identity created"}
+        if pw:
+            out["temp_password"] = pw
+        results.append(out)
     db.flush()
     for sub, *_ in plan:
         refresh_related(db, sub)

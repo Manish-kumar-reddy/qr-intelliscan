@@ -73,6 +73,11 @@ Keychain items on the Mac:
 
 Read one with `security find-generic-password -s <name> -w`.
 
+E-mail (optional): `MAIL_PROVIDER=gmail_api`, `MAIL_FROM`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`,
+`GMAIL_REFRESH_TOKEN` and, while testing, `MAIL_ALLOWED_RECIPIENTS`. Render free blocks SMTP ports, so use the Gmail
+API (HTTPS). Without these, `MAIL_PROVIDER=none`: approvals work and e-mails are recorded as failed for later retry.
+See [EMAIL_SETUP.md](EMAIL_SETUP.md).
+
 ## Trial phase (dummy data)
 The cloud database holds only generated dummy data. The demo accounts (`admin`, `employee`, `trainer`, `student`) use a
 long random password from the Keychain, not `Demo12345`. Production refuses to start if an admin still uses

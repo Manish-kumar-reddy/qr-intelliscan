@@ -25,8 +25,8 @@ from .config import APP_VERSION, BACKEND_DIR, get_settings
 from .database import SessionLocal, create_schema
 from .models import User
 from .routers import (
-    assessments, attendance, auth, collect, company, employee_import, employees, help, misc, public, rooms, sessions,
-    support, system, users,
+    assessments, attendance, auth, collect, company, employee_import, employees, help, misc, onboarding, public, rooms,
+    sessions, support, system, users,
 )
 from .security import verify_password
 from .services import health as health_svc
@@ -101,6 +101,15 @@ def startup_housekeeping() -> None:
         except Exception:
             db.rollback()
             log.exception("Startup sync of monitoring data failed")
+        # Welcome e-mails interrupted by a restart are marked failed (retried only when an administrator asks).
+        try:
+            from .services.delivery import recover_interrupted
+            n = recover_interrupted(db)
+            if n:
+                log.warning("Marked %s interrupted e-mail delivery(ies) as failed", n)
+        except Exception:
+            db.rollback()
+            log.exception("Recovery of interrupted deliveries failed")
 
 
 async def _timed_ticker(stop: asyncio.Event) -> None:
@@ -276,8 +285,8 @@ async def ai_error(_: Request, exc: AIError):
 
 
 # --------------------------------------------------------------------------- routes
-for r in (auth, users, employees, employee_import, collect, public, company, attendance, sessions, assessments, rooms,
-          misc, support, help, system):
+for r in (auth, users, employees, employee_import, collect, onboarding, public, company, attendance, sessions,
+          assessments, rooms, misc, support, help, system):
     app.include_router(r.router)
 app.include_router(collect.public_router)
 

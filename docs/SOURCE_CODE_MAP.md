@@ -175,7 +175,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [18](../frontend/src/pages/Account.jsx#L18) | `POST /api/auth/change-password` | `change_password()` — [auth.py:75](../backend/app/routers/auth.py#L75) |
+| [18](../frontend/src/pages/Account.jsx#L18) | `POST /api/auth/change-password` | `change_password()` — [auth.py:76](../backend/app/routers/auth.py#L76) |
 
 #### [AssessmentDetail.jsx](../frontend/src/pages/AssessmentDetail.jsx) — `AssessmentDetail`
 
@@ -232,43 +232,42 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [22](../frontend/src/pages/ChangeTempPassword.jsx#L22) | `POST /api/auth/change-password` | `change_password()` — [auth.py:75](../backend/app/routers/auth.py#L75) |
+| [22](../frontend/src/pages/ChangeTempPassword.jsx#L22) | `POST /api/auth/change-password` | `change_password()` — [auth.py:76](../backend/app/routers/auth.py#L76) |
 
 #### [CollectShare.jsx](../frontend/src/pages/CollectShare.jsx) — `CollectShare`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [73](../frontend/src/pages/CollectShare.jsx#L73) | `GET /api/collect/fields` | `fields()` — [collect.py:112](../backend/app/routers/collect.py#L112) |
-| [74](../frontend/src/pages/CollectShare.jsx#L74) | `GET /api/collect/forms` | `list_forms()` — [collect.py:187](../backend/app/routers/collect.py#L187) |
-| [147](../frontend/src/pages/CollectShare.jsx#L147) | `GET /api/collect/templates/${audience}.${fmt}` | `template()` — [collect.py:133](../backend/app/routers/collect.py#L133) |
-| [159](../frontend/src/pages/CollectShare.jsx#L159) | `GET /api/collect/templates/${audience}.xlsx` | `template()` — [collect.py:133](../backend/app/routers/collect.py#L133) |
-| [160](../frontend/src/pages/CollectShare.jsx#L160) | `GET /api/collect/templates/${audience}.csv` | `template()` — [collect.py:133](../backend/app/routers/collect.py#L133) |
-| [180](../frontend/src/pages/CollectShare.jsx#L180) | `GET /api/collect/forms/${form.id}/qr.png` | `form_qr()` — [collect.py:276](../backend/app/routers/collect.py#L276) |
-| [195](../frontend/src/pages/CollectShare.jsx#L195) | `POST /api/collect/forms/${form.id}/${action}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
-| [199](../frontend/src/pages/CollectShare.jsx#L199) | `DELETE /api/collect/forms/${form.id}` | `delete_form()` — [collect.py:264](../backend/app/routers/collect.py#L264) |
-| [254](../frontend/src/pages/CollectShare.jsx#L254) | `PUT /api/collect/forms/${form.id}` | `update_form()` — [collect.py:217](../backend/app/routers/collect.py#L217) |
-| [254](../frontend/src/pages/CollectShare.jsx#L254) | `PUT /api/collect/forms` | `list_forms()` — [collect.py:187](../backend/app/routers/collect.py#L187) |
-| [304](../frontend/src/pages/CollectShare.jsx#L304) | `GET /api/collect/forms/${form.id}/submissions` | `list_submissions()` — [collect.py:298](../backend/app/routers/collect.py#L298) |
-| [305](../frontend/src/pages/CollectShare.jsx#L305) | `GET /api/collect/forms/${form.id}` | `get_form()` — [collect.py:212](../backend/app/routers/collect.py#L212) |
-| [320](../frontend/src/pages/CollectShare.jsx#L320) | `POST /api/collect/forms/${form.id}/approve` | `approve()` — [collect.py:541](../backend/app/routers/collect.py#L541) |
-| [332](../frontend/src/pages/CollectShare.jsx#L332) | `POST /api/collect/forms/${form.id}/upload` | `upload()` — [collect.py:654](../backend/app/routers/collect.py#L654) |
-| [337](../frontend/src/pages/CollectShare.jsx#L337) | `POST /api/collect/forms/${form.id}/google-sync` | `google_sync()` — [collect.py:674](../backend/app/routers/collect.py#L674) |
-| [372](../frontend/src/pages/CollectShare.jsx#L372) | `GET /api/collect/forms/${form.id}/exports/qr.zip` | `export_ids()` — [collect.py:704](../backend/app/routers/collect.py#L704) |
-| [373](../frontend/src/pages/CollectShare.jsx#L373) | `GET /api/collect/forms/${form.id}/exports/id-cards.zip` | `export_ids()` — [collect.py:704](../backend/app/routers/collect.py#L704) |
-| [404](../frontend/src/pages/CollectShare.jsx#L404) | `GET /api/collect/fields` | `fields()` — [collect.py:112](../backend/app/routers/collect.py#L112) |
-| [409](../frontend/src/pages/CollectShare.jsx#L409) | `PATCH /api/collect/submissions/${sub.id}` | `edit_submission()` — [collect.py:333](../backend/app/routers/collect.py#L333) |
-| [410](../frontend/src/pages/CollectShare.jsx#L410) | `POST /api/collect/submissions/${sub.id}/reject` | `reject()` — [collect.py:578](../backend/app/routers/collect.py#L578) |
-| [411](../frontend/src/pages/CollectShare.jsx#L411) | `POST /api/collect/submissions/${sub.id}/restore` | `restore()` — [collect.py:593](../backend/app/routers/collect.py#L593) |
-| [414](../frontend/src/pages/CollectShare.jsx#L414) | `POST /api/collect/submissions/${sub.id}/temporary-password` | `reissue()` — [collect.py:607](../backend/app/routers/collect.py#L607) |
-| [453](../frontend/src/pages/CollectShare.jsx#L453) | `GET /api/collect/submissions/${sub.id}/photo` | `submission_photo()` — [collect.py:363](../backend/app/routers/collect.py#L363) |
-| [459](../frontend/src/pages/CollectShare.jsx#L459) | `DELETE /api/collect/submissions/${sub.id}/photo` | `remove_submission_photo()` — [collect.py:393](../backend/app/routers/collect.py#L393) |
-| [461](../frontend/src/pages/CollectShare.jsx#L461) | `POST /api/collect/submissions/${sub.id}/photo` | `replace_submission_photo()` — [collect.py:376](../backend/app/routers/collect.py#L376) |
-| [464](../frontend/src/pages/CollectShare.jsx#L464) | `DELETE /api/collect/submissions/${sub.id}/profile-photo` | `remove_profile_photo()` — [collect.py:431](../backend/app/routers/collect.py#L431) |
-| [466](../frontend/src/pages/CollectShare.jsx#L466) | `POST /api/collect/submissions/${sub.id}/profile-photo` | `replace_profile_photo()` — [collect.py:417](../backend/app/routers/collect.py#L417) |
-| [468](../frontend/src/pages/CollectShare.jsx#L468) | `POST /api/collect/submissions/${sub.id}/photo-visibility` | `photo_visibility()` — [collect.py:449](../backend/app/routers/collect.py#L449) |
-| [494](../frontend/src/pages/CollectShare.jsx#L494) | `GET /api/collect/photo-requests` | `photo_requests()` — [collect.py:473](../backend/app/routers/collect.py#L473) |
-| [500](../frontend/src/pages/CollectShare.jsx#L500) | `POST /api/collect/photo-requests/${r.id}/${action}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
-| [518](../frontend/src/pages/CollectShare.jsx#L518) | `GET /api/collect/photo-requests/${r.id}/photo` | `photo_request_photo()` — [collect.py:489](../backend/app/routers/collect.py#L489) |
+| [61](../frontend/src/pages/CollectShare.jsx#L61) | `GET /api/collect/fields` | `fields()` — [collect.py:112](../backend/app/routers/collect.py#L112) |
+| [62](../frontend/src/pages/CollectShare.jsx#L62) | `GET /api/collect/forms` | `list_forms()` — [collect.py:189](../backend/app/routers/collect.py#L189) |
+| [136](../frontend/src/pages/CollectShare.jsx#L136) | `GET /api/collect/templates/${audience}.${fmt}` | `template()` — [collect.py:135](../backend/app/routers/collect.py#L135) |
+| [148](../frontend/src/pages/CollectShare.jsx#L148) | `GET /api/collect/templates/${audience}.xlsx` | `template()` — [collect.py:135](../backend/app/routers/collect.py#L135) |
+| [149](../frontend/src/pages/CollectShare.jsx#L149) | `GET /api/collect/templates/${audience}.csv` | `template()` — [collect.py:135](../backend/app/routers/collect.py#L135) |
+| [169](../frontend/src/pages/CollectShare.jsx#L169) | `GET /api/collect/forms/${form.id}/qr.png` | `form_qr()` — [collect.py:278](../backend/app/routers/collect.py#L278) |
+| [184](../frontend/src/pages/CollectShare.jsx#L184) | `POST /api/collect/forms/${form.id}/${action}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
+| [188](../frontend/src/pages/CollectShare.jsx#L188) | `DELETE /api/collect/forms/${form.id}` | `delete_form()` — [collect.py:266](../backend/app/routers/collect.py#L266) |
+| [243](../frontend/src/pages/CollectShare.jsx#L243) | `PUT /api/collect/forms/${form.id}` | `update_form()` — [collect.py:219](../backend/app/routers/collect.py#L219) |
+| [243](../frontend/src/pages/CollectShare.jsx#L243) | `PUT /api/collect/forms` | `list_forms()` — [collect.py:189](../backend/app/routers/collect.py#L189) |
+| [293](../frontend/src/pages/CollectShare.jsx#L293) | `GET /api/collect/forms/${form.id}/submissions` | `list_submissions()` — [collect.py:300](../backend/app/routers/collect.py#L300) |
+| [294](../frontend/src/pages/CollectShare.jsx#L294) | `GET /api/collect/forms/${form.id}` | `get_form()` — [collect.py:214](../backend/app/routers/collect.py#L214) |
+| [309](../frontend/src/pages/CollectShare.jsx#L309) | `POST /api/collect/forms/${form.id}/approve` | `approve()` — [collect.py:543](../backend/app/routers/collect.py#L543) |
+| [329](../frontend/src/pages/CollectShare.jsx#L329) | `POST /api/collect/forms/${form.id}/upload` | `upload()` — [collect.py:693](../backend/app/routers/collect.py#L693) |
+| [334](../frontend/src/pages/CollectShare.jsx#L334) | `POST /api/collect/forms/${form.id}/google-sync` | `google_sync()` — [collect.py:713](../backend/app/routers/collect.py#L713) |
+| [369](../frontend/src/pages/CollectShare.jsx#L369) | `GET /api/collect/forms/${form.id}/exports/qr.zip` | `export_ids()` — [collect.py:743](../backend/app/routers/collect.py#L743) |
+| [370](../frontend/src/pages/CollectShare.jsx#L370) | `GET /api/collect/forms/${form.id}/exports/id-cards.zip` | `export_ids()` — [collect.py:743](../backend/app/routers/collect.py#L743) |
+| [401](../frontend/src/pages/CollectShare.jsx#L401) | `GET /api/collect/fields` | `fields()` — [collect.py:112](../backend/app/routers/collect.py#L112) |
+| [406](../frontend/src/pages/CollectShare.jsx#L406) | `PATCH /api/collect/submissions/${sub.id}` | `edit_submission()` — [collect.py:335](../backend/app/routers/collect.py#L335) |
+| [407](../frontend/src/pages/CollectShare.jsx#L407) | `POST /api/collect/submissions/${sub.id}/reject` | `reject()` — [collect.py:615](../backend/app/routers/collect.py#L615) |
+| [408](../frontend/src/pages/CollectShare.jsx#L408) | `POST /api/collect/submissions/${sub.id}/restore` | `restore()` — [collect.py:630](../backend/app/routers/collect.py#L630) |
+| [454](../frontend/src/pages/CollectShare.jsx#L454) | `GET /api/collect/submissions/${sub.id}/photo` | `submission_photo()` — [collect.py:365](../backend/app/routers/collect.py#L365) |
+| [460](../frontend/src/pages/CollectShare.jsx#L460) | `DELETE /api/collect/submissions/${sub.id}/photo` | `remove_submission_photo()` — [collect.py:395](../backend/app/routers/collect.py#L395) |
+| [462](../frontend/src/pages/CollectShare.jsx#L462) | `POST /api/collect/submissions/${sub.id}/photo` | `replace_submission_photo()` — [collect.py:378](../backend/app/routers/collect.py#L378) |
+| [465](../frontend/src/pages/CollectShare.jsx#L465) | `DELETE /api/collect/submissions/${sub.id}/profile-photo` | `remove_profile_photo()` — [collect.py:433](../backend/app/routers/collect.py#L433) |
+| [467](../frontend/src/pages/CollectShare.jsx#L467) | `POST /api/collect/submissions/${sub.id}/profile-photo` | `replace_profile_photo()` — [collect.py:419](../backend/app/routers/collect.py#L419) |
+| [469](../frontend/src/pages/CollectShare.jsx#L469) | `POST /api/collect/submissions/${sub.id}/photo-visibility` | `photo_visibility()` — [collect.py:451](../backend/app/routers/collect.py#L451) |
+| [495](../frontend/src/pages/CollectShare.jsx#L495) | `GET /api/collect/photo-requests` | `photo_requests()` — [collect.py:475](../backend/app/routers/collect.py#L475) |
+| [501](../frontend/src/pages/CollectShare.jsx#L501) | `POST /api/collect/photo-requests/${r.id}/${action}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
+| [519](../frontend/src/pages/CollectShare.jsx#L519) | `GET /api/collect/photo-requests/${r.id}/photo` | `photo_request_photo()` — [collect.py:491](../backend/app/routers/collect.py#L491) |
 
 #### [Company.jsx](../frontend/src/pages/Company.jsx) — `Company`
 
@@ -294,7 +293,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [144](../frontend/src/pages/Dashboard.jsx#L144) | `GET /api/attendance/me/today` | `my_today()` — [attendance.py:166](../backend/app/routers/attendance.py#L166) |
 | [145](../frontend/src/pages/Dashboard.jsx#L145) | `GET /api/attendance/me/month` | `my_month()` — [attendance.py:196](../backend/app/routers/attendance.py#L196) |
 | [146](../frontend/src/pages/Dashboard.jsx#L146) | `GET /api/rooms` | `list_rooms()` — [rooms.py:77](../backend/app/routers/rooms.py#L77) |
-| [147](../frontend/src/pages/Dashboard.jsx#L147) | `GET /api/employees/me` | `my_employee()` — [employees.py:136](../backend/app/routers/employees.py#L136) |
+| [147](../frontend/src/pages/Dashboard.jsx#L147) | `GET /api/employees/me` | `my_employee()` — [employees.py:170](../backend/app/routers/employees.py#L170) |
 | [208](../frontend/src/pages/Dashboard.jsx#L208) | `GET /api/dashboard/trainer` | `trainer_dashboard()` — [misc.py:143](../backend/app/routers/misc.py#L143) |
 | [308](../frontend/src/pages/Dashboard.jsx#L308) | `GET /api/assessments` | `list_assessments()` — [assessments.py:396](../backend/app/routers/assessments.py#L396) |
 
@@ -311,37 +310,36 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [204](../frontend/src/pages/EmployeeImport.jsx#L204) | `POST /api/employee-import/google/fetch` | `google_fetch()` — [employee_import.py:114](../backend/app/routers/employee_import.py#L114) |
 | [281](../frontend/src/pages/EmployeeImport.jsx#L281) | `POST /api/employee-import/google/test` | `google_test()` — [employee_import.py:98](../backend/app/routers/employee_import.py#L98) |
 | [310](../frontend/src/pages/EmployeeImport.jsx#L310) | `POST /api/employee-import/parse` | `parse()` — [employee_import.py:75](../backend/app/routers/employee_import.py#L75) |
-| [362](../frontend/src/pages/EmployeeImport.jsx#L362) | `POST /api/employee-import/validate` | `validate()` — [employee_import.py:151](../backend/app/routers/employee_import.py#L151) |
-| [510](../frontend/src/pages/EmployeeImport.jsx#L510) | `POST /api/employee-import/commit` | `commit()` — [employee_import.py:186](../backend/app/routers/employee_import.py#L186) |
-| [616](../frontend/src/pages/EmployeeImport.jsx#L616) | `GET /api/employee-import/exports/qr.zip?batch_id=${b.id}` | `export_qr()` — [employee_import.py:403](../backend/app/routers/employee_import.py#L403) |
-| [617](../frontend/src/pages/EmployeeImport.jsx#L617) | `GET /api/employee-import/exports/id-cards.zip?batch_id=${b.id}` | `export_cards()` — [employee_import.py:413](../backend/app/routers/employee_import.py#L413) |
-| [618](../frontend/src/pages/EmployeeImport.jsx#L618) | `GET /api/employee-import/batches/${b.id}/summary.xlsx` | `batch_summary()` — [employee_import.py:358](../backend/app/routers/employee_import.py#L358) |
-| [619](../frontend/src/pages/EmployeeImport.jsx#L619) | `GET /api/employee-import/batches/${b.id}/rejected.xlsx` | `batch_rejected()` — [employee_import.py:372](../backend/app/routers/employee_import.py#L372) |
-| [620](../frontend/src/pages/EmployeeImport.jsx#L620) | `GET /api/employee-import/exports/directory.xlsx` | `export_directory()` — [employee_import.py:429](../backend/app/routers/employee_import.py#L429) |
-| [646](../frontend/src/pages/EmployeeImport.jsx#L646) | `GET /api/employee-import/batches` | `batches()` — [employee_import.py:332](../backend/app/routers/employee_import.py#L332) |
-| [664](../frontend/src/pages/EmployeeImport.jsx#L664) | `GET /api/employee-import/batches/${b.id}/summary.xlsx` | `batch_summary()` — [employee_import.py:358](../backend/app/routers/employee_import.py#L358) |
-| [665](../frontend/src/pages/EmployeeImport.jsx#L665) | `GET /api/employee-import/batches/${b.id}/rejected.csv` | `batch_rejected()` — [employee_import.py:372](../backend/app/routers/employee_import.py#L372) |
-| [666](../frontend/src/pages/EmployeeImport.jsx#L666) | `GET /api/employee-import/exports/qr.zip?batch_id=${b.id}` | `export_qr()` — [employee_import.py:403](../backend/app/routers/employee_import.py#L403) |
-| [667](../frontend/src/pages/EmployeeImport.jsx#L667) | `GET /api/employee-import/exports/id-cards.zip?batch_id=${b.id}` | `export_cards()` — [employee_import.py:413](../backend/app/routers/employee_import.py#L413) |
+| [362](../frontend/src/pages/EmployeeImport.jsx#L362) | `POST /api/employee-import/validate` | `validate()` — [employee_import.py:152](../backend/app/routers/employee_import.py#L152) |
+| [510](../frontend/src/pages/EmployeeImport.jsx#L510) | `POST /api/employee-import/commit` | `commit()` — [employee_import.py:190](../backend/app/routers/employee_import.py#L190) |
+| [616](../frontend/src/pages/EmployeeImport.jsx#L616) | `GET /api/employee-import/exports/qr.zip?batch_id=${b.id}` | `export_qr()` — [employee_import.py:414](../backend/app/routers/employee_import.py#L414) |
+| [617](../frontend/src/pages/EmployeeImport.jsx#L617) | `GET /api/employee-import/exports/id-cards.zip?batch_id=${b.id}` | `export_cards()` — [employee_import.py:424](../backend/app/routers/employee_import.py#L424) |
+| [618](../frontend/src/pages/EmployeeImport.jsx#L618) | `GET /api/employee-import/batches/${b.id}/summary.xlsx` | `batch_summary()` — [employee_import.py:369](../backend/app/routers/employee_import.py#L369) |
+| [619](../frontend/src/pages/EmployeeImport.jsx#L619) | `GET /api/employee-import/batches/${b.id}/rejected.xlsx` | `batch_rejected()` — [employee_import.py:383](../backend/app/routers/employee_import.py#L383) |
+| [620](../frontend/src/pages/EmployeeImport.jsx#L620) | `GET /api/employee-import/exports/directory.xlsx` | `export_directory()` — [employee_import.py:440](../backend/app/routers/employee_import.py#L440) |
+| [646](../frontend/src/pages/EmployeeImport.jsx#L646) | `GET /api/employee-import/batches` | `batches()` — [employee_import.py:343](../backend/app/routers/employee_import.py#L343) |
+| [664](../frontend/src/pages/EmployeeImport.jsx#L664) | `GET /api/employee-import/batches/${b.id}/summary.xlsx` | `batch_summary()` — [employee_import.py:369](../backend/app/routers/employee_import.py#L369) |
+| [665](../frontend/src/pages/EmployeeImport.jsx#L665) | `GET /api/employee-import/batches/${b.id}/rejected.csv` | `batch_rejected()` — [employee_import.py:383](../backend/app/routers/employee_import.py#L383) |
+| [666](../frontend/src/pages/EmployeeImport.jsx#L666) | `GET /api/employee-import/exports/qr.zip?batch_id=${b.id}` | `export_qr()` — [employee_import.py:414](../backend/app/routers/employee_import.py#L414) |
+| [667](../frontend/src/pages/EmployeeImport.jsx#L667) | `GET /api/employee-import/exports/id-cards.zip?batch_id=${b.id}` | `export_cards()` — [employee_import.py:424](../backend/app/routers/employee_import.py#L424) |
 
 #### [Employees.jsx](../frontend/src/pages/Employees.jsx) — `Employees`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [20](../frontend/src/pages/Employees.jsx#L20) | `GET /api/employees` | `list_employees()` — [employees.py:116](../backend/app/routers/employees.py#L116) |
-| [21](../frontend/src/pages/Employees.jsx#L21) | `GET /api/company` | `get_info()` — [company.py:147](../backend/app/routers/company.py#L147) |
-| [34](../frontend/src/pages/Employees.jsx#L34) | `POST /api/employee-import/employees/${e.id}/temporary-password` | `reissue()` — [employee_import.py:448](../backend/app/routers/employee_import.py#L448) |
-| [74](../frontend/src/pages/Employees.jsx#L74) | `GET /api/employee-import/exports/directory.xlsx` | `export_directory()` — [employee_import.py:429](../backend/app/routers/employee_import.py#L429) |
-| [75](../frontend/src/pages/Employees.jsx#L75) | `GET /api/employee-import/exports/directory.csv` | `export_directory()` — [employee_import.py:429](../backend/app/routers/employee_import.py#L429) |
-| [76](../frontend/src/pages/Employees.jsx#L76) | `GET /api/employee-import/exports/qr.zip` | `export_qr()` — [employee_import.py:403](../backend/app/routers/employee_import.py#L403) |
-| [77](../frontend/src/pages/Employees.jsx#L77) | `GET /api/employee-import/exports/id-cards.zip` | `export_cards()` — [employee_import.py:413](../backend/app/routers/employee_import.py#L413) |
-| [128](../frontend/src/pages/Employees.jsx#L128) | `PATCH /api/employees/${employee.id}` | `update_employee()` — [employees.py:239](../backend/app/routers/employees.py#L239) |
-| [129](../frontend/src/pages/Employees.jsx#L129) | `POST /api/employees` | `create_employee()` — [employees.py:212](../backend/app/routers/employees.py#L212) |
-| [133](../frontend/src/pages/Employees.jsx#L133) | `POST /api/employees/${saved.id}/photo` | `upload_photo()` — [employees.py:307](../backend/app/routers/employees.py#L307) |
-| [135](../frontend/src/pages/Employees.jsx#L135) | `DELETE /api/employees/${saved.id}/photo` | `remove_photo()` — [employees.py:320](../backend/app/routers/employees.py#L320) |
-| [209](../frontend/src/pages/Employees.jsx#L209) | `POST /api/employees/${e.id}/status` | `set_status()` — [employees.py:260](../backend/app/routers/employees.py#L260) |
-| [216](../frontend/src/pages/Employees.jsx#L216) | `POST /api/employees/${e.id}/regenerate-qr` | `regenerate_qr()` — [employees.py:333](../backend/app/routers/employees.py#L333) |
-| [266](../frontend/src/pages/Employees.jsx#L266) | `POST /api/employees/${e.id}/account` | `create_login_account()` — [employees.py:293](../backend/app/routers/employees.py#L293) |
+| [24](../frontend/src/pages/Employees.jsx#L24) | `GET /api/employees` | `list_employees()` — [employees.py:150](../backend/app/routers/employees.py#L150) |
+| [25](../frontend/src/pages/Employees.jsx#L25) | `GET /api/company` | `get_info()` — [company.py:147](../backend/app/routers/company.py#L147) |
+| [77](../frontend/src/pages/Employees.jsx#L77) | `GET /api/employee-import/exports/directory.xlsx` | `export_directory()` — [employee_import.py:440](../backend/app/routers/employee_import.py#L440) |
+| [78](../frontend/src/pages/Employees.jsx#L78) | `GET /api/employee-import/exports/directory.csv` | `export_directory()` — [employee_import.py:440](../backend/app/routers/employee_import.py#L440) |
+| [79](../frontend/src/pages/Employees.jsx#L79) | `GET /api/employee-import/exports/qr.zip` | `export_qr()` — [employee_import.py:414](../backend/app/routers/employee_import.py#L414) |
+| [80](../frontend/src/pages/Employees.jsx#L80) | `GET /api/employee-import/exports/id-cards.zip` | `export_cards()` — [employee_import.py:424](../backend/app/routers/employee_import.py#L424) |
+| [131](../frontend/src/pages/Employees.jsx#L131) | `PATCH /api/employees/${employee.id}` | `update_employee()` — [employees.py:273](../backend/app/routers/employees.py#L273) |
+| [132](../frontend/src/pages/Employees.jsx#L132) | `POST /api/employees` | `create_employee()` — [employees.py:246](../backend/app/routers/employees.py#L246) |
+| [136](../frontend/src/pages/Employees.jsx#L136) | `POST /api/employees/${saved.id}/photo` | `upload_photo()` — [employees.py:342](../backend/app/routers/employees.py#L342) |
+| [138](../frontend/src/pages/Employees.jsx#L138) | `DELETE /api/employees/${saved.id}/photo` | `remove_photo()` — [employees.py:355](../backend/app/routers/employees.py#L355) |
+| [213](../frontend/src/pages/Employees.jsx#L213) | `POST /api/employees/${e.id}/status` | `set_status()` — [employees.py:295](../backend/app/routers/employees.py#L295) |
+| [220](../frontend/src/pages/Employees.jsx#L220) | `POST /api/employees/${e.id}/regenerate-qr` | `regenerate_qr()` — [employees.py:368](../backend/app/routers/employees.py#L368) |
+| [271](../frontend/src/pages/Employees.jsx#L271) | `POST /api/employees/${e.id}/account` | `create_login_account()` — [employees.py:328](../backend/app/routers/employees.py#L328) |
 
 #### [Help.jsx](../frontend/src/pages/Help.jsx) — `Help`
 
@@ -387,12 +385,12 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [13](../frontend/src/pages/Profile.jsx#L13) | `GET /api/employees/me` | `my_employee()` — [employees.py:136](../backend/app/routers/employees.py#L136) |
+| [13](../frontend/src/pages/Profile.jsx#L13) | `GET /api/employees/me` | `my_employee()` — [employees.py:170](../backend/app/routers/employees.py#L170) |
 | [14](../frontend/src/pages/Profile.jsx#L14) | `GET /api/public/company` | `company_public()` — [public.py:37](../backend/app/routers/public.py#L37) |
-| [57](../frontend/src/pages/Profile.jsx#L57) | `GET /api/employees/me/photo-request` | `my_photo_request()` — [employees.py:156](../backend/app/routers/employees.py#L156) |
-| [62](../frontend/src/pages/Profile.jsx#L62) | `GET /api/employees/me/photo-request/photo` | `my_photo_request_photo()` — [employees.py:161](../backend/app/routers/employees.py#L161) |
-| [67](../frontend/src/pages/Profile.jsx#L67) | `POST /api/employees/me/photo-request` | `request_photo()` — [employees.py:172](../backend/app/routers/employees.py#L172) |
-| [74](../frontend/src/pages/Profile.jsx#L74) | `DELETE /api/employees/me/photo-request` | `cancel_photo_request()` — [employees.py:191](../backend/app/routers/employees.py#L191) |
+| [57](../frontend/src/pages/Profile.jsx#L57) | `GET /api/employees/me/photo-request` | `my_photo_request()` — [employees.py:190](../backend/app/routers/employees.py#L190) |
+| [62](../frontend/src/pages/Profile.jsx#L62) | `GET /api/employees/me/photo-request/photo` | `my_photo_request_photo()` — [employees.py:195](../backend/app/routers/employees.py#L195) |
+| [67](../frontend/src/pages/Profile.jsx#L67) | `POST /api/employees/me/photo-request` | `request_photo()` — [employees.py:206](../backend/app/routers/employees.py#L206) |
+| [74](../frontend/src/pages/Profile.jsx#L74) | `DELETE /api/employees/me/photo-request` | `cancel_photo_request()` — [employees.py:225](../backend/app/routers/employees.py#L225) |
 
 #### [QrTools.jsx](../frontend/src/pages/QrTools.jsx) — `QrTools`
 
@@ -449,8 +447,8 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [153](../frontend/src/pages/Settings.jsx#L153) | `PUT /api/attendance/offices` | `list_offices()` — [attendance.py:369](../backend/app/routers/attendance.py#L369) |
 | [187](../frontend/src/pages/Settings.jsx#L187) | `GET /api/users` | `list_users()` — [users.py:94](../backend/app/routers/users.py#L94) |
 | [194](../frontend/src/pages/Settings.jsx#L194) | `PATCH /api/users/${u.id}` | `update_user()` — [users.py:140](../backend/app/routers/users.py#L140) |
-| [244](../frontend/src/pages/Settings.jsx#L244) | `GET /api/employees/departments` | `departments()` — [employees.py:131](../backend/app/routers/employees.py#L131) |
-| [245](../frontend/src/pages/Settings.jsx#L245) | `GET /api/employees` | `list_employees()` — [employees.py:116](../backend/app/routers/employees.py#L116) |
+| [244](../frontend/src/pages/Settings.jsx#L244) | `GET /api/employees/departments` | `departments()` — [employees.py:165](../backend/app/routers/employees.py#L165) |
+| [245](../frontend/src/pages/Settings.jsx#L245) | `GET /api/employees` | `list_employees()` — [employees.py:150](../backend/app/routers/employees.py#L150) |
 | [263](../frontend/src/pages/Settings.jsx#L263) | `POST /api/users` | `create_user()` — [users.py:127](../backend/app/routers/users.py#L127) |
 | [349](../frontend/src/pages/Settings.jsx#L349) | `PATCH /api/users/${user.id}` | `update_user()` — [users.py:140](../backend/app/routers/users.py#L140) |
 | [378](../frontend/src/pages/Settings.jsx#L378) | `POST /api/users/${user.id}/reset-password` | `reset_password()` — [users.py:172](../backend/app/routers/users.py#L172) |
@@ -506,6 +504,13 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [219](../frontend/src/pages/TicketDetail.jsx#L219) | `POST /api/support/tickets/${t.id}/escalate` | `escalate()` — [support.py:445](../backend/app/routers/support.py#L445) |
 | [263](../frontend/src/pages/TicketDetail.jsx#L263) | `GET /api/support/tickets/${id}/audit` | `ticket_audit()` — [support.py:515](../backend/app/routers/support.py#L515) |
 
+#### [Activate.jsx](../frontend/src/pages/public/Activate.jsx) — `Activate`
+
+| Line | Request | Backend function |
+|---:|---|---|
+| [27](../frontend/src/pages/public/Activate.jsx#L27) | `POST /api/auth/activation/check` | `activation_check()` — [auth.py:114](../backend/app/routers/auth.py#L114) |
+| [36](../frontend/src/pages/public/Activate.jsx#L36) | `POST /api/auth/activate` | `activate()` — [auth.py:131](../backend/app/routers/auth.py#L131) |
+
 #### [EmployeeProfile.jsx](../frontend/src/pages/public/EmployeeProfile.jsx) — `EmployeeProfile`
 
 | Line | Request | Backend function |
@@ -516,20 +521,43 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [28](../frontend/src/pages/public/OnboardingForm.jsx#L28) | `GET /api/public/forms/${token}` | `public_form()` — [collect.py:735](../backend/app/routers/collect.py#L735) |
-| [48](../frontend/src/pages/public/OnboardingForm.jsx#L48) | `POST /api/public/forms/${token}/submit` | `public_submit()` — [collect.py:779](../backend/app/routers/collect.py#L779) |
+| [29](../frontend/src/pages/public/OnboardingForm.jsx#L29) | `GET /api/public/forms/${token}` | `public_form()` — [collect.py:774](../backend/app/routers/collect.py#L774) |
+| [50](../frontend/src/pages/public/OnboardingForm.jsx#L50) | `POST /api/public/forms/${token}/submit` | `public_submit()` — [collect.py:818](../backend/app/routers/collect.py#L818) |
 
 #### [StudentProfile.jsx](../frontend/src/pages/public/StudentProfile.jsx) — `StudentProfile`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [15](../frontend/src/pages/public/StudentProfile.jsx#L15) | `GET /api/public/students/${token}` | `public_student()` — [collect.py:821](../backend/app/routers/collect.py#L821) |
+| [15](../frontend/src/pages/public/StudentProfile.jsx#L15) | `GET /api/public/students/${token}` | `public_student()` — [collect.py:860](../backend/app/routers/collect.py#L860) |
+
+#### [AccountManager.jsx](../frontend/src/components/AccountManager.jsx)
+
+| Line | Request | Backend function |
+|---:|---|---|
+| [59](../frontend/src/components/AccountManager.jsx#L59) | `GET /api/onboarding/accounts/${uid}/credential-slip.pdf` | `account_slip()` — [onboarding.py:249](../backend/app/routers/onboarding.py#L249) |
+| [62](../frontend/src/components/AccountManager.jsx#L62) | `GET /api/onboarding/accounts/${uid}/id-card.pdf` | `account_card()` — [onboarding.py:261](../backend/app/routers/onboarding.py#L261) |
+| [67](../frontend/src/components/AccountManager.jsx#L67) | `POST /api/onboarding/accounts/${uid}/send` | `account_send()` — [onboarding.py:228](../backend/app/routers/onboarding.py#L228) |
+| [82](../frontend/src/components/AccountManager.jsx#L82) | `POST /api/onboarding/accounts/${uid}/activation-link` | `account_link()` — [onboarding.py:240](../backend/app/routers/onboarding.py#L240) |
+| [90](../frontend/src/components/AccountManager.jsx#L90) | `POST /api/onboarding/accounts/${uid}/temporary-password` | `account_temp_password()` — [onboarding.py:270](../backend/app/routers/onboarding.py#L270) |
+| [93](../frontend/src/components/AccountManager.jsx#L93) | `POST /api/onboarding/deliveries/${did}/retry` | `retry()` — [onboarding.py:152](../backend/app/routers/onboarding.py#L152) |
+| [125](../frontend/src/components/AccountManager.jsx#L125) | `GET /api/onboarding/accounts/${userId}` | `account()` — [onboarding.py:209](../backend/app/routers/onboarding.py#L209) |
 
 #### [Brand.jsx](../frontend/src/components/Brand.jsx)
 
 | Line | Request | Backend function |
 |---:|---|---|
 | [30](../frontend/src/components/Brand.jsx#L30) | `GET /api/public/branding` | `branding_info()` — [public.py:42](../backend/app/routers/public.py#L42) |
+
+#### [OnboardingDelivery.jsx](../frontend/src/components/OnboardingDelivery.jsx)
+
+| Line | Request | Backend function |
+|---:|---|---|
+| [18](../frontend/src/components/OnboardingDelivery.jsx#L18) | `GET /api/onboarding/settings` | `get_settings_()` — [onboarding.py:34](../backend/app/routers/onboarding.py#L34) |
+| [52](../frontend/src/components/OnboardingDelivery.jsx#L52) | `PUT /api/onboarding/settings` | `put_settings()` — [onboarding.py:47](../backend/app/routers/onboarding.py#L47) |
+| [56](../frontend/src/components/OnboardingDelivery.jsx#L56) | `POST /api/onboarding/test-email` | `test_email()` — [onboarding.py:65](../backend/app/routers/onboarding.py#L65) |
+| [100](../frontend/src/components/OnboardingDelivery.jsx#L100) | `GET /api/onboarding/forms/${form.id}/people` | `people()` — [onboarding.py:103](../backend/app/routers/onboarding.py#L103) |
+| [113](../frontend/src/components/OnboardingDelivery.jsx#L113) | `POST /api/onboarding/send` | `send()` — [onboarding.py:129](../backend/app/routers/onboarding.py#L129) |
+| [166](../frontend/src/components/OnboardingDelivery.jsx#L166) | `GET /api/onboarding/deliveries` | `history()` — [onboarding.py:178](../backend/app/routers/onboarding.py#L178) |
 
 #### [ProposalReview.jsx](../frontend/src/components/ProposalReview.jsx)
 
@@ -591,8 +619,8 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | Line | Request | Backend function |
 |---:|---|---|
 | [16](../frontend/src/lib/auth.jsx#L16) | `GET /api/public/config` | `config()` — [public.py:22](../backend/app/routers/public.py#L22) |
-| [22](../frontend/src/lib/auth.jsx#L22) | `GET /api/auth/me` | `me()` — [auth.py:70](../backend/app/routers/auth.py#L70) |
-| [43](../frontend/src/lib/auth.jsx#L43) | `POST /api/auth/login` | `login()` — [auth.py:46](../backend/app/routers/auth.py#L46) |
+| [22](../frontend/src/lib/auth.jsx#L22) | `GET /api/auth/me` | `me()` — [auth.py:71](../backend/app/routers/auth.py#L71) |
+| [43](../frontend/src/lib/auth.jsx#L43) | `POST /api/auth/login` | `login()` — [auth.py:47](../backend/app/routers/auth.py#L47) |
 
 #### [api.js](../frontend/src/lib/api.js)
 

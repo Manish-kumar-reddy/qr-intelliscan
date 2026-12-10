@@ -3,6 +3,7 @@ import { toPng } from 'html-to-image'
 import { Download, Printer } from 'lucide-react'
 import { toast } from 'sonner'
 import { assetUrl } from '../lib/api'
+import { fmtDMY } from '../lib/utils'
 import { Avatar, Button } from './ui/primitives'
 import { BrandLogo } from './Brand'
 
@@ -38,8 +39,8 @@ export const IdCard = forwardRef(function IdCard({ employee, company }, ref) {
           <img src={assetUrl(`${employee.qr_image}?size=8`)} crossOrigin="anonymous" alt="Employee QR" className="size-[148px]" />
         </div>
         <div className="mt-3 flex w-full items-center justify-between border-t border-dashed border-navy-100 pt-3 text-[11px]">
-          <div><p className="text-navy-400">Employee ID</p><p className="font-mono text-[13px] font-semibold tracking-wide">{employee.employee_code}</p></div>
-          <div className="text-right"><p className="text-navy-400">Scan to verify</p>{cardSite(company?.website) && <p className="font-medium" data-testid="card-site">{cardSite(company?.website)}</p>}</div>
+          <div className="min-w-0"><p className="text-navy-400">Employee ID</p><p className="font-mono text-[13px] font-semibold tracking-wide">{employee.employee_code}</p>{employee.joined_on && <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-navy-500" data-testid="card-doj">Date of Joining: {fmtDMY(employee.joined_on)}</p>}</div>
+          <div className="min-w-0 text-right"><p className="text-navy-400">Scan to verify</p>{cardSite(company?.website) && <p className="font-medium" data-testid="card-site">{cardSite(company?.website)}</p>}</div>
         </div>
       </div>
       <div className="h-1.5 bg-gradient-to-r from-brand-600 via-indigo-400 to-brand-600" />

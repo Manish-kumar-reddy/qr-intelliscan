@@ -148,35 +148,38 @@ Columns are listed without relationships. Every table has an integer primary key
 | Table | Model | Columns |
 |---|---|---|
 | `users` | [`User`](../backend/app/models.py#L33) | id, username, full_name, email, password_hash, role, is_active, password_changed_at, must_change_password, temp_password_expires_at, last_login_at, created_at |
-| `employees` | [`Employee`](../backend/app/models.py#L55) | id, employee_code, user_id, full_name, designation, department, branch, work_email, work_phone, personal_phone, show_email_public, show_phone_public, personal_email_public, show_photo_public, photo_path, qr_token, joined_on, is_active, created_at, updated_at |
-| `company_info` | [`CompanyInfo`](../backend/app/models.py#L85) | id, name, tagline, description, website, contact_email, contact_phone, headquarters, reported_headcount, branches, services, hiring, legal_name, mission, vision, careers_url, products, social_links, logo_path, logo_dark_path, icon_path, show_headcount_public, public_sections, updated_at |
-| `ai_proposals` | [`AIProposal`](../backend/app/models.py#L117) | id, kind, instruction, payload, status, provider, model, created_by, created_at, decided_at |
-| `office_locations` | [`OfficeLocation`](../backend/app/models.py#L133) | id, name, latitude, longitude, radius_m, is_active, created_at |
-| `attendance_records` | [`AttendanceRecord`](../backend/app/models.py#L145) | id, employee_id, work_date, window, scanned_at, latitude, longitude, accuracy_m, distance_m, office_id, location_status, note |
-| `assessments` | [`Assessment`](../backend/app/models.py#L168) | id, title, description, topic, difficulty, creation_mode, status, starts_at, ends_at, results_released, delivery, created_by, created_at, published_at, series_id, session_no, session_label, audience |
-| `questions` | [`Question`](../backend/app/models.py#L203) | id, assessment_id, position, text, explanation, source, time_limit_s, opened_at, closes_at |
-| `answer_options` | [`AnswerOption`](../backend/app/models.py#L223) | id, question_id, position, text, is_correct, qr_token |
-| `submissions` | [`Submission`](../backend/app/models.py#L242) | id, assessment_id, question_id, option_id, student_id, is_correct, submitted_at, channel |
-| `rescan_grants` | [`RescanGrant`](../backend/app/models.py#L259) | id, assessment_id, question_id, student_id, status, origin, reason, requested_at, decided_by, decided_at, decision_note, window_until, original_option_id, original_letter, original_text, original_submitted_at, replacement_option_id, replacement_letter, replacement_text, used_at, open_key |
-| `meeting_rooms` | [`MeetingRoom`](../backend/app/models.py#L297) | id, name, room_number, floor, capacity, facilities, image_path, qr_token, is_active, created_at |
-| `room_bookings` | [`RoomBooking`](../backend/app/models.py#L312) | id, room_id, purpose, organizer, attendees, start_at, end_at, status, created_by, booked_by_name, booked_by_role, created_at, updated_at, cancelled_at, cancelled_by |
-| `app_settings` | [`AppSetting`](../backend/app/models.py#L341) | key, value |
-| `activity_logs` | [`ActivityLog`](../backend/app/models.py#L348) | id, actor_id, action, entity_type, entity_id, summary, details, ip_address, created_at |
-| `import_batches` | [`ImportBatch`](../backend/app/models.py#L364) | id, created_by, created_at, source, filename, total, created, updated, linked, skipped, rejected, results, rejected_rows |
-| `student_profiles` | [`StudentProfile`](../backend/app/models.py#L385) | id, user_id, student_code, full_name, program, batch, institution, roll_number, phone, photo_path, show_photo_public, qr_token, created_at |
-| `collection_forms` | [`CollectionForm`](../backend/app/models.py#L406) | id, audience, title, description, token, status, field_config, deadline, max_responses, google_form_url, google_sheet_url, revocations, created_by, created_at, updated_at, closed_at |
-| `form_submissions` | [`FormSubmission`](../backend/app/models.py#L432) | id, form_id, reference, status, source, source_ref, values, errors, duplicates, submitted_at, photo_path, photo_public, reviewed_by, reviewed_at, review_note, user_id, employee_id, student_id |
-| `photo_requests` | [`PhotoRequest`](../backend/app/models.py#L459) | id, employee_id, requested_by, photo_path, status, note, created_at, reviewed_by, reviewed_at |
-| `incidents` | [`Incident`](../backend/app/models.py#L482) | id, number, fingerprint, title, category, module, severity, status, source, occurrences, first_seen, last_seen, assignee_id, affected_versions, fixed_version, root_cause, resolution_notes, verification_evidence, ai_analysis, ai_analysed_at, reopen_count, resolved_at, closed_at, created_at |
-| `incident_notes` | [`IncidentNote`](../backend/app/models.py#L517) | id, incident_id, author_id, kind, body, created_at |
-| `error_events` | [`ErrorEvent`](../backend/app/models.py#L531) | id, occurred_at, source, category, module, severity, status_code, method, path, message, stack, request_id, app_version, user_id, user_role, fingerprint, incident_id |
-| `recovery_events` | [`RecoveryEvent`](../backend/app/models.py#L554) | id, at, kind, component, outcome, attempts, detail, incident_id |
-| `health_samples` | [`HealthSample`](../backend/app/models.py#L567) | id, at, component, status, latency_ms, detail, trigger |
-| `support_tickets` | [`SupportTicket`](../backend/app/models.py#L579) | id, number, requester_id, requester_role, guest_name, guest_contact, subject, description, category, module, priority, status, team, assignee_id, routing_reason, related_assessment_id, incident_id, diagnostics, source, client_token, created_at, updated_at, first_response_at, resolved_at, closed_at, reopen_count, escalated, rating, rating_comment, resolution_confirmed |
-| `ticket_messages` | [`TicketMessage`](../backend/app/models.py#L624) | id, ticket_id, author_id, author_role, kind, internal, body, created_at |
-| `ticket_attachments` | [`TicketAttachment`](../backend/app/models.py#L640) | id, ticket_id, message_id, uploaded_by, path, filename, size, width, height, created_at |
-| `notifications` | [`Notification`](../backend/app/models.py#L657) | id, user_id, kind, title, body, link, read_at, created_at |
-| `feedback` | [`Feedback`](../backend/app/models.py#L670) | id, user_id, user_role, kind, module, rating, message, status, admin_note, created_at |
+| `employees` | [`Employee`](../backend/app/models.py#L55) | id, employee_code, user_id, full_name, designation, department, branch, work_email, work_phone, personal_phone, show_email_public, show_phone_public, personal_email_public, show_photo_public, photo_path, qr_token, joined_on, blood_group, is_active, created_at, updated_at |
+| `company_info` | [`CompanyInfo`](../backend/app/models.py#L87) | id, name, tagline, description, website, contact_email, contact_phone, headquarters, reported_headcount, branches, services, hiring, legal_name, mission, vision, careers_url, products, social_links, logo_path, logo_dark_path, icon_path, show_headcount_public, public_sections, updated_at |
+| `ai_proposals` | [`AIProposal`](../backend/app/models.py#L119) | id, kind, instruction, payload, status, provider, model, created_by, created_at, decided_at |
+| `office_locations` | [`OfficeLocation`](../backend/app/models.py#L135) | id, name, latitude, longitude, radius_m, is_active, created_at |
+| `attendance_records` | [`AttendanceRecord`](../backend/app/models.py#L147) | id, employee_id, work_date, window, scanned_at, latitude, longitude, accuracy_m, distance_m, office_id, location_status, note |
+| `assessments` | [`Assessment`](../backend/app/models.py#L170) | id, title, description, topic, difficulty, creation_mode, status, starts_at, ends_at, results_released, delivery, created_by, created_at, published_at, series_id, session_no, session_label, audience |
+| `questions` | [`Question`](../backend/app/models.py#L205) | id, assessment_id, position, text, explanation, source, time_limit_s, opened_at, closes_at |
+| `answer_options` | [`AnswerOption`](../backend/app/models.py#L225) | id, question_id, position, text, is_correct, qr_token |
+| `submissions` | [`Submission`](../backend/app/models.py#L244) | id, assessment_id, question_id, option_id, student_id, is_correct, submitted_at, channel |
+| `rescan_grants` | [`RescanGrant`](../backend/app/models.py#L261) | id, assessment_id, question_id, student_id, status, origin, reason, requested_at, decided_by, decided_at, decision_note, window_until, original_option_id, original_letter, original_text, original_submitted_at, replacement_option_id, replacement_letter, replacement_text, used_at, open_key |
+| `meeting_rooms` | [`MeetingRoom`](../backend/app/models.py#L299) | id, name, room_number, floor, capacity, facilities, image_path, qr_token, is_active, created_at |
+| `room_bookings` | [`RoomBooking`](../backend/app/models.py#L314) | id, room_id, purpose, organizer, attendees, start_at, end_at, status, created_by, booked_by_name, booked_by_role, created_at, updated_at, cancelled_at, cancelled_by |
+| `app_settings` | [`AppSetting`](../backend/app/models.py#L343) | key, value |
+| `activity_logs` | [`ActivityLog`](../backend/app/models.py#L350) | id, actor_id, action, entity_type, entity_id, summary, details, ip_address, created_at |
+| `import_batches` | [`ImportBatch`](../backend/app/models.py#L366) | id, created_by, created_at, source, filename, total, created, updated, linked, skipped, rejected, results, rejected_rows |
+| `student_profiles` | [`StudentProfile`](../backend/app/models.py#L387) | id, user_id, student_code, full_name, program, batch, institution, roll_number, phone, photo_path, show_photo_public, qr_token, created_at |
+| `collection_forms` | [`CollectionForm`](../backend/app/models.py#L408) | id, audience, title, description, token, status, field_config, deadline, max_responses, google_form_url, google_sheet_url, revocations, created_by, created_at, updated_at, closed_at |
+| `form_submissions` | [`FormSubmission`](../backend/app/models.py#L434) | id, form_id, reference, status, source, source_ref, values, errors, duplicates, submitted_at, photo_path, photo_public, reviewed_by, reviewed_at, review_note, user_id, employee_id, student_id |
+| `photo_requests` | [`PhotoRequest`](../backend/app/models.py#L461) | id, employee_id, requested_by, photo_path, status, note, created_at, reviewed_by, reviewed_at |
+| `incidents` | [`Incident`](../backend/app/models.py#L484) | id, number, fingerprint, title, category, module, severity, status, source, occurrences, first_seen, last_seen, assignee_id, affected_versions, fixed_version, root_cause, resolution_notes, verification_evidence, ai_analysis, ai_analysed_at, reopen_count, resolved_at, closed_at, created_at |
+| `incident_notes` | [`IncidentNote`](../backend/app/models.py#L519) | id, incident_id, author_id, kind, body, created_at |
+| `error_events` | [`ErrorEvent`](../backend/app/models.py#L533) | id, occurred_at, source, category, module, severity, status_code, method, path, message, stack, request_id, app_version, user_id, user_role, fingerprint, incident_id |
+| `recovery_events` | [`RecoveryEvent`](../backend/app/models.py#L556) | id, at, kind, component, outcome, attempts, detail, incident_id |
+| `health_samples` | [`HealthSample`](../backend/app/models.py#L569) | id, at, component, status, latency_ms, detail, trigger |
+| `support_tickets` | [`SupportTicket`](../backend/app/models.py#L581) | id, number, requester_id, requester_role, guest_name, guest_contact, subject, description, category, module, priority, status, team, assignee_id, routing_reason, related_assessment_id, incident_id, diagnostics, source, client_token, created_at, updated_at, first_response_at, resolved_at, closed_at, reopen_count, escalated, rating, rating_comment, resolution_confirmed |
+| `ticket_messages` | [`TicketMessage`](../backend/app/models.py#L626) | id, ticket_id, author_id, author_role, kind, internal, body, created_at |
+| `ticket_attachments` | [`TicketAttachment`](../backend/app/models.py#L642) | id, ticket_id, message_id, uploaded_by, path, filename, size, width, height, created_at |
+| `notifications` | [`Notification`](../backend/app/models.py#L659) | id, user_id, kind, title, body, link, read_at, created_at |
+| `feedback` | [`Feedback`](../backend/app/models.py#L672) | id, user_id, user_role, kind, module, rating, message, status, admin_note, created_at |
+| `id_sequences` | [`IdSequence`](../backend/app/models.py#L689) | key, next_value, updated_at |
+| `account_activations` | [`AccountActivation`](../backend/app/models.py#L699) | id, user_id, token_hash, created_at, expires_at, used_at, revoked_at, created_by |
+| `credential_deliveries` | [`CredentialDelivery`](../backend/app/models.py#L716) | id, user_id, submission_id, channel, kind, status, recipient, attempts, last_error, provider, provider_ref, open_key, activation_id, requested_by, created_at, updated_at, sent_at |
 
 ## 7. Endpoints (generated from `backend/app/routers/*.py`)
 
@@ -226,45 +229,47 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/attendance/offices` | [`add_office`](../backend/app/routers/attendance.py#L374) | Add office geofence (admin) |
 | PUT | `/api/attendance/offices/{oid}` | [`update_office`](../backend/app/routers/attendance.py#L385) | Update office geofence (admin) |
 | DELETE | `/api/attendance/offices/{oid}` | [`delete_office`](../backend/app/routers/attendance.py#L399) | Delete office geofence (admin) |
-| POST | `/api/auth/login` | [`login`](../backend/app/routers/auth.py#L46) | Sign in and receive a JWT access token |
-| GET | `/api/auth/me` | [`me`](../backend/app/routers/auth.py#L70) | Current user profile |
-| POST | `/api/auth/change-password` | [`change_password`](../backend/app/routers/auth.py#L75) | Change own password |
+| POST | `/api/auth/login` | [`login`](../backend/app/routers/auth.py#L47) | Sign in and receive a JWT access token |
+| GET | `/api/auth/me` | [`me`](../backend/app/routers/auth.py#L71) | Current user profile |
+| POST | `/api/auth/change-password` | [`change_password`](../backend/app/routers/auth.py#L76) | Change own password |
+| POST | `/api/auth/activation/check` | [`activation_check`](../backend/app/routers/auth.py#L114) | Validate an activation link (shows whose account it is) |
+| POST | `/api/auth/activate` | [`activate`](../backend/app/routers/auth.py#L131) | Activate an account: choose a password with a single-use link |
 | GET | `/api/collect/fields` | [`fields`](../backend/app/routers/collect.py#L112) | Fields per audience and Google connection status |
-| GET | `/api/collect/templates/{audience}.{fmt}` | [`template`](../backend/app/routers/collect.py#L133) | Blank template for employees or students (CSV / Excel) |
-| GET | `/api/public/templates/{audience}.{fmt}` | [`public_template`](../backend/app/routers/collect.py#L138) | Blank template (no data) - safe to share |
-| GET | `/api/collect/forms` | [`list_forms`](../backend/app/routers/collect.py#L187) | Collection forms (optionally for one audience) |
-| POST | `/api/collect/forms` | [`create_form`](../backend/app/routers/collect.py#L196) | Create a collection form (the audience decides the account role) |
-| GET | `/api/collect/forms/{fid}` | [`get_form`](../backend/app/routers/collect.py#L212) | One form with its counts and share link |
-| PUT | `/api/collect/forms/{fid}` | [`update_form`](../backend/app/routers/collect.py#L217) | Update title, required fields, deadline, limit and Google links |
-| POST | `/api/collect/forms/{fid}/close` | [`close_form`](../backend/app/routers/collect.py#L249) | Stop accepting submissions |
-| POST | `/api/collect/forms/{fid}/reopen` | [`reopen_form`](../backend/app/routers/collect.py#L254) | Accept submissions again |
-| POST | `/api/collect/forms/{fid}/revoke` | [`revoke_form`](../backend/app/routers/collect.py#L259) | Revoke the shared link and issue a new one |
-| DELETE | `/api/collect/forms/{fid}` | [`delete_form`](../backend/app/routers/collect.py#L264) | Delete a form and all its submissions (accounts stay) |
-| GET | `/api/collect/forms/{fid}/qr.png` | [`form_qr`](../backend/app/routers/collect.py#L276) | QR code for the built-in form link or the Google Form link |
-| GET | `/api/collect/forms/{fid}/submissions` | [`list_submissions`](../backend/app/routers/collect.py#L298) | Submissions of a form (private: administrators only) |
-| GET | `/api/collect/forms/{fid}/submissions.{fmt}` | [`export_submissions`](../backend/app/routers/collect.py#L307) | Export submissions (CSV / Excel, formula-safe) |
-| PATCH | `/api/collect/submissions/{sid}` | [`edit_submission`](../backend/app/routers/collect.py#L333) | Correct a pending submission before approval |
-| POST | `/api/collect/submissions/{sid}/recheck` | [`recheck`](../backend/app/routers/collect.py#L352) | Run the duplicate and validity checks again |
-| GET | `/api/collect/submissions/{sid}/photo` | [`submission_photo`](../backend/app/routers/collect.py#L363) | A pending submission's photo (private; administrators only) |
-| POST | `/api/collect/submissions/{sid}/photo` | [`replace_submission_photo`](../backend/app/routers/collect.py#L376) | Add or replace the photo of a pending submission |
-| DELETE | `/api/collect/submissions/{sid}/photo` | [`remove_submission_photo`](../backend/app/routers/collect.py#L393) | Remove the photo of a pending submission |
-| POST | `/api/collect/submissions/{sid}/profile-photo` | [`replace_profile_photo`](../backend/app/routers/collect.py#L417) |  |
-| DELETE | `/api/collect/submissions/{sid}/profile-photo` | [`remove_profile_photo`](../backend/app/routers/collect.py#L431) | Remove the photo from an approved person's profile |
-| POST | `/api/collect/submissions/{sid}/photo-visibility` | [`photo_visibility`](../backend/app/routers/collect.py#L449) |  |
-| GET | `/api/collect/photo-requests` | [`photo_requests`](../backend/app/routers/collect.py#L473) | Employees' profile photo update requests |
-| GET | `/api/collect/photo-requests/{rid}/photo` | [`photo_request_photo`](../backend/app/routers/collect.py#L489) | The requested photo (private) |
-| POST | `/api/collect/photo-requests/{rid}/approve` | [`approve_photo_request`](../backend/app/routers/collect.py#L502) | Use the requested photo (the QR code stays the same) |
-| POST | `/api/collect/photo-requests/{rid}/reject` | [`reject_photo_request`](../backend/app/routers/collect.py#L520) | Keep the current photo |
-| POST | `/api/collect/forms/{fid}/approve` | [`approve`](../backend/app/routers/collect.py#L541) | Approve submissions: creates accounts + QR identities (role from  |
-| POST | `/api/collect/submissions/{sid}/reject` | [`reject`](../backend/app/routers/collect.py#L578) | Reject a pending submission (nothing is created) |
-| POST | `/api/collect/submissions/{sid}/restore` | [`restore`](../backend/app/routers/collect.py#L593) | Move a rejected submission back to pending |
-| POST | `/api/collect/submissions/{sid}/temporary-password` | [`reissue`](../backend/app/routers/collect.py#L607) |  |
-| POST | `/api/collect/forms/{fid}/upload` | [`upload`](../backend/app/routers/collect.py#L654) | Add filled CSV / Excel templates as pending submissions |
-| POST | `/api/collect/forms/{fid}/google-sync` | [`google_sync`](../backend/app/routers/collect.py#L674) | Read new Google Form responses (from the linked sheet) |
-| GET | `/api/collect/forms/{fid}/exports/{kind}.zip` | [`export_ids`](../backend/app/routers/collect.py#L704) | QR codes or ID cards of the approved people of a form |
-| GET | `/api/public/forms/{token}` | [`public_form`](../backend/app/routers/collect.py#L735) | Questions of a shared details form (no submitted data) |
-| POST | `/api/public/forms/{token}/submit` | [`public_submit`](../backend/app/routers/collect.py#L779) | Submit details, optionally with a photo  |
-| GET | `/api/public/students/{token}` | [`public_student`](../backend/app/routers/collect.py#L821) | Public student identity opened by scanning a student QR |
+| GET | `/api/collect/templates/{audience}.{fmt}` | [`template`](../backend/app/routers/collect.py#L135) | Blank template for employees or students (CSV / Excel) |
+| GET | `/api/public/templates/{audience}.{fmt}` | [`public_template`](../backend/app/routers/collect.py#L140) | Blank template (no data) - safe to share |
+| GET | `/api/collect/forms` | [`list_forms`](../backend/app/routers/collect.py#L189) | Collection forms (optionally for one audience) |
+| POST | `/api/collect/forms` | [`create_form`](../backend/app/routers/collect.py#L198) | Create a collection form (the audience decides the account role) |
+| GET | `/api/collect/forms/{fid}` | [`get_form`](../backend/app/routers/collect.py#L214) | One form with its counts and share link |
+| PUT | `/api/collect/forms/{fid}` | [`update_form`](../backend/app/routers/collect.py#L219) | Update title, required fields, deadline, limit and Google links |
+| POST | `/api/collect/forms/{fid}/close` | [`close_form`](../backend/app/routers/collect.py#L251) | Stop accepting submissions |
+| POST | `/api/collect/forms/{fid}/reopen` | [`reopen_form`](../backend/app/routers/collect.py#L256) | Accept submissions again |
+| POST | `/api/collect/forms/{fid}/revoke` | [`revoke_form`](../backend/app/routers/collect.py#L261) | Revoke the shared link and issue a new one |
+| DELETE | `/api/collect/forms/{fid}` | [`delete_form`](../backend/app/routers/collect.py#L266) | Delete a form and all its submissions (accounts stay) |
+| GET | `/api/collect/forms/{fid}/qr.png` | [`form_qr`](../backend/app/routers/collect.py#L278) | QR code for the built-in form link or the Google Form link |
+| GET | `/api/collect/forms/{fid}/submissions` | [`list_submissions`](../backend/app/routers/collect.py#L300) | Submissions of a form (private: administrators only) |
+| GET | `/api/collect/forms/{fid}/submissions.{fmt}` | [`export_submissions`](../backend/app/routers/collect.py#L309) | Export submissions (CSV / Excel, formula-safe) |
+| PATCH | `/api/collect/submissions/{sid}` | [`edit_submission`](../backend/app/routers/collect.py#L335) | Correct a pending submission before approval |
+| POST | `/api/collect/submissions/{sid}/recheck` | [`recheck`](../backend/app/routers/collect.py#L354) | Run the duplicate and validity checks again |
+| GET | `/api/collect/submissions/{sid}/photo` | [`submission_photo`](../backend/app/routers/collect.py#L365) | A pending submission's photo (private; administrators only) |
+| POST | `/api/collect/submissions/{sid}/photo` | [`replace_submission_photo`](../backend/app/routers/collect.py#L378) | Add or replace the photo of a pending submission |
+| DELETE | `/api/collect/submissions/{sid}/photo` | [`remove_submission_photo`](../backend/app/routers/collect.py#L395) | Remove the photo of a pending submission |
+| POST | `/api/collect/submissions/{sid}/profile-photo` | [`replace_profile_photo`](../backend/app/routers/collect.py#L419) |  |
+| DELETE | `/api/collect/submissions/{sid}/profile-photo` | [`remove_profile_photo`](../backend/app/routers/collect.py#L433) | Remove the photo from an approved person's profile |
+| POST | `/api/collect/submissions/{sid}/photo-visibility` | [`photo_visibility`](../backend/app/routers/collect.py#L451) |  |
+| GET | `/api/collect/photo-requests` | [`photo_requests`](../backend/app/routers/collect.py#L475) | Employees' profile photo update requests |
+| GET | `/api/collect/photo-requests/{rid}/photo` | [`photo_request_photo`](../backend/app/routers/collect.py#L491) | The requested photo (private) |
+| POST | `/api/collect/photo-requests/{rid}/approve` | [`approve_photo_request`](../backend/app/routers/collect.py#L504) | Use the requested photo (the QR code stays the same) |
+| POST | `/api/collect/photo-requests/{rid}/reject` | [`reject_photo_request`](../backend/app/routers/collect.py#L522) | Keep the current photo |
+| POST | `/api/collect/forms/{fid}/approve` | [`approve`](../backend/app/routers/collect.py#L543) | Approve submissions: creates accounts + QR identities (role from  |
+| POST | `/api/collect/submissions/{sid}/reject` | [`reject`](../backend/app/routers/collect.py#L615) | Reject a pending submission (nothing is created) |
+| POST | `/api/collect/submissions/{sid}/restore` | [`restore`](../backend/app/routers/collect.py#L630) | Move a rejected submission back to pending |
+| POST | `/api/collect/submissions/{sid}/temporary-password` | [`reissue`](../backend/app/routers/collect.py#L644) |  |
+| POST | `/api/collect/forms/{fid}/upload` | [`upload`](../backend/app/routers/collect.py#L693) | Add filled CSV / Excel templates as pending submissions |
+| POST | `/api/collect/forms/{fid}/google-sync` | [`google_sync`](../backend/app/routers/collect.py#L713) | Read new Google Form responses (from the linked sheet) |
+| GET | `/api/collect/forms/{fid}/exports/{kind}.zip` | [`export_ids`](../backend/app/routers/collect.py#L743) | QR codes or ID cards of the approved people of a form |
+| GET | `/api/public/forms/{token}` | [`public_form`](../backend/app/routers/collect.py#L774) | Questions of a shared details form (no submitted data) |
+| POST | `/api/public/forms/{token}/submit` | [`public_submit`](../backend/app/routers/collect.py#L818) | Submit details, optionally with a photo  |
+| GET | `/api/public/students/{token}` | [`public_student`](../backend/app/routers/collect.py#L860) | Public student identity opened by scanning a student QR |
 | GET | `/api/company` | [`get_info`](../backend/app/routers/company.py#L147) | Company information |
 | PUT | `/api/company` | [`update_info`](../backend/app/routers/company.py#L159) | Update company information manually |
 | POST | `/api/company/preview` | [`preview`](../backend/app/routers/company.py#L172) | Public QR profile preview of unsaved company information (nothing is saved) |
@@ -285,32 +290,32 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/employee-import/google/test` | [`google_test`](../backend/app/routers/employee_import.py#L98) | Test the Google connection for real (token, and optionally read a sheet) |
 | POST | `/api/employee-import/google/worksheets` | [`google_worksheets`](../backend/app/routers/employee_import.py#L106) | List the worksheets of a Google Sheet shared with the service account |
 | POST | `/api/employee-import/google/fetch` | [`google_fetch`](../backend/app/routers/employee_import.py#L114) | Read one worksheet (e.g. Google Form responses) for preview |
-| POST | `/api/employee-import/validate` | [`validate`](../backend/app/routers/employee_import.py#L151) | Validate mapped records against the rules and existing data (nothing is saved) |
-| POST | `/api/employee-import/commit` | [`commit`](../backend/app/routers/employee_import.py#L186) | Approve and import: creates employees, logins, QR identities (one transaction) |
-| GET | `/api/employee-import/batches` | [`batches`](../backend/app/routers/employee_import.py#L332) | Import history |
-| GET | `/api/employee-import/batches/{bid}` | [`batch_detail`](../backend/app/routers/employee_import.py#L344) | One import with per-row results (no passwords) |
-| GET | `/api/employee-import/batches/{bid}/summary.{fmt}` | [`batch_summary`](../backend/app/routers/employee_import.py#L358) | Download the import summary (CSV or Excel) |
-| GET | `/api/employee-import/batches/{bid}/rejected.{fmt}` | [`batch_rejected`](../backend/app/routers/employee_import.py#L372) | Download rejected rows with their errors (fix and re-import) |
-| GET | `/api/employee-import/exports/qr.zip` | [`export_qr`](../backend/app/routers/employee_import.py#L403) | Employee QR codes as a ZIP (all active, one import, or chosen ids) |
-| GET | `/api/employee-import/exports/id-cards.zip` | [`export_cards`](../backend/app/routers/employee_import.py#L413) | Digital ID cards (PNG per employee + print-ready A4 PDF) |
-| GET | `/api/employee-import/exports/directory.{fmt}` | [`export_directory`](../backend/app/routers/employee_import.py#L429) | Employee directory (CSV or Excel; formula-safe) |
-| POST | `/api/employee-import/employees/{employee_id}/temporary-password` | [`reissue`](../backend/app/routers/employee_import.py#L448) |  |
-| GET | `/api/employee-import/stats` | [`stats`](../backend/app/routers/employee_import.py#L468) | Counts for the Employees page |
-| GET | `/api/employees` | [`list_employees`](../backend/app/routers/employees.py#L116) | List and filter employees |
-| GET | `/api/employees/departments` | [`departments`](../backend/app/routers/employees.py#L131) | Distinct departments |
-| GET | `/api/employees/me` | [`my_employee`](../backend/app/routers/employees.py#L136) | Employee record of the signed-in user |
-| GET | `/api/employees/me/photo-request` | [`my_photo_request`](../backend/app/routers/employees.py#L156) | My latest profile photo update request |
-| GET | `/api/employees/me/photo-request/photo` | [`my_photo_request_photo`](../backend/app/routers/employees.py#L161) | The photo in my pending request |
-| POST | `/api/employees/me/photo-request` | [`request_photo`](../backend/app/routers/employees.py#L172) |  |
-| DELETE | `/api/employees/me/photo-request` | [`cancel_photo_request`](../backend/app/routers/employees.py#L191) | Cancel my pending photo request |
-| GET | `/api/employees/{employee_id}` | [`get_employee`](../backend/app/routers/employees.py#L203) | Employee details |
-| POST | `/api/employees` | [`create_employee`](../backend/app/routers/employees.py#L212) | Create employee (optionally with a login account) |
-| PATCH | `/api/employees/{employee_id}` | [`update_employee`](../backend/app/routers/employees.py#L239) | Update employee |
-| POST | `/api/employees/{employee_id}/status` | [`set_status`](../backend/app/routers/employees.py#L260) | Activate or deactivate employee |
-| POST | `/api/employees/{employee_id}/account` | [`create_login_account`](../backend/app/routers/employees.py#L293) |  |
-| POST | `/api/employees/{employee_id}/photo` | [`upload_photo`](../backend/app/routers/employees.py#L307) | Upload profile photo |
-| DELETE | `/api/employees/{employee_id}/photo` | [`remove_photo`](../backend/app/routers/employees.py#L320) | Remove the profile photo (initials are shown instead) |
-| POST | `/api/employees/{employee_id}/regenerate-qr` | [`regenerate_qr`](../backend/app/routers/employees.py#L333) | Issue a new QR token (invalidates printed ID cards) |
+| POST | `/api/employee-import/validate` | [`validate`](../backend/app/routers/employee_import.py#L152) | Validate mapped records against the rules and existing data (nothing is saved) |
+| POST | `/api/employee-import/commit` | [`commit`](../backend/app/routers/employee_import.py#L190) | Approve and import: creates employees, logins, QR identities (one transaction) |
+| GET | `/api/employee-import/batches` | [`batches`](../backend/app/routers/employee_import.py#L343) | Import history |
+| GET | `/api/employee-import/batches/{bid}` | [`batch_detail`](../backend/app/routers/employee_import.py#L355) | One import with per-row results (no passwords) |
+| GET | `/api/employee-import/batches/{bid}/summary.{fmt}` | [`batch_summary`](../backend/app/routers/employee_import.py#L369) | Download the import summary (CSV or Excel) |
+| GET | `/api/employee-import/batches/{bid}/rejected.{fmt}` | [`batch_rejected`](../backend/app/routers/employee_import.py#L383) | Download rejected rows with their errors (fix and re-import) |
+| GET | `/api/employee-import/exports/qr.zip` | [`export_qr`](../backend/app/routers/employee_import.py#L414) | Employee QR codes as a ZIP (all active, one import, or chosen ids) |
+| GET | `/api/employee-import/exports/id-cards.zip` | [`export_cards`](../backend/app/routers/employee_import.py#L424) | Digital ID cards (PNG per employee + print-ready A4 PDF) |
+| GET | `/api/employee-import/exports/directory.{fmt}` | [`export_directory`](../backend/app/routers/employee_import.py#L440) | Employee directory (CSV or Excel; formula-safe) |
+| POST | `/api/employee-import/employees/{employee_id}/temporary-password` | [`reissue`](../backend/app/routers/employee_import.py#L459) |  |
+| GET | `/api/employee-import/stats` | [`stats`](../backend/app/routers/employee_import.py#L481) | Counts for the Employees page |
+| GET | `/api/employees` | [`list_employees`](../backend/app/routers/employees.py#L150) | List and filter employees |
+| GET | `/api/employees/departments` | [`departments`](../backend/app/routers/employees.py#L165) | Distinct departments |
+| GET | `/api/employees/me` | [`my_employee`](../backend/app/routers/employees.py#L170) | Employee record of the signed-in user |
+| GET | `/api/employees/me/photo-request` | [`my_photo_request`](../backend/app/routers/employees.py#L190) | My latest profile photo update request |
+| GET | `/api/employees/me/photo-request/photo` | [`my_photo_request_photo`](../backend/app/routers/employees.py#L195) | The photo in my pending request |
+| POST | `/api/employees/me/photo-request` | [`request_photo`](../backend/app/routers/employees.py#L206) |  |
+| DELETE | `/api/employees/me/photo-request` | [`cancel_photo_request`](../backend/app/routers/employees.py#L225) | Cancel my pending photo request |
+| GET | `/api/employees/{employee_id}` | [`get_employee`](../backend/app/routers/employees.py#L237) | Employee details |
+| POST | `/api/employees` | [`create_employee`](../backend/app/routers/employees.py#L246) | Create employee (optionally with a login account) |
+| PATCH | `/api/employees/{employee_id}` | [`update_employee`](../backend/app/routers/employees.py#L273) | Update employee |
+| POST | `/api/employees/{employee_id}/status` | [`set_status`](../backend/app/routers/employees.py#L295) | Activate or deactivate employee |
+| POST | `/api/employees/{employee_id}/account` | [`create_login_account`](../backend/app/routers/employees.py#L328) |  |
+| POST | `/api/employees/{employee_id}/photo` | [`upload_photo`](../backend/app/routers/employees.py#L342) | Upload profile photo |
+| DELETE | `/api/employees/{employee_id}/photo` | [`remove_photo`](../backend/app/routers/employees.py#L355) | Remove the profile photo (initials are shown instead) |
+| POST | `/api/employees/{employee_id}/regenerate-qr` | [`regenerate_qr`](../backend/app/routers/employees.py#L368) | Issue a new QR token (invalidates printed ID cards) |
 | GET | `/api/help/articles` | [`articles`](../backend/app/routers/help.py#L22) | FAQs, guides and troubleshooting for my role |
 | GET | `/api/help/error-codes` | [`error_codes`](../backend/app/routers/help.py#L30) | Plain-language meaning of the app's error codes |
 | POST | `/api/help/assistant` | [`ask`](../backend/app/routers/help.py#L46) | Ask the AI Support Assistant (Gemini free tier, falls back to the guides) |
@@ -326,6 +331,20 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | PUT | `/api/settings` | [`put_settings`](../backend/app/routers/misc.py#L320) | Update application settings (admin) |
 | POST | `/api/qr/encode` | [`encode`](../backend/app/routers/misc.py#L360) | QR encoder: text/URL to PNG |
 | POST | `/api/qr/resolve` | [`resolve`](../backend/app/routers/misc.py#L374) | QR decoder: identify what a scanned QR refers to |
+| GET | `/api/onboarding/settings` | [`get_settings_`](../backend/app/routers/onboarding.py#L34) | Delivery settings, e-mail status and the next IDs |
+| PUT | `/api/onboarding/settings` | [`put_settings`](../backend/app/routers/onboarding.py#L47) | Change ID formats and delivery settings |
+| POST | `/api/onboarding/test-email` | [`test_email`](../backend/app/routers/onboarding.py#L65) | Send a test e-mail to an authorised address |
+| GET | `/api/onboarding/forms/{fid}/people` | [`people`](../backend/app/routers/onboarding.py#L103) | Approved people of a form with activation and delivery status |
+| POST | `/api/onboarding/send` | [`send`](../backend/app/routers/onboarding.py#L129) | Send (or resend) welcome e-mails with ID cards; one or many people |
+| POST | `/api/onboarding/deliveries/{did}/retry` | [`retry`](../backend/app/routers/onboarding.py#L152) | Retry a failed e-mail delivery |
+| POST | `/api/onboarding/activation-link` | [`activation_link`](../backend/app/routers/onboarding.py#L170) | Create a new activation link to copy (single use, expiring) |
+| GET | `/api/onboarding/deliveries` | [`history`](../backend/app/routers/onboarding.py#L178) | Delivery history |
+| GET | `/api/onboarding/accounts/{uid}` | [`account`](../backend/app/routers/onboarding.py#L209) | Account details, activation status and e-mail delivery history |
+| POST | `/api/onboarding/accounts/{uid}/send` | [`account_send`](../backend/app/routers/onboarding.py#L228) | E-mail the ID card and account details (with a fresh activation link) |
+| POST | `/api/onboarding/accounts/{uid}/activation-link` | [`account_link`](../backend/app/routers/onboarding.py#L240) | Create a new activation link to copy (single use, expiring) |
+| GET | `/api/onboarding/accounts/{uid}/credential-slip.pdf` | [`account_slip`](../backend/app/routers/onboarding.py#L249) | Credential information slip (PDF, no password) |
+| GET | `/api/onboarding/accounts/{uid}/id-card.pdf` | [`account_card`](../backend/app/routers/onboarding.py#L261) | ID card as a print-ready PDF |
+| POST | `/api/onboarding/accounts/{uid}/temporary-password` | [`account_temp_password`](../backend/app/routers/onboarding.py#L270) |  |
 | GET | `/api/public/config` | [`config`](../backend/app/routers/public.py#L22) | Client configuration (no secrets) |
 | GET | `/api/public/company` | [`company_public`](../backend/app/routers/public.py#L37) | Public company information (approved sections only) |
 | GET | `/api/public/branding` | [`branding_info`](../backend/app/routers/public.py#L42) | Company name and logo URLs for every screen |
@@ -410,9 +429,6 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | PATCH | `/api/users/{user_id}` | [`update_user`](../backend/app/routers/users.py#L140) | Edit account details, role or status (admin) |
 | POST | `/api/users/{user_id}/reset-password` | [`reset_password`](../backend/app/routers/users.py#L172) | Set a new password for a user (admin) |
 
-Plus `GET /api/health` and `GET /api/ready` in [main.py](../backend/app/main.py#L295), used by Render's health
-check and by the browser's "waking the server" notice.
-
 ## 8. Endpoints added for sessions, rescans and the scanner (this release)
 
 | Endpoint | Who | Purpose |
@@ -435,3 +451,31 @@ check and by the browser's "waking the server" notice.
 Changed responses: assessment summaries now include `series_id`, `session_no`, `session_label`, `session_count`,
 `audience`, `audience_summary`, `actions` (which lifecycle buttons to show) and `live_progress`. AI distractor
 responses include the real `provider` and `model` that answered, plus a `note`.
+
+## 9. Onboarding delivery and account management (this release)
+
+New tables: `id_sequences` (next number per ID prefix; allocated with a compare-and-swap `UPDATE`, so two approvals
+can never get the same ID), `account_activations` (single-use activation links: SHA-256 token hash, expiry, used /
+revoked times - never the token) and `credential_deliveries` (every welcome e-mail: status pending / sending / sent /
+failed, attempts, sanitised error, provider; a unique `open_key` allows only one e-mail per person in flight).
+New column: `employees.blood_group` (optional, confidential - administrators and the employee only, never public).
+`employees.joined_on` (Date of Joining) is required on new form submissions and printed on ID cards as DD/MM/YYYY.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET/PUT | `/api/onboarding/settings` | ID formats (prefix, start, digits), credential method, link validity, auto e-mail; e-mail status; next IDs |
+| POST | `/api/onboarding/test-email` | Test e-mail to an authorised address |
+| GET | `/api/onboarding/forms/{id}/people` | Approved people of a form with activation and e-mail status |
+| POST | `/api/onboarding/send` | Send / resend welcome e-mails to one or many (background) |
+| POST | `/api/onboarding/deliveries/{id}/retry` | Retry a failed e-mail |
+| GET | `/api/onboarding/deliveries` | Delivery history (filter by form, user, status) |
+| GET | `/api/onboarding/accounts/{user_id}` | Username, ID, activation status, last sign-in, e-mail history |
+| POST | `/api/onboarding/accounts/{user_id}/send` | E-mail ID card + account details (`resend: true` to send again) |
+| POST | `/api/onboarding/accounts/{user_id}/activation-link` | New single-use link to copy |
+| GET | `/api/onboarding/accounts/{user_id}/credential-slip.pdf` | Credential slip (never contains a password) |
+| GET | `/api/onboarding/accounts/{user_id}/id-card.pdf` | ID card PDF |
+| POST | `/api/onboarding/accounts/{user_id}/temporary-password` | New temporary password, shown once with its slip PDF |
+| POST | `/api/auth/activation/check`, `/api/auth/activate` | Public activation page (`/activate#token`) |
+
+All `/api/onboarding/*` endpoints are administrator-only. Setup: [EMAIL_SETUP.md](EMAIL_SETUP.md).
+

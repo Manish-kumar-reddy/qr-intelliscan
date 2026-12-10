@@ -101,8 +101,18 @@ def card_image(e: Employee, company_name: str, profile_url: str, site: str = "",
     ly = H - 120
     for x in range(40, W - 40, 16):
         d.line((x, ly, x + 8, ly), fill=LINE, width=2)
-    d.text((40, ly + 30), id_label, font=_font(20), fill="#8A97B4", anchor="lm")
-    d.text((40, ly + 62), e.employee_code, font=_font(28), fill=NAVY, anchor="lm", stroke_width=1, stroke_fill=NAVY)
+    joined = getattr(e, "joined_on", None)
+    if joined:
+        # Three lines on the left (ID label, ID, date of joining); the right-hand column is unchanged.
+        d.text((40, ly + 24), id_label, font=_font(19), fill="#8A97B4", anchor="lm")
+        code, f = _fit(d, e.employee_code, 28, W - 80 - 280)
+        d.text((40, ly + 54), code, font=f, fill=NAVY, anchor="lm", stroke_width=1, stroke_fill=NAVY)
+        t, f = _fit(d, f"Date of Joining: {joined.strftime('%d/%m/%Y')}", 19, 280, 14)
+        d.text((40, ly + 86), t, font=f, fill=NAVY_500, anchor="lm")
+    else:
+        d.text((40, ly + 30), id_label, font=_font(20), fill="#8A97B4", anchor="lm")
+        d.text((40, ly + 62), e.employee_code, font=_font(28), fill=NAVY, anchor="lm", stroke_width=1,
+               stroke_fill=NAVY)
     if site:
         d.text((W - 40, ly + 30), "Scan to verify", font=_font(20), fill="#8A97B4", anchor="rm")
         s, f = _fit(d, site, 22, 260)
@@ -135,6 +145,17 @@ def card_site(website: str | None) -> str:
 def _png(img: Image.Image) -> bytes:
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def card_png(card: Image.Image) -> bytes:
+    return _png(card)
+
+
+def card_pdf(card: Image.Image) -> bytes:
+    """One card as a PDF page of its real size (CR80, 54 x 85.6 mm at 300 dpi)."""
+    buf = io.BytesIO()
+    card.save(buf, format="PDF", resolution=300)
     return buf.getvalue()
 
 

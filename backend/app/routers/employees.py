@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response
@@ -32,6 +32,17 @@ def _email(v: str | None) -> str | None:
     return v.lower()
 
 
+def _blood(v: str | None) -> str | None:
+    from ..services.employee_import import parse_blood_group
+    return parse_blood_group(v) if v not in (None, "") else None
+
+
+def _joined(v: date | None) -> date | None:
+    if v is not None and (v.year < 1950 or v > date.today() + timedelta(days=366)):
+        raise ValueError("Date of joining is out of range.")
+    return v
+
+
 class EmployeeBase(BaseModel):
     full_name: str = Field(..., min_length=2, max_length=120)
     designation: str = Field(..., min_length=2, max_length=120)
@@ -45,11 +56,22 @@ class EmployeeBase(BaseModel):
     show_phone_public: bool = False
     show_photo_public: bool = True
     joined_on: date | None = None
+    blood_group: str | None = Field(None, max_length=40)
 
     @field_validator("work_email")
     @classmethod
     def _v_email(cls, v):
         return _email(v)
+
+    @field_validator("blood_group")
+    @classmethod
+    def _v_blood(cls, v):
+        return _blood(v)
+
+    @field_validator("joined_on")
+    @classmethod
+    def _v_joined(cls, v):
+        return _joined(v)
 
 
 class EmployeeCreate(EmployeeBase):
@@ -72,12 +94,23 @@ class EmployeeUpdate(BaseModel):
     show_phone_public: bool | None = None
     show_photo_public: bool | None = None
     joined_on: date | None = None
+    blood_group: str | None = Field(None, max_length=40)
     employee_code: str | None = Field(None, max_length=32, pattern=r"^[A-Za-z0-9-]+$")
 
     @field_validator("work_email")
     @classmethod
     def _v_email(cls, v):
         return _email(v)
+
+    @field_validator("blood_group")
+    @classmethod
+    def _v_blood(cls, v):
+        return _blood(v)
+
+    @field_validator("joined_on")
+    @classmethod
+    def _v_joined(cls, v):
+        return _joined(v)
 
 
 def employee_out(e: Employee, request: Request | None = None, *, confidential: bool = True) -> dict:
@@ -96,6 +129,7 @@ def employee_out(e: Employee, request: Request | None = None, *, confidential: b
     }
     if confidential:
         out["personal_phone"] = e.personal_phone
+        out["blood_group"] = e.blood_group           # administrators and the employee only; never public
     return out
 
 
@@ -107,9 +141,9 @@ def _get(db: Session, employee_id: int) -> Employee:
 
 
 def next_employee_code(db: Session) -> str:
-    codes = db.scalars(select(Employee.employee_code).where(Employee.employee_code.like("EMP-%"))).all()
-    nums = [int(c[4:]) for c in codes if c[4:].isdigit()]
-    return f"EMP-{(max(nums) + 1) if nums else 1001:04d}"
+    """Next employee ID in the configured format (AISEMP1001 ...); concurrency-safe, see services/idgen.py."""
+    from ..services import idgen
+    return idgen.allocate(db, "employee", check_username=False)
 
 
 @router.get("", summary="List and filter employees")
@@ -251,7 +285,8 @@ def update_employee(employee_id: int, body: EmployeeUpdate, request: Request, ad
     if e.user and "full_name" in changes:
         e.user.full_name = e.full_name
     audit(db, admin, "employee.updated", f"Updated employee {e.full_name}", entity_type="employee", entity_id=e.id,
-          details={k: str(v) for k, v in changes.items() if k != "personal_phone"}, request=request)
+          details={k: ("(changed)" if k in ("personal_phone", "blood_group") else str(v))
+                   for k, v in changes.items()}, request=request)
     db.commit()
     return employee_out(e, request)
 

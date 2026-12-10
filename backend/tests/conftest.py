@@ -29,6 +29,13 @@ os.environ.update({
     "SUPABASE_SERVICE_ROLE_KEY": "",
     "PUBLIC_APP_URL": "https://intelliscan.test",
     "DEMO_PASSWORD": "Demo12345",
+    # E-mail never leaves the machine in tests: messages are written to a temporary outbox.
+    "MAIL_PROVIDER": "outbox",
+    "MAIL_OUTBOX_DIR": str(_tmp / "outbox"),
+    "MAIL_FROM": "onboarding@intelliscan.test",
+    "MAIL_ALLOWED_RECIPIENTS": "",
+    "GMAIL_CLIENT_ID": "", "GMAIL_CLIENT_SECRET": "", "GMAIL_REFRESH_TOKEN": "",
+    "SMTP_HOST": "", "SMTP_PASSWORD": "",
 })
 if os.environ.get("TEST_DATABASE_URL"):
     # Run the same suite against PostgreSQL (e.g. a throwaway local server). The schema is wiped first.
@@ -45,7 +52,7 @@ from app.main import app  # noqa: E402
 
 CLOCK_MODULES = ["app.utils", "app.routers.attendance", "app.routers.assessments", "app.routers.rooms",
                  "app.services.rooms", "app.routers.misc", "app.routers.company", "app.routers.sessions",
-                 "app.services.assessment_sessions"]
+                 "app.services.assessment_sessions", "app.services.activation", "app.services.delivery"]
 
 
 @pytest.fixture(scope="session")

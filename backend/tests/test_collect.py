@@ -119,8 +119,10 @@ def test_respondent_cannot_choose_role(client, admin):
     assert res["status"] == "approved" and res["role"] == "student"
     with SessionLocal() as db:
         u = db.scalar(select(User).where(User.email == f"ravi.{t}@college.example"))
-        assert u.role == "student" and u.must_change_password
-        assert u.password_hash != res["temp_password"] and res["temp_password"] not in u.password_hash
+        assert u.role == "student"
+        # Default method: no password exists until the person activates the account with the e-mailed link.
+        assert "temp_password" not in res and res["credential_method"] == "activation"
+        assert u.password_hash.startswith("!activation-pending:")
 
 
 def test_validation_and_required_fields(client, admin):
@@ -235,14 +237,23 @@ def test_existing_account_email_is_not_overwritten(client, admin):
         assert (e.id, e.full_name, e.designation, e.qr_token) == before
 
 
-def test_employee_approval_creates_login_and_qr(client, admin):
+@pytest.fixture
+def temp_password_method(client, admin):
+    """The previous behaviour (one-time temporary password shown to the administrator) is still available."""
+    r = client.put("/api/onboarding/settings", json={"credential_method": "temporary_password"}, headers=admin)
+    assert r.status_code == 200, r.text
+    yield
+    client.put("/api/onboarding/settings", json={"credential_method": "activation"}, headers=admin)
+
+
+def test_employee_approval_creates_login_and_qr(client, admin, temp_password_method):
     f = make_form(client, admin)
     t = tag()
     submit(client, f, emp_values(t))
     s = subs(client, admin, f)[0]
     out = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()
     r = out["results"][0]
-    assert r["status"] == "approved" and r["role"] == "employee" and r["code"].startswith("EMP-")
+    assert r["status"] == "approved" and r["role"] == "employee" and r["code"].startswith("AISEMP") and r["username"] == r["code"].lower()
     with SessionLocal() as db:
         e = db.scalar(select(Employee).where(Employee.employee_code == r["code"]))
         assert e.user.username == r["username"] and e.department == "Finance" and e.qr_token
@@ -270,7 +281,7 @@ def test_student_identity_qr_and_cards(client, admin, student):
     s = subs(client, admin, f)[0]
     r = client.post(f"/api/collect/forms/{f['id']}/approve", json={"ids": [s["id"]]}, headers=admin).json()
     res = r["results"][0]
-    assert res["code"].startswith("STU-")
+    assert res["code"].startswith("AISSTU")
     with SessionLocal() as db:
         p = db.scalar(select(StudentProfile).where(StudentProfile.student_code == res["code"]))
         token = p.qr_token
@@ -288,7 +299,7 @@ def test_student_identity_qr_and_cards(client, admin, student):
     assert any(n.startswith(f"id-cards/{res['code']}") for n in names) and "id-cards-print-A4.pdf" in names
     qrs = zipfile.ZipFile(io.BytesIO(client.get(f"/api/collect/forms/{f['id']}/exports/qr.zip",
                                                 headers=admin).content)).namelist()
-    assert qrs == [n for n in qrs if n.startswith("qr/STU-")] and qrs
+    assert qrs == [n for n in qrs if n.startswith("qr/AISSTU")] and qrs
     # Deactivated student: the QR stops verifying.
     with SessionLocal() as db:
         db.get(StudentProfile, p.id).user.is_active = False

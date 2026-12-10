@@ -63,7 +63,7 @@ def test_admin_creates_employee_with_unique_id_and_qr_then_login(client, admin):
     u = r.json()
     assert u["username"] == "priya.n" and u["full_name"] == "Priya Nair" and u["email"] == "priya.nair@example.com"
     emp = u["employee"]
-    assert emp["employee_code"].startswith("EMP-") and emp["designation"] == "QA Engineer"
+    assert emp["employee_code"].startswith("AISEMP") and emp["designation"] == "QA Engineer"
     assert emp["qr_token"] and emp["qr_url"].endswith(f"/e/{emp['qr_token']}")
     png = client.get(emp["qr_image"])
     assert png.status_code == 200 and png.headers["content-type"] == "image/png"
@@ -124,7 +124,7 @@ def test_admin_edits_resets_and_deactivates(client, admin):
     # Edit details and promote to employee -> employee ID + QR generated automatically.
     r = client.patch(f"/api/users/{u['id']}", headers=admin, json={"full_name": "Edited Name", "email": "edited@example.com",
                                                                    "role": "employee"})
-    assert r.status_code == 200 and r.json()["employee"]["employee_code"].startswith("EMP-")
+    assert r.status_code == 200 and r.json()["employee"]["employee_code"].startswith("AISEMP")
     # Reset password -> old sessions are signed out, new password works.
     assert client.post(f"/api/users/{u['id']}/reset-password", headers=admin,
                        json={"new_password": "Replaced-pass2"}).status_code == 200
