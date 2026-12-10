@@ -70,7 +70,7 @@ def _in_parallel(**jobs):
             out = fn(s)
         timing[name] = ((time.perf_counter() - t) * 1000, (time.thread_time() - c) * 1000)
         return out
-    with ThreadPoolExecutor(max_workers=min(3, len(jobs))) as ex:
+    with ThreadPoolExecutor(max_workers=min(4, len(jobs))) as ex:
         futures = {k: ex.submit(run, k, fn) for k, fn in jobs.items()}
         out = {k: f.result() for k, f in futures.items()}
     # Server-Timing (wall and CPU milliseconds per section) - shows in the browser's network panel; no data in it.
