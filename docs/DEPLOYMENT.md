@@ -40,6 +40,15 @@ so the app stays within the 750 free instance hours, which all free services sha
   - The timed-assessment ticker sleeps until the next question opens or closes (1–15 s) instead of querying every
     second.
   - Scheduled health checks run every 5 minutes (`HEALTH_CHECK_INTERVAL=300`) and start 45 s after boot.
+- **Database work:**
+  - Settings rows are kept for the whole request, so loops don't fetch them again. (They used to be fetched per
+    employee per day, which made the admin dashboard take about 15 s.)
+  - Room states, room use, the health snapshot and assessment statistics each load in one query instead of one per
+    item.
+  - The admin dashboard loads its four sections in parallel. Its `Server-Timing` header shows each section's time
+    in the browser's network panel.
+  - The pool keeps 5 connections (plus 3 overflow), so a dashboard request reuses connections instead of opening
+    new ones. A new connection to Supabase costs several hundred ms.
 - **Frontend:**
   - Only React is preloaded, and every page, the app shell, charts and the QR scanner load on demand.
   - Hashed assets are cached for a year.
@@ -49,7 +58,7 @@ so the app stays within the 750 free instance hours, which all free services sha
   slim progress bar shows during that time.
 
 ## Render environment (values live only in Render and the macOS Keychain)
-`APP_ENV=production`, `DATABASE_URL`, `DB_POOL_SIZE=3`, `DB_MAX_OVERFLOW=2`, `JWT_SECRET`, `PUBLIC_APP_URL`,
+`APP_ENV=production`, `DATABASE_URL`, `DB_POOL_SIZE=5`, `DB_MAX_OVERFLOW=3`, `JWT_SECRET`, `PUBLIC_APP_URL`,
 `CORS_ORIGINS`, `FRONTEND_HEALTH_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY`, `AI_*`,
 `GOOGLE_SERVICE_ACCOUNT_FILE`, `APP_TIMEZONE=Asia/Kolkata`, `SEED_DEMO_DATA`, `DEMO_PASSWORD`, `PYTHON_VERSION`.
 

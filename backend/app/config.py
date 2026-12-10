@@ -42,8 +42,8 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = Field("", alias="SUPABASE_SERVICE_ROLE_KEY")
     storage_bucket_public: str = Field("uploads", alias="STORAGE_BUCKET_PUBLIC")
     storage_bucket_private: str = Field("private-uploads", alias="STORAGE_BUCKET_PRIVATE")
-    db_pool_size: int = Field(3, alias="DB_POOL_SIZE")
-    db_max_overflow: int = Field(2, alias="DB_MAX_OVERFLOW")
+    db_pool_size: int = Field(5, alias="DB_POOL_SIZE")
+    db_max_overflow: int = Field(3, alias="DB_MAX_OVERFLOW")
     legacy_db_path: str = Field("intelliscan.db", alias="LEGACY_DB_PATH")
     upload_dir: str = Field("uploads", alias="UPLOAD_DIR")
     # Photos waiting for approval. Never served by the static /uploads mount; only through admin endpoints.
