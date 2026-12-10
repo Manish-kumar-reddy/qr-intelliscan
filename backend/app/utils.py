@@ -79,11 +79,21 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 
 
 def get_setting(db: Session, key: str) -> Any:
+    # Keys without a stored row fall back to DEFAULT_SETTINGS. The session's identity map cannot remember a *missing*
+    # row, so without this per-session note every call ran a query (hundreds per dashboard request - slow when the
+    # database is across the network). The note lives only as long as the request's session.
+    missing = db.info.setdefault("qris_missing_settings", set())
+    if key in missing:
+        return DEFAULT_SETTINGS.get(key)
     row = db.get(AppSetting, key)
-    return row.value if row else DEFAULT_SETTINGS.get(key)
+    if row is None:
+        missing.add(key)
+        return DEFAULT_SETTINGS.get(key)
+    return row.value
 
 
 def set_setting(db: Session, key: str, value: Any) -> None:
+    db.info.setdefault("qris_missing_settings", set()).discard(key)
     row = db.get(AppSetting, key)
     if row:
         row.value = value
