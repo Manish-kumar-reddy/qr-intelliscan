@@ -48,3 +48,31 @@ def test_dashboard_sections_in_parallel_match(client, admin):
     k = r.json()["kpis"]
     assert k["rooms_total"] == k["rooms_available"] + k["rooms_occupied"] + k["rooms_reserved"]
     assert isinstance(r.json()["assessment_performance"], list)
+
+
+def test_stored_settings_are_read_once_per_session(client):
+    """Settings rows saved by an administrator must not be fetched again for every employee-day of the trend."""
+    import gc
+
+    from sqlalchemy import event
+
+    from app.database import SessionLocal, engine
+    from app.utils import get_setting, set_setting
+    with SessionLocal() as db:
+        set_setting(db, "working_days", [0, 1, 2, 3, 4])
+        set_setting(db, "working_hours", {"start": "09:00", "end": "18:00"})
+        db.commit()
+    seen = []
+    listener = lambda *a, **k: seen.append(1)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        with SessionLocal() as db:
+            for _ in range(50):
+                get_setting(db, "working_days")
+                gc.collect()
+                assert get_setting(db, "working_hours")["end"] == "18:00"
+            set_setting(db, "working_days", [0, 1, 2])
+            assert get_setting(db, "working_days") == [0, 1, 2]      # a change in the session is seen at once
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    assert len(seen) <= 3, len(seen)

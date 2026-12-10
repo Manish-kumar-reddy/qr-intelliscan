@@ -82,13 +82,21 @@ def get_setting(db: Session, key: str) -> Any:
     # Keys without a stored row fall back to DEFAULT_SETTINGS. The session's identity map cannot remember a *missing*
     # row, so without this per-session note every call ran a query (hundreds per dashboard request - slow when the
     # database is across the network). The note lives only as long as the request's session.
+    # Stored rows need the same care: the identity map holds objects only weakly, so a row nobody kept a reference to
+    # was garbage-collected and fetched again on the next call (the attendance trend asks for settings per employee
+    # per day). Holding the row for the session's lifetime makes repeat reads free; a commit still expires and
+    # reloads it as usual, because it is the same ORM object.
     missing = db.info.setdefault("qris_missing_settings", set())
     if key in missing:
         return DEFAULT_SETTINGS.get(key)
-    row = db.get(AppSetting, key)
-    if row is None:
-        missing.add(key)
-        return DEFAULT_SETTINGS.get(key)
+    rows = db.info.setdefault("qris_setting_rows", {})
+    row = rows.get(key)
+    if row is None or row not in db:
+        row = db.get(AppSetting, key)
+        if row is None:
+            missing.add(key)
+            return DEFAULT_SETTINGS.get(key)
+        rows[key] = row
     return row.value
 
 
@@ -98,7 +106,9 @@ def set_setting(db: Session, key: str, value: Any) -> None:
     if row:
         row.value = value
     else:
-        db.add(AppSetting(key=key, value=value))
+        row = AppSetting(key=key, value=value)
+        db.add(row)
+    db.info.setdefault("qris_setting_rows", {})[key] = row
 
 
 # --------------------------------------------------------------------------- public URLs
