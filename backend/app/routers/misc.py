@@ -59,16 +59,26 @@ def _in_parallel(**jobs):
 
     from ..database import SessionLocal
 
-    def run(fn):
+    import time
+
+    timing: dict[str, tuple[float, float]] = {}
+
+    def run(name, fn):
+        t, c = time.perf_counter(), time.thread_time()
         with SessionLocal() as s:
-            return fn(s)
+            out = fn(s)
+        timing[name] = ((time.perf_counter() - t) * 1000, (time.thread_time() - c) * 1000)
+        return out
     with ThreadPoolExecutor(max_workers=min(3, len(jobs))) as ex:
-        futures = {k: ex.submit(run, fn) for k, fn in jobs.items()}
-        return {k: f.result() for k, f in futures.items()}
+        futures = {k: ex.submit(run, k, fn) for k, fn in jobs.items()}
+        out = {k: f.result() for k, f in futures.items()}
+    # Server-Timing (wall and CPU milliseconds per section) - shows in the browser's network panel; no data in it.
+    out["_timing"] = ", ".join(f"{k};dur={w:.0f}, {k}-cpu;dur={c:.0f}" for k, (w, c) in timing.items())
+    return out
 
 
 @router.get("/api/dashboard/admin", summary="Executive dashboard metrics (admin)")
-def admin_dashboard(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+def admin_dashboard(response: Response, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     def assessments_part(s):
         assessments = list(s.scalars(select(Assessment).where(Assessment.status != "draft")
                                      .order_by(Assessment.published_at.desc())))
@@ -104,6 +114,7 @@ def admin_dashboard(admin: User = Depends(require_admin), db: Session = Depends(
                 "trend": attendance_router.trend(days=14, _=admin, db=s)}
 
     r = _in_parallel(att=attendance_part, asm=assessments_part, rooms=rooms_part, misc=misc_part)
+    response.headers["Server-Timing"] = r["_timing"]
     today, states, company = r["att"]["today"], r["rooms"]["states"], r["misc"]["company"]
     return {
         "kpis": {
