@@ -67,12 +67,15 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     audit(db, user, "auth.login", f"{user.full_name} signed in", entity_type="user", entity_id=user.id,
           request=request)
     db.commit()
-    return {"access_token": create_access_token(user), "token_type": "bearer", "user": user_out(user)}
+    from ..services.room_tickets import is_operator
+    return {"access_token": create_access_token(user), "token_type": "bearer",
+            "user": {**user_out(user), "room_operator": is_operator(db, user)}}
 
 
 @router.get("/me", summary="Current user profile")
-def me(user: User = Depends(get_current_user)):
-    return user_out(user)
+def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..services.room_tickets import is_operator
+    return {**user_out(user), "room_operator": is_operator(db, user)}
 
 
 @router.post("/change-password", summary="Change own password")

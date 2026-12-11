@@ -735,6 +735,58 @@ Without this setup, the wizard explains how to download the sheet as CSV or Exce
 - Room status (available / starting within 30 minutes / occupied) is calculated from server time and the confirmed
   bookings on every request. Room pages refresh every 20–30 seconds, and immediately after booking or cancelling.
 
+### Meeting-room entry tickets (cinema style)
+
+Every confirmed booking has a QR **ticket** that the booking owner shows at the meeting-room door.
+
+- **What the QR holds:** only `https://<site>/t/<token>`. The token is 192 random bits and carries no name, booking
+  number or time. The server looks the booking up on every scan, so a modified booking takes effect immediately.
+- **Opening it:** *My Bookings → View QR Ticket*. It shows the branding, room, owner, purpose, date and slot, the QR,
+  its validity and a live countdown. The countdown is corrected to the server clock. You can also:
+  - show the QR full screen;
+  - download it as PNG or as a printable A4 PDF;
+  - reissue it (every earlier copy stops working);
+  - view the door history.
+- **Door console:** *Room Entry* (`/room-entry`), for administrators, trainers and room operators an administrator
+  assigns (employee or support accounts).
+  - The operator chooses the room, then either opens the camera or uses a USB / Bluetooth scanner. The scanner types
+    the ticket and presses Enter.
+  - The camera is continuous. Each ticket is verified automatically, one at a time, without a tap. A big green
+    **Access granted** or red **Access denied** result appears, then the console returns to *Ready*.
+  - Double reads are ignored: the same ticket at the same door by the same operator within 5 s counts as one scan.
+- **Server checks, in order** (always by the server clock, never the device clock):
+  1. Is it a ticket?
+  2. Does the token exist, or was it replaced? Forged and reissued tickets get different answers.
+  3. Booking cancelled.
+  4. Meeting ended early.
+  5. Wrong room.
+  6. Booking owner's account deactivated.
+  7. Room unavailable.
+  8. Before the start: *Booking not started*.
+  9. At or after the end: *Booking expired*. The end time is exclusive.
+- **When access is granted:** the operator sees the owner's name, role, employee code and photo (if any), the room,
+  the verification time, the end time and the remaining time. A ticket alone is not proof of identity; the operator
+  compares the person with the owner shown.
+- **Re-entry:** allowed any number of times until the booking ends. A ticket is not used up by a scan. There is no
+  no-show cancellation and no checkout.
+- **Exit:** never needs a ticket and is never refused.
+  - *Record exit* (for a recent entry, by scanning in Exit mode, or without any ticket) only writes a log entry.
+  - **End meeting early** (owner or admin, only while the meeting is running, with confirmation) moves the end time to
+    now. The room is released immediately and the ticket stops working.
+- **Entry log:** room, booking, owner, time, granted / denied / recorded, reason and operator. You can filter by date,
+  room, result and event, and export CSV (cells are protected against formula injection).
+  - Administrators see every scan; operators see their own.
+  - Tokens are never stored in the log, only a SHA-256 prefix.
+- **Digital authorisation only:** a granted scan is not proof that anyone physically entered or is inside the room.
+  Nothing is unlocked: there is no door hardware, and no unlocking is simulated. Physical and emergency exits must never
+  depend on this system.
+- **Hardware:** an ESP32 / Raspberry Pi reader or a smart lock could later call `POST /api/room-entry/verify` from a
+  signed-in operator account. That is not built or tested.
+- The room's static door QR (`/r/<token>`) is unchanged. In the general *Scan QR*, a ticket shows **View Booking
+  Ticket** and opens a read-only page (`/t/<token>`).
+  - It never grants entry.
+  - Non-operators see only the room, time and validity, not the purpose or owner.
+
 ### Fixed: "Already booked" when booking a room
 
 **Root cause:** the booking dialog re-initialised its form whenever its `rooms` prop changed identity.

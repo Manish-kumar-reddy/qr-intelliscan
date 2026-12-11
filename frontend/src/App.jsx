@@ -24,6 +24,8 @@ const ScanAnswer = lazy(() => import('./pages/ScanAnswer'))
 const Rooms = lazy(() => import('./pages/Rooms'))
 const MyBookings = lazy(() => import('./pages/MyBookings'))
 const RoomDetail = lazy(() => import('./pages/RoomDetail'))
+const RoomEntry = lazy(() => import('./pages/RoomEntry'))
+const TicketView = lazy(() => import('./pages/TicketView'))
 const AIAssistant = lazy(() => import('./pages/AIAssistant'))
 const Reports = lazy(() => import('./pages/Reports'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
@@ -123,6 +125,8 @@ export default function App() {
                   <Route path="bookings" element={<RequireAuth roles={['admin', 'trainer']}><MyBookings /></RequireAuth>} />
                   <Route path="rooms/:id" element={<RoomDetail />} />
                   <Route path="r/:token" element={<RoomDetail />} />
+                  <Route path="room-entry" element={<RoomEntry />} />
+                  <Route path="t/:token" element={<TicketView />} />
                   <Route path="ai" element={<RequireAuth roles={['admin']}><AIAssistant /></RequireAuth>} />
                   <Route path="reports" element={<RequireAuth roles={['admin']}><Reports /></RequireAuth>} />
                   <Route path="settings" element={<RequireAuth roles={['admin']}><SettingsPage /></RequireAuth>} />

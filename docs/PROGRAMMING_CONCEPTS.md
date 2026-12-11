@@ -286,6 +286,22 @@ expiring activation token (only its SHA-256 hash is stored). The welcome e-mail 
 credential slip PDF; no password is ever generated, shown or e-mailed. The person chooses their own password on
 `/activate`, which consumes the token. A temporary password remains an explicit administrator choice.
 
+### 37g. Cinema-style tickets: bearer token plus live server check
+
+The ticket QR is a *reference*, not a credential that carries data.
+
+- It holds a random 192-bit token in a URL, `/t/<token>`. Every scan is looked up on the server, so the server's
+  current booking row and the server clock decide.
+- This is why a modified booking is followed at once, and why a cancelled or ended booking stops working at once.
+- Reissuing swaps the token. The old token's SHA-256 prefix stays in the log, so a replaced ticket can be told apart
+  from a forged one.
+- Because a bearer ticket can be copied, it is not treated as proof of identity: the operator sees the owner's
+  details.
+- Time windows are half-open, `[start, end)`.
+- The log stores outcomes, never tokens.
+- A granted scan is an *authorisation*, not an *occupancy* measurement.
+- Exit never depends on the system.
+
 ### 38. Two-step commit (detect → tap → preview → confirm)
 Detecting a code never does anything: the user must tap its pill. Even then, an answer is not submitted. The server first validates without writing (preview), the intern checks the
 option, and only then does Confirm send the answer. This prevents accidental answers.

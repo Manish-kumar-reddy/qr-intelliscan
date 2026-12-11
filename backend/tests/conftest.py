@@ -52,7 +52,8 @@ from app.main import app  # noqa: E402
 
 CLOCK_MODULES = ["app.utils", "app.routers.attendance", "app.routers.intern_attendance", "app.routers.assessments", "app.routers.rooms",
                  "app.services.rooms", "app.routers.misc", "app.routers.company", "app.routers.sessions",
-                 "app.services.assessment_sessions", "app.services.activation", "app.services.delivery"]
+                 "app.services.assessment_sessions", "app.services.activation", "app.services.delivery",
+                 "app.services.room_tickets", "app.routers.room_entry"]
 
 
 @pytest.fixture(scope="session")

@@ -280,7 +280,7 @@ def _managed_booking(db: Session, bid: int, user: User) -> RoomBooking:
     if not can_manage_booking(user, b):
         raise HTTPException(403, {"reason": "not_owner", "message":
                                   "You can only modify or cancel bookings you created."})
-    if b.end_at <= now_utc():
+    if b.end_at <= now_utc() or b.ended_early_at is not None:
         raise HTTPException(409, {"reason": "ended", "message": "This booking has already ended."})
     return b
 
@@ -356,6 +356,25 @@ def cancel_booking(bid: int, request: Request, user: User = Depends(require_book
     owner = "" if b.created_by == user.id else f" (booked by {b.booked_by_name or 'another user'})"
     audit(db, user, "booking.cancelled", f"{user.full_name} ({user.role}) cancelled “{b.purpose}” in "
           f"{b.room.name}{owner}", entity_type="booking", entity_id=b.id, request=request)
+    db.commit()
+    db.refresh(b)
+    return booking_out(b, user)
+
+
+@router.post("/bookings/{bid}/end", summary="End a meeting early: releases the room now and invalidates the ticket")
+def end_booking_early(bid: int, request: Request, user: User = Depends(require_booker),
+                      db: Session = Depends(get_db)):
+    b = _managed_booking(db, bid, user)
+    now = now_utc()
+    if b.start_at > now:
+        raise HTTPException(409, {"reason": "not_started", "message":
+                                  "This meeting has not started yet. Cancel the booking instead."})
+    b.ended_early_at = now
+    b.end_at = max(now, b.start_at + timedelta(seconds=1))   # keeps end_at > start_at; the slot is free from now
+    b.updated_at = now
+    db.flush()
+    audit(db, user, "booking.ended_early", f"{user.full_name} ({user.role}) ended “{b.purpose}” in {b.room.name} "
+          f"early", entity_type="booking", entity_id=b.id, request=request)
     db.commit()
     db.refresh(b)
     return booking_out(b, user)

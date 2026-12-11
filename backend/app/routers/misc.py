@@ -395,5 +395,14 @@ def resolve(body: ResolveIn, user: User = Depends(get_current_user), db: Session
             return {"type": "answer", "path": f"/a/{token}", "letter": o.letter,
                     "question": o.question.position + 1,
                     "label": f"{o.question.assessment.title} · Q{o.question.position + 1}"}
+    if kind in ("t", None):
+        from ..services.room_tickets import ticket_token_from
+        tok = ticket_token_from(body.payload) if kind == "t" else (token if 16 <= len(token) <= 64 else None)
+        b = db.scalar(select(RoomBooking).where(RoomBooking.ticket_token == tok)) if tok else None
+        if b:
+            return {"type": "ticket", "path": f"/t/{tok}", "label": f"Booking ticket · Room {b.room.room_number}",
+                    "is_own": b.created_by == user.id}
+        if kind == "t":
+            return {"type": "ticket", "path": f"/t/{tok}" if tok else None, "label": "Booking ticket"}
     is_url = bool(re.match(r"^https?://", body.payload.strip()))
     return {"type": "url" if is_url else "text", "path": None, "label": body.payload[:200]}

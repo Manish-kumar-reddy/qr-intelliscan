@@ -1,13 +1,15 @@
 // What a floating pill says about a detected QR code. Labels never contain tokens, credentials or raw private data:
 // IntelliScan codes get a fixed action label, websites show only their domain, other text shows "View Text".
-const APP_PATH = /\/(e|s|r|a)\/([A-Za-z0-9_-]{8,})\/?$/
+const APP_PATH = /\/(e|s|r|a|t)\/([A-Za-z0-9_-]{8,})\/?$/
 const LEGACY = /[?&](profile|room|answer)=/
 const UNSAFE = /^\s*(javascript|data|vbscript|file|blob|about|chrome|intent):/i
 
 export const KIND_LABEL = {
-  employee: 'View Employee', intern: 'View Intern', room: 'View Meeting Room', answer: 'Select Answer',
+  employee: 'View Employee', intern: 'View Intern', room: 'View Meeting Room', answer: 'Select Answer', ticket: 'View Booking Ticket',
   attendance: 'Mark Attendance', url: 'Open link', text: 'View Text', unknown: 'Preview Content',
 }
+
+const APP_KINDS = { e: 'employee', s: 'intern', r: 'room', a: 'answer', t: 'ticket' }
 
 /** Provisional classification from the payload alone (the server's /api/qr/resolve refines it). */
 export function classify(payload) {
@@ -17,7 +19,7 @@ export function classify(payload) {
   let url = null
   try { url = /^https?:\/\//i.test(v) ? new URL(v) : null } catch { url = null }
   const m = (url ? url.pathname : v).match(APP_PATH)
-  if (m) return { kind: { e: 'employee', s: 'intern', r: 'room', a: 'answer' }[m[1]], label: KIND_LABEL[{ e: 'employee', s: 'intern', r: 'room', a: 'answer' }[m[1]]], app: true }
+  if (m) { const kind = APP_KINDS[m[1]]; return { kind, label: KIND_LABEL[kind], app: true, ...(kind === 'ticket' ? { path: `/t/${m[2]}` } : {}) } }
   if (url && LEGACY.test(url.search)) return { kind: 'unknown', label: KIND_LABEL.unknown, app: true }
   if (url) return { kind: 'url', label: shortHost(url), url: url.href }
   if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(mailto|tel|sms):/i.test(v)) return { kind: 'unknown', label: KIND_LABEL.unknown }

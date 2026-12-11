@@ -5,7 +5,7 @@ import {
   CalendarClock,
   Bot, Building2, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, DoorOpen, FileBarChart, IdCard,
   GraduationCap, Headset, HeartPulse, LayoutDashboard, LifeBuoy, LogOut, Menu, Moon, QrCode, ScanLine, Settings, Sun, Trophy,
-  UserCheck, UserCog, Users, X,
+  UserCheck, UserCog, Users, X, DoorClosed,
 } from 'lucide-react'
 import { useAuth, useConfig, useTheme } from '../../lib/auth'
 import { cn, roleLabel } from '../../lib/utils'
@@ -19,6 +19,7 @@ import { NotificationBell } from '../support'
 const HELP = { to: '/help', label: 'Help & Support', icon: LifeBuoy }
 const DESK = { to: '/support', label: 'Support Desk', icon: Headset }
 const HEALTH = { to: '/system', label: 'System Health', icon: HeartPulse }
+const ENTRY = { to: '/room-entry', label: 'Room Entry', icon: DoorClosed }
 
 export const NAV = {
   admin: [
@@ -32,6 +33,7 @@ export const NAV = {
     { to: '/assessments', label: 'Assessments', icon: ClipboardList },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
+    ENTRY,
     { section: 'Intelligence' },
     { to: '/ai', label: 'AI Assistant', icon: Bot },
     { to: '/reports', label: 'Reports', icon: FileBarChart },
@@ -57,6 +59,7 @@ export const NAV = {
     { to: '/intern-attendance', label: 'Intern Attendance', icon: UserCheck },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
+    ENTRY,
     { to: '/qr-tools', label: 'QR Tools', icon: QrCode },
     { to: '/account', label: 'Account', icon: UserCog },
     { section: 'Support' },
@@ -81,6 +84,11 @@ export const NAV = {
     { section: 'Support' },
     HELP,
   ],
+}
+
+function withEntry(items) {
+  const i = items.findIndex((x) => x.to === '/rooms')
+  return i < 0 ? [...items, ENTRY] : [...items.slice(0, i + 1), ENTRY, ...items.slice(i + 1)]
 }
 
 function NavItems({ items, collapsed, onNavigate }) {
@@ -138,7 +146,9 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scanOpen, setScanOpen] = useState(false)
   const mainRef = useRef(null)
-  const items = NAV[user.role] || []
+  // Employees / support staff an administrator assigned as room operators also get the Room Entry console.
+  const base = NAV[user.role] || []
+  const items = user.room_operator && !base.includes(ENTRY) ? withEntry(base) : base
 
   useEffect(() => { localStorage.setItem('qris-sidebar', collapsed ? '1' : '0') }, [collapsed])
   useEffect(() => { setMobileOpen(false); mainRef.current?.scrollTo?.(0, 0); window.scrollTo(0, 0) }, [location.pathname])

@@ -340,6 +340,7 @@ class RoomBooking(Base):
     __table_args__ = (
         CheckConstraint("end_at > start_at", name="ck_booking_interval"),
         Index("ix_booking_room_time", "room_id", "start_at", "end_at"),
+        Index("ux_room_bookings_ticket_token", "ticket_token", unique=True),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -358,10 +359,44 @@ class RoomBooking(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime)
     cancelled_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Room entry ticket ("cinema ticket"): an unguessable token printed in the ticket QR as /t/<token>. It carries no
+    # personal data; the server looks the booking up on every scan. Issued on first use; "reissue" replaces it, so a
+    # copied or leaked QR stops working. NULL for bookings whose ticket was never opened.
+    ticket_token: Mapped[str | None] = mapped_column(String(64))
+    # "End meeting early": end_at is moved to this moment (the room is released) and the ticket stops working.
+    ended_early_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     room: Mapped[MeetingRoom] = relationship()
     creator: Mapped[User] = relationship(foreign_keys=[created_by])
     canceller: Mapped[User | None] = relationship(foreign_keys=[cancelled_by])
+
+
+class RoomEntryEvent(Base):
+    """One room-entry scan or recorded exit at a meeting-room door. A granted entry means the ticket was valid at that
+    moment (digital authorisation only); it is not proof that anyone physically entered or is inside the room.
+    kind: entry | exit | reissue. result: granted | denied (entries), recorded (exits, ticket reissues)."""
+    __tablename__ = "room_entry_events"
+    __table_args__ = (Index("ix_room_entry_room_time", "room_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    room_id: Mapped[int | None] = mapped_column(ForeignKey("meeting_rooms.id", ondelete="SET NULL"))
+    booking_id: Mapped[int | None] = mapped_column(ForeignKey("room_bookings.id", ondelete="SET NULL"), index=True)
+    owner_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    operator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
+    kind: Mapped[str] = mapped_column(String(12), default="entry")
+    result: Mapped[str] = mapped_column(String(12))
+    reason: Mapped[str] = mapped_column(String(32))
+    message: Mapped[str | None] = mapped_column(String(300))
+    # SHA-256 prefix of the scanned ticket token (the token itself is never stored in the log). Lets a reissued
+    # (revoked) ticket be told apart from a forged one.
+    token_hash: Mapped[str | None] = mapped_column(String(32), index=True)
+    source: Mapped[str | None] = mapped_column(String(16))          # camera | scanner | manual
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+    room: Mapped[MeetingRoom | None] = relationship()
+    booking: Mapped[RoomBooking | None] = relationship()
+    owner: Mapped[User | None] = relationship(foreign_keys=[owner_id])
+    operator: Mapped[User | None] = relationship(foreign_keys=[operator_id])
 
 
 class AppSetting(Base):

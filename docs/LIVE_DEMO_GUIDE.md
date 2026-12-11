@@ -74,6 +74,19 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 3. Try to book the same room for an overlapping time. The booking is refused, because the database itself blocks
    overlaps.
 
+### 4.3b Room entry ticket (cinema style)
+1. Sign in as `trainer` and book a room. In **My Bookings**, choose **View QR Ticket**: it shows the room, slot, QR,
+   validity and countdown, with full screen, PNG and PDF. Before the start it shows *Valid · not started yet*.
+2. In a second window, sign in as `admin` and open **Room Entry**. Choose the same room and **Start camera scanner**,
+   then show the ticket.
+   - **During the slot:** a green *Access granted* with the owner, end time and remaining time. The scanner is ready
+     again after about 3 s. Show it again later: re-entry is allowed.
+   - **Before the slot:** red *Booking not started*. At another room: *Wrong room*.
+3. **Record exit without ticket.** Exits are never refused.
+4. Back as `trainer`, while the meeting is running: **End meeting early** → scan again → *Meeting ended early*. The room
+   is free at once.
+5. **Room Entry → Entry log:** filter, then export CSV. Point out the note that a scan is not proof of occupancy.
+
 ### 4.4 Assessment: AI assistance
 1. **Assessments → New**.
 2. Type "What is 7 x 8?" with answer "56" and ask for wrong options. They appear instantly and the label says

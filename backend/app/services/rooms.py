@@ -30,9 +30,15 @@ def booking_out(b: RoomBooking, viewer=None) -> dict:
         "cancelled_at": iso_utc(b.cancelled_at),
         "cancelled_by": b.canceller.full_name if b.cancelled_by and b.canceller else None,
     }
+    out["ended_early_at"] = iso_utc(b.ended_early_at)
     if viewer is not None:
+        now = now_utc()
+        live = b.status == "confirmed" and b.end_at > now and b.ended_early_at is None
         out["is_mine"] = b.created_by == viewer.id
-        out["can_manage"] = can_manage_booking(viewer, b) and b.status == "confirmed" and b.end_at > now_utc()
+        out["can_manage"] = can_manage_booking(viewer, b) and live
+        # Ticket: the booking owner (and administrators) while the booking has not ended.
+        out["has_ticket"] = live and (b.created_by == viewer.id or viewer.role == "admin")
+        out["can_end_early"] = out["can_manage"] and b.start_at <= now
     return out
 
 

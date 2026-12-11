@@ -86,6 +86,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "day_end": "18:00",
         "trainers_can_manage": True,
     },
+    # Users (beyond admins and trainers) an administrator allowed to verify meeting-room tickets at the door.
+    "room_operators": [],
 }
 
 
@@ -193,7 +195,7 @@ def extract_token(payload: str) -> str:
 def qr_kind(payload: str) -> str | None:
     value = (payload or "").strip().split("?")[0].rstrip("/")
     parts = value.split("/")
-    if len(parts) >= 2 and parts[-2] in ("e", "s", "r", "a"):
+    if len(parts) >= 2 and parts[-2] in ("e", "s", "r", "a", "t"):
         return parts[-2]
     if "profile=" in payload:
         return "e"

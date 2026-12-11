@@ -414,6 +414,33 @@ It opens the permitted profile directly. The general scanner never records atten
 As a large centred 16:9 modal (about 82% of the width) over a dimmed, blurred page, with an optional full-screen
 button. Phones keep the immersive full-screen camera.
 
+**89f. How does the meeting-room ticket work, and why is it safe?**
+The QR holds only `/t/<random token>`: no name, no booking number, no time.
+
+- At the door, the operator's console sends the token and the chosen room to the server. The server checks, in order:
+  - the token exists and was not replaced;
+  - the booking is not cancelled or ended early;
+  - the room is right;
+  - the owner's account is active;
+  - the server time is inside `[start, end)`.
+- Every attempt is logged.
+- Because the decision is made on the server, a changed booking is followed immediately, and the phone's clock cannot
+  be used to cheat.
+
+**89g. Can someone use a screenshot of my ticket?**
+A ticket is a bearer token, so a copy works like the original. That is why the operator sees the owner's name, role
+and photo and checks identity. If a copy leaked, the owner presses **Reissue**: the old QR then answers "Ticket
+replaced".
+
+**89h. Why is the ticket not used up after one scan, and why is there no checkout?**
+People step out and come back. Re-entry is allowed until the booking ends, and late arrival never cancels anything.
+Leaving never needs a ticket. *Record exit* is an optional log entry. *End meeting early* releases the room and stops
+the ticket.
+
+**89i. Does a green tick mean the person is in the room?**
+No. It means the ticket was valid at that moment. The system does not unlock doors and is not an occupancy sensor.
+Emergency exits must never depend on it.
+
 **89a. What does a pill say, and is it safe?**
 View Employee, View Intern, View Meeting Room, Select Answer A–D, Mark Attendance (own ID card on the attendance
 page), a shortened domain for web links, View Text or Preview Content. The letter comes from the server and never

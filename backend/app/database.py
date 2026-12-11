@@ -149,6 +149,9 @@ PG_INDEXES = [
     "CREATE INDEX IF NOT EXISTS ix_attendance_records_office_id ON attendance_records(office_id)",
     "CREATE INDEX IF NOT EXISTS ix_ticket_messages_author_id ON ticket_messages(author_id)",
     "CREATE INDEX IF NOT EXISTS ix_assessments_series_id ON assessments(series_id)",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_room_bookings_ticket_token ON room_bookings(ticket_token)",
+    "CREATE INDEX IF NOT EXISTS ix_room_entry_events_room_id ON room_entry_events(room_id)",
+    "CREATE INDEX IF NOT EXISTS ix_room_entry_events_owner_id ON room_entry_events(owner_id)",
 ]
 
 _PG_TYPES = {"DATETIME": "TIMESTAMP WITHOUT TIME ZONE", "JSON": "JSON"}
@@ -216,6 +219,8 @@ SQLITE_COLUMN_UPGRADES = {
         ("updated_at", "DATETIME"),
         ("cancelled_at", "DATETIME"),
         ("cancelled_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+        ("ticket_token", "VARCHAR(64)"),
+        ("ended_early_at", "DATETIME"),
     ],
 }
 
@@ -234,6 +239,7 @@ def _upgrade_sqlite(conn) -> None:
                       "room_bookings.created_by), booked_by_role = (SELECT role FROM users WHERE users.id = "
                       "room_bookings.created_by) WHERE booked_by_role IS NULL"))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_room_bookings_created_by ON room_bookings(created_by)"))
+    conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ux_room_bookings_ticket_token ON room_bookings(ticket_token)"))
 
     # Case-insensitive unique e-mail. Skipped (with a warning) if legacy data already contains duplicates;
     # the application still rejects new duplicates.

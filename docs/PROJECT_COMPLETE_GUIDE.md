@@ -69,6 +69,7 @@ request.
 4. **Meeting rooms:**
    - Door QR codes and live status (available, reserved soon, occupied).
    - Booking with overlap protection in the database, My Bookings, and an AI room finder.
+   - Cinema-style QR entry tickets verified at the door (Room Entry), with exits, end early and an entry log.
 5. **AI features:**
    - wrong-option suggestions (Mode A);
    - full question generation with answer checking (Mode B);
@@ -199,6 +200,23 @@ statements to 5.
   approval, printed on the ID card) and optional confidential Blood Group (never on public QR profiles, e-mails or
   slips). Existing employees keep their data; nothing is invented. Existing form links and QR codes are unchanged.
 
+### Meeting-room entry tickets (December 2026)
+
+- Every confirmed booking has a cinema-style QR ticket (*My Bookings → View QR Ticket*): logo, room, owner, purpose,
+  slot, QR, validity, a live countdown, full screen, PNG and printable PDF, reissue and door history. The QR holds only
+  a random token.
+- **Room Entry** (admins, trainers, assigned operators):
+  - choose the room;
+  - scan continuously with the camera, or use a USB / Bluetooth scanner;
+  - each ticket is checked on the server against the current booking and the server clock;
+  - a big green or red result, then back to ready;
+  - exits are recorded and never refused;
+  - entry log with filters and CSV.
+- **End meeting early** releases the room and invalidates the ticket. Re-entry is unlimited until the end. There is no
+  no-show cancellation and no checkout.
+- **Digital authorisation only:** no door is unlocked, nothing physical is simulated, and a scan is not proof of
+  occupancy. See README, "Meeting-room entry tickets".
+
 ## 5. Running it locally
 
 ```sh
@@ -260,6 +278,9 @@ message. Open the site a minute before presenting.
     zoom is used.
   - iPhone Safari does not allow full-screen for a normal web page. Projector mode then fills the browser window
     instead.
+- **Room entry:** software only, with no door hardware or lock, and no physical unlocking. A granted scan is not proof
+  of occupancy. Ticket display and the door console were tested in headless Chrome, with a synthetic camera feed and a
+  simulated keyboard scanner, not on real phones, tablets or a physical USB / Bluetooth scanner.
 - **Cold start:** after the free server has slept, the first request takes roughly 15–20 s or more.
 - **Gemini availability:** Google's free models are sometimes all overloaded at once. The app then reports this
   clearly, and simple arithmetic still works locally.

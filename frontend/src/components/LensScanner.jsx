@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, Ban, CheckCircle2, CheckSquare, DoorOpen, FileQuestion, Flashlight, FlashlightOff, GraduationCap, ImageUp, Link2, Loader2, Maximize2, Minimize2, Pause, Play, ScanLine, SwitchCamera, Type, UserRound, XCircle } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, CheckSquare, DoorOpen, FileQuestion, Ticket, Flashlight, FlashlightOff, GraduationCap, ImageUp, Link2, Loader2, Maximize2, Minimize2, Pause, Play, ScanLine, SwitchCamera, Type, UserRound, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { classify, refine } from '../lib/qrLabel'
 
@@ -19,6 +19,9 @@ import { classify, refine } from '../lib/qrLabel'
  *             is processed automatically, exactly once: onSelect returns a promise {ok, title, message}; the scanner
  *             shows the outcome (green tick and time, or the reason with Try again) and closes itself on success.
  *             Other people's cards and unrelated codes get a non-actionable "Not your ID card" label.
+ *             room_entry (door operator): continuous. Every booking-ticket QR is verified automatically, one at a time;
+ *             onSelect returns {ok, title, message, details}; the green / red result shows for a few seconds and the
+ *             scanner returns to ready by itself. A ticket held in view (or re-read within 4 s) is not sent again.
  * Layout      phones: immersive full screen. Laptops / desktops (fine pointer, wide window): a large centred 16:9
  *             modal over a dimmed, blurred page, with an optional full-screen button.
  * Scanner     USB / Bluetooth keyboard-wedge scanners: a fast burst of keys ending in Enter is treated as a scan.
@@ -28,8 +31,10 @@ import { classify, refine } from '../lib/qrLabel'
 const MIN_Z = 1
 const MAX_DIGITAL = 5
 const PILL_H = 38
-const ICONS = { employee: UserRound, intern: GraduationCap, room: DoorOpen, answer: CheckSquare, attendance: ScanLine, reject: Ban, url: Link2, text: Type, unknown: FileQuestion }
+const ICONS = { employee: UserRound, intern: GraduationCap, room: DoorOpen, answer: CheckSquare, ticket: Ticket, attendance: ScanLine, reject: Ban, url: Link2, text: Type, unknown: FileQuestion }
 const NOT_ID = { kind: 'reject', label: 'Not an ID card', reject: 'This is not an ID card. Scan your own ID card QR to mark attendance.' }
+const NOT_TICKET = { kind: 'reject', label: 'Not a booking ticket', reject: 'This is not a meeting-room booking ticket. Ask for the booking QR ticket.' }
+const DOOR_COOLDOWN = 4000            // room entry: the same ticket is not re-sent within this time (ms)
 const isDesktop = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches && window.innerWidth >= 768
 
 const resolveCache = new Map()                       // payload -> Promise (one server lookup per code per session)
@@ -122,15 +127,30 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const onCloseRef = useRef(onClose); onCloseRef.current = onClose
   const [desktop, setDesktop] = useState(isDesktop)
   const [full, setFull] = useState(false)
-  const auto = intent === 'attendance'
+  const door = intent === 'room_entry'
+  const auto = intent === 'attendance' || door
+  const doorSeen = useRef(new Map())          // room entry: payload -> last time it was sent
 
   const fire = useCallback(async (payload, info) => {
     if (procRef.current) return
+    if (door) {
+      const last = doorSeen.current.get(payload)
+      if (last && performance.now() - last < DOOR_COOLDOWN) return
+    }
     procRef.current = true
     if (navigator.vibrate) navigator.vibrate(30)
-    setProc({ phase: 'working', title: 'Your ID card', message: 'Checking location, time and attendance window…' })
+    setProc(door ? { phase: 'working', title: 'Verifying ticket…', message: 'Checking the booking on the server' }
+      : { phase: 'working', title: 'Your ID card', message: 'Checking location, time and attendance window…' })
     let r
     try { r = await onSelectRef.current?.(payload, info) } catch (e) { r = { ok: false, message: e?.message || 'Something went wrong.' } }
+    if (door) {
+      // Continuous door mode: show the outcome, then return to ready (the scanner stays open).
+      doorSeen.current.set(payload, performance.now())
+      setProc({ phase: r?.ok ? 'ok' : 'fail', title: r?.title || (r?.ok ? 'Access granted' : 'Access denied'), message: r?.message || '', details: r?.details || [] })
+      if (navigator.vibrate) navigator.vibrate(r?.ok ? [40, 60, 40] : [200])
+      setTimeout(() => { doorSeen.current.set(payload, performance.now()); procRef.current = false; setProc(null) }, r?.ok ? 2600 : 3400)
+      return
+    }
     if (r?.ok) {
       setProc({ phase: 'ok', title: r.title || 'Attendance recorded', message: r.message || '' })
       if (navigator.vibrate) navigator.vibrate([40, 60, 40])
@@ -138,7 +158,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     } else {
       setProc({ phase: 'fail', title: r?.title || 'Attendance not recorded', message: r?.message || 'Please try again.' })
     }
-  }, [])
+  }, [door])
   const retry = () => { procRef.current = false; setProc(null); tracksRef.current.clear(); setTracks([]) }
 
   // ---------------------------------------------------------------- tracks
@@ -157,10 +177,11 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
       const t = map.get(data)
       if (t) { t.target = pts; t.seen = now } else {
         const base = classify(data)
-        const info = auto && !base.app ? { ...base, ...NOT_ID } : base
+        const info = door ? (base.kind === 'ticket' ? base : { ...base, ...NOT_TICKET }) : auto && !base.app ? { ...base, ...NOT_ID } : base
         const nt = { key: data, data, target: pts, disp: pts, seen: now, born: now, info }
         map.set(data, nt)
-        if (resolve && info.app) {
+        if (door) { if (info.kind === 'ticket') fire(data, info) }          // verified by the server, no tap needed
+        else if (resolve && info.app) {
           resolveOnce(data).then((r) => {
             const cur = tracksRef.current.get(data)
             if (!cur) return
@@ -170,7 +191,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
         }
       }
     }
-  }, [resolve, intent, auto, fire])
+  }, [resolve, intent, auto, door, fire])
 
   // Smooth rendering loop: lerp displayed corners toward the latest detection; drop stale tracks.
   useEffect(() => {
@@ -447,6 +468,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     if (performance.now() - pinchAt.current < 450) return      // the end of a pinch is not a tap
     if (t.info.unsafe) { setBlocked('This QR code contains an unsafe link (for example javascript: or data:). It was blocked and will not be opened.'); return }
     if (t.info.reject) { setBlocked(t.info.reject); return }
+    if (door) { if (t.info.kind === 'ticket') { doorSeen.current.delete(t.data); fire(t.data, t.info) } else setBlocked(NOT_TICKET.reject); return }
     if (auto) { if (t.info.own) fire(t.data, t.info); else setBlocked('Checking this code… scan your own ID card to mark attendance.'); return }
     if (navigator.vibrate) navigator.vibrate(30)
     onSelect?.(t.data, t.info)
@@ -457,7 +479,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const { pills, crowded } = layoutPills(tracks, cw || 360)
   const zd = hwRef.current ? 1 : zoom
   const n = tracks.length
-  const hint = status === 'error' ? error : auto && !frozen ? (n ? 'Hold your own ID card steady · it is recorded automatically' : 'Point the camera at your own ID card') : frozen ? (n ? 'Frame frozen · tap the code you want' : 'No QR code found in this frame') : n === 0 ? 'Point the camera at QR codes' : crowded ? 'Codes are close together · zoom in or freeze the frame' : n > 1 ? 'Tap the code you want' : 'Tap the highlighted code to continue'
+  const hint = status === 'error' ? error : door && !frozen ? 'Show the booking ticket QR · it is verified automatically' : auto && !frozen ? (n ? 'Hold your own ID card steady · it is recorded automatically' : 'Point the camera at your own ID card') : frozen ? (n ? 'Frame frozen · tap the code you want' : 'No QR code found in this frame') : n === 0 ? 'Point the camera at QR codes' : crowded ? 'Codes are close together · zoom in or freeze the frame' : n > 1 ? 'Tap the code you want' : 'Tap the highlighted code to continue'
 
   const modal = desktop && !full
   const box = (
@@ -535,7 +557,11 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
             </div>
             <p className="mt-4 text-lg font-semibold">{proc.title}</p>
             {proc.message && <p className="mt-1 text-[14px] text-white/80" data-testid="lens-result-message">{proc.message}</p>}
-            {proc.phase === 'fail' && <div className="mt-5 flex justify-center gap-2">
+            {proc.details?.length > 0 && <dl className="mx-auto mt-4 grid max-w-xs grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-left text-[13px]" data-testid="lens-result-details">
+              {proc.details.map(([k, v]) => <div key={k} className="contents"><dt className="text-white/60">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+            </dl>}
+            {door && proc.phase !== 'working' && <p className="mt-4 text-[12px] text-white/55">Ready for the next ticket in a moment…</p>}
+            {proc.phase === 'fail' && !door && <div className="mt-5 flex justify-center gap-2">
               <button type="button" className="rounded-full bg-white/15 px-4 py-2 text-[13px] font-semibold" onClick={() => onClose?.()}>Close</button>
               <button type="button" className="rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-black" onClick={retry} data-testid="lens-retry">Try again</button>
             </div>}
