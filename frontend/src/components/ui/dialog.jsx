@@ -7,15 +7,25 @@ import { Button } from './primitives'
 
 export function Dialog({ open, onClose, title, description, children, footer, size = 'md', side = false, icon: Icon }) {
   const ref = useRef(null)
+  // Callers usually pass an inline onClose, which is a new function on every render (every keystroke in a form).
+  // Keep it in a ref so the effect below runs only when the dialog opens or closes. Depending on onClose re-ran the
+  // initial autofocus after each keystroke and pulled the cursor back to the first field.
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
   useEffect(() => {
     if (!open) return
-    const onKey = (e) => e.key === 'Escape' && onClose?.()
+    const onKey = (e) => e.key === 'Escape' && onCloseRef.current?.()
     document.addEventListener('keydown', onKey)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    setTimeout(() => ref.current?.querySelector('input,textarea,select,button[data-autofocus]')?.focus(), 60)
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
-  }, [open, onClose])
+    // Autofocus once per opening, and never take focus away from a field the user has already chosen.
+    const t = setTimeout(() => {
+      const box = ref.current
+      if (!box || box.contains(document.activeElement)) return
+      box.querySelector('input:not([type=hidden]):not([type=file]):not([disabled]):not([readonly]),textarea:not([disabled]),select:not([disabled]),button[data-autofocus]')?.focus()
+    }, 60)
+    return () => { clearTimeout(t); document.removeEventListener('keydown', onKey); document.body.style.overflow = prev }
+  }, [open])
 
   const width = { sm: 'sm:max-w-md', md: 'sm:max-w-lg', lg: 'sm:max-w-2xl', xl: 'sm:max-w-4xl' }[size]
   return createPortal(
