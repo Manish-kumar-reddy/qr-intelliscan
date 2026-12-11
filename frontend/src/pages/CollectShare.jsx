@@ -56,7 +56,12 @@ function ShareButtons({ url, subject, message, qrBlob, qrName, testid }) {
 
 /* ================================================================== page */
 export default function CollectShare() {
-  const [audience, setAudience] = useState(() => localStorage.getItem('qris-collect-audience') || 'employee')
+  // A value saved before the Student -> Intern rename ('student') or any unknown value must not break the page.
+  const [audience, setAudience] = useState(() => {
+    const saved = localStorage.getItem('qris-collect-audience')
+    const v = saved === 'student' ? 'intern' : saved
+    return v && AUD[v] ? v : 'employee'
+  })
   useEffect(() => { localStorage.setItem('qris-collect-audience', audience) }, [audience])
   const meta = useApi('/api/collect/fields')
   const forms = useApi('/api/collect/forms', { params: { audience } })
