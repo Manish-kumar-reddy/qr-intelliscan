@@ -141,7 +141,7 @@ function InternForm({ state, onClose, onSaved }) {
     if (!state) return
     const base = Object.fromEntries(FIELDS.map((k) => [k, (mode === 'edit' && person?.[k]) || '']))
     if (mode === 'link') base.full_name = person.full_name
-    setF({ ...base, email: '' }); setErrs({})
+    setF({ ...base, email: '', credential_method: 'activation' }); setErrs({})
   }, [state, mode, person])
   if (!state) return null
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
@@ -151,7 +151,7 @@ function InternForm({ state, onClose, onSaved }) {
     const body = Object.fromEntries(FIELDS.map((k) => [k, f[k] || null]))
     try {
       let r
-      if (mode === 'add') r = await api('/api/interns', { method: 'POST', body: { ...body, email: f.email || null } })
+      if (mode === 'add') r = await api('/api/interns', { method: 'POST', body: { ...body, email: f.email || null, credential_method: f.credential_method } })
       else if (mode === 'link') r = await api('/api/interns/link', { method: 'POST', body: { ...Object.fromEntries(Object.entries(body).filter(([, v]) => v)), user_id: person.user_id } })
       else r = await api(`/api/interns/${person.id}`, { method: 'PATCH', body })
       toast.success(mode === 'add' ? `Intern ${r.intern_code} added` : mode === 'link' ? `Intern record ${r.intern_code} created` : 'Details saved')
@@ -170,7 +170,8 @@ function InternForm({ state, onClose, onSaved }) {
       footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={save} loading={busy} data-testid="intern-form-save">{mode === 'add' ? 'Add intern' : mode === 'link' ? 'Create record' : 'Save'}</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2" data-testid="intern-form">
         <Field label="Full name" required error={errs.full_name} className="sm:col-span-2">{(id) => <Input id={id} value={f.full_name || ''} onChange={set('full_name')} />}</Field>
-        {mode === 'add' && <Field label="E-mail" hint="Used for the welcome e-mail and activation link" error={errs.email} className="sm:col-span-2">{(id) => <Input id={id} type="email" value={f.email || ''} onChange={set('email')} />}</Field>}
+        {mode === 'add' && <Field label="E-mail" hint="Used for the welcome e-mail and activation link" error={errs.email}>{(id) => <Input id={id} type="email" value={f.email || ''} onChange={set('email')} />}</Field>}
+        {mode === 'add' && <Field label="Sign-in setup" hint={f.credential_method === 'activation' ? 'The intern sets their own password from a single-use link. No password is shown or e-mailed.' : 'A temporary password is shown to you once and must be changed at first sign-in.'}>{(id) => <Select id={id} value={f.credential_method} onChange={set('credential_method')} data-testid="credential-method"><option value="activation">Activation link (recommended)</option><option value="temporary_password">Temporary password</option></Select>}</Field>}
         <Field label="Department" required={required} error={errs.department}>{(id) => <Input id={id} value={f.department || ''} onChange={set('department')} />}</Field>
         <Field label="Designation" required={required} error={errs.designation}>{(id) => <Input id={id} value={f.designation || ''} onChange={set('designation')} placeholder="e.g. Software Engineering Intern" />}</Field>
         <Field label="Date of joining" required={required} error={errs.joined_on}>{(id) => <Input id={id} type="date" value={f.joined_on || ''} onChange={set('joined_on')} />}</Field>
@@ -186,11 +187,15 @@ function InternForm({ state, onClose, onSaved }) {
 }
 
 function CreatedDialog({ created: c, onClose }) {
+  const acct = useAccountActions()
   if (!c) return null
   const text = c.temp_password ? `Username: ${c.username}\nTemporary password: ${c.temp_password}\nSign in: ${window.location.origin}/login` : `Username: ${c.username}`
   return (
     <Dialog open onClose={onClose} title="Intern added" description={`${c.full_name} · ${c.intern_code}`} icon={UserPlus}
-      footer={<><Button variant="secondary" icon={ClipboardCopy} onClick={async () => (await copyText(text)) && toast.success('Copied')}>Copy</Button><Button onClick={onClose}>Done</Button></>}>
+      footer={<>{c.temp_password
+        ? <Button variant="secondary" icon={ClipboardCopy} onClick={async () => (await copyText(text)) && toast.success('Copied')}>Copy</Button>
+        : <Button variant="secondary" icon={Link2} onClick={() => acct.copyLink(c.user_id)} data-testid="created-copy-link">Copy activation link</Button>}
+        <Button onClick={onClose}>Done</Button></>}>
       <div className="space-y-3" data-testid="intern-created">
         <div className="rounded-xl border border-line p-4 font-mono text-sm">
           <p><span className="text-muted">Username </span>{c.username}</p>
@@ -198,7 +203,7 @@ function CreatedDialog({ created: c, onClose }) {
         </div>
         <Callout tone="amber" icon={ShieldCheck}>{c.temp_password
           ? 'This temporary password is shown only now and must be changed at first sign-in. Deliver it privately, or use "E-mail ID card & account details" from the intern list.'
-          : 'The account uses an activation link. Send it with "E-mail ID card & account details" from the intern list, or copy the link from the account panel.'} No e-mail has been sent.</Callout>
+          : 'The intern sets their own password with a single-use activation link. Copy it here, or send the welcome e-mail (ID card PDF, credential slip PDF and activation link, no password) with "E-mail ID card & account details" from the intern list.'} No e-mail has been sent.</Callout>
       </div>
     </Dialog>
   )

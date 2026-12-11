@@ -112,6 +112,8 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 |---|---|
 | Legacy demo `student` renamed to `intern` in place + complete AISINT demo record (start-up, idempotent) | [seed.py `upgrade_demo_intern`](../backend/app/seed.py), called from [main.py `bootstrap`](../backend/app/main.py) |
 | `student` still signs in (alias to the demo intern) | [auth.py `login`](../backend/app/routers/auth.py) |
+| Add intern: activation link by default (temporary password only if chosen), same rules as onboarding | [interns.py `create_intern`](../backend/app/routers/interns.py) → [Interns.jsx `CreatedDialog`](../frontend/src/pages/Interns.jsx) (Copy activation link) |
+| Intern onboarding e-mail: form → approve → welcome e-mail with emerald ID card PDF, credential slip PDF, activation link (no password) | [collect.py `approve`](../backend/app/services/collect.py), [onboarding.py `send`](../backend/app/routers/onboarding.py), [delivery.py](../backend/app/services/delivery.py), [activation.py](../backend/app/services/activation.py) |
 | Intern accounts with no record; create one (name only, nothing invented); edit details; Add intern | [interns.py `unlinked`, `link_existing`, `update_intern`, `create_intern`](../backend/app/routers/interns.py) → [Interns.jsx `InternForm`](../frontend/src/pages/Interns.jsx) |
 | ID card waits for department, designation and both dates | [interns.py `missing_fields`](../backend/app/routers/interns.py), [InternIdCard.jsx](../frontend/src/pages/InternIdCard.jsx) |
 

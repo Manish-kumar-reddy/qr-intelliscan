@@ -9,6 +9,7 @@ Student -> Intern rename keeps working.
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
@@ -168,6 +169,9 @@ class CreateIn(InternDetails):
     designation: str = Field(..., min_length=1, max_length=120)
     joined_on: date
     end_on: date
+    # Same choice as onboarding: a single-use activation link (default; no password ever leaves the server) or a
+    # temporary password shown once to the administrator.
+    credential_method: Literal["activation", "temporary_password"] = "activation"
 
 
 def _apply(p: InternProfile, d: dict) -> None:
@@ -225,8 +229,10 @@ def link_existing(body: LinkIn, request: Request, admin: User = Depends(require_
 @router.post("", status_code=201, summary="Add an intern: account + intern record + QR identity (admin)")
 def create_intern(body: CreateIn, request: Request, admin: User = Depends(require_admin),
                   db: Session = Depends(get_db)):
-    """Same account rules as approving an onboarding form (ID-based username, temporary password or activation
-    link). Nothing is e-mailed here; the administrator sends the welcome e-mail from the Interns page if wanted."""
+    """Same account rules as approving an onboarding form: ID-based username and, by default, an activation link
+    (the intern chooses their own password; nothing secret is shown or e-mailed here). A temporary password is only
+    used when the administrator explicitly chooses it. Nothing is e-mailed here; the welcome e-mail (ID card PDF,
+    credential slip PDF, activation link) is sent from the Interns page when the administrator decides."""
     email = normalize_email(body.email) if body.email else None
     settings = ons.get(db)
     code = idgen.allocate(db, "intern", check_username=settings["username_from_id"])
@@ -234,7 +240,7 @@ def create_intern(body: CreateIn, request: Request, admin: User = Depends(requir
     uname = code.lower() if settings["username_from_id"] and code.lower() not in taken \
         else imp.username_for(body.full_name, taken)
     assert_available(db, uname, email)
-    use_activation = settings["credential_method"] == "activation"
+    use_activation = body.credential_method == "activation"
     pw = None if use_activation else imp.temp_password(uname, email)
     from ..security import hash_password
     from ..utils import now_utc
@@ -245,7 +251,7 @@ def create_intern(body: CreateIn, request: Request, admin: User = Depends(requir
     db.add(user)
     db.flush()
     p = InternProfile(user_id=user.id, intern_code=code, full_name=user.full_name, program="")
-    d = body.model_dump(exclude={"email"})
+    d = body.model_dump(exclude={"email", "credential_method"})
     _apply(p, d)
     db.add(p)
     db.flush()

@@ -397,6 +397,11 @@ Two-finger pinch (pointer events), trackpad pinch (`ctrl+wheel`, Safari gesture 
 the camera reports it; otherwise a digital zoom of up to 5×. A small indicator shows the zoom, and a double-click or
 double-tap on it resets to 1×.
 
+**89e. How does a new intern get their password?**
+They never receive one. Onboarding approval and **Add intern** both create a single-use, expiring activation link
+(stored only as a hash). The welcome e-mail contains the link, the emerald ID card PDF and a credential slip PDF; the
+intern sets their own password. A temporary password is used only if the administrator explicitly chooses it.
+
 **89b. Why is attendance automatic but answers are not?**
 Attendance has exactly one valid code, the user's own ID card, which the server identifies; the scanner records it
 without a tap, once, and every rule (identity, geofence, server time, window, duplicates) is still checked on the

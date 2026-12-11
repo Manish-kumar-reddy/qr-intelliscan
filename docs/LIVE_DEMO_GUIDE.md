@@ -22,6 +22,11 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
       Rescans.
 - [ ] Have the local copy ready as a backup (section 5).
 
+## 1b. Intern onboarding e-mail (optional)
+Approve an intern onboarding submission (or use **Add intern** with "Activation link"), then **E-mail ID card &
+account details**. The e-mail holds the emerald ID card PDF, the credential slip PDF and an activation link, and no
+password. Use only your own test address.
+
 ## 2. Accounts used in the demo
 
 | Account (username) | Use |

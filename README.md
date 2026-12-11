@@ -1122,7 +1122,9 @@ Old API values (`role: "student"`, `audience: "student"`, session mode `"student
   when the schedule allows it.
 - **Intern menu:** Overview, Attendance, My ID Card, Assessments, Assessment Results, QR Tools, Account, Help & Support.
 - **Adding and linking interns (Interns page):** **Add intern** (also a dashboard quick action) creates the account,
-  the next AISINT ID and a QR identity without sending any e-mail. Intern accounts from before the Intern module that
+  the next AISINT ID and a QR identity without sending any e-mail. By default it uses a single-use activation link
+  (copy it, or send the welcome e-mail with the ID card PDF, credential slip PDF and link); a temporary password is
+  only used when chosen. Intern accounts from before the Intern module that
   have no intern record are listed at the top, with **Create intern record** (one) or **Create records for all**.
   Linking keeps the username, password, answers and history, and uses only the name already on the account plus any
   details the admin enters: nothing is guessed. Such records show **Details needed** until the department,

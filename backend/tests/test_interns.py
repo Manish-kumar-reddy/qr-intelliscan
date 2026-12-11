@@ -458,3 +458,22 @@ def test_add_intern_creates_account_without_sending_mail(client, admin, intern):
                        headers=admin).status_code == 422
     assert client.post("/api/interns", json=body, headers=intern).status_code == 403
     assert client.get(f"/api/public/interns/{p['qr_token']}").status_code == 200
+
+
+def test_add_intern_activation_link_by_default(client, admin):
+    """Add intern defaults to an activation link (no password anywhere); a temporary password only on request."""
+    from app.services import activation
+    t = tag()
+    base = {"full_name": f"Link Intern {t}", "department": "AI & Data", "designation": "Intern",
+            "joined_on": "2026-12-01", "end_on": "2027-05-31"}
+    r = client.post("/api/interns", json={**base, "email": f"link{t}@intern.test"}, headers=admin).json()
+    assert r["credential_method"] == "activation" and "temp_password" not in r
+    with SessionLocal() as db:
+        u = db.get(User, r["user_id"])
+        assert activation.is_pending(u) and not u.must_change_password
+    link = client.post(f"/api/onboarding/accounts/{r['user_id']}/activation-link", headers=admin)
+    assert link.status_code in (200, 201) and "/activate" in str(link.json())
+    tp = client.post("/api/interns", json={**base, "full_name": f"Temp Intern {t}", "email": f"temp{t}@intern.test",
+                                           "credential_method": "temporary_password"}, headers=admin).json()
+    assert tp["credential_method"] == "temporary_password" and len(tp["temp_password"]) >= 12
+    assert client.post("/api/auth/login", json={"username": tp["username"], "password": tp["temp_password"]}).status_code == 200

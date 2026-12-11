@@ -280,6 +280,12 @@ a code by accident.
 - **Responsive layout:** a fine pointer and a wide window mean a laptop, so the camera opens as a centred 16:9 modal
   over a blurred page, with an optional full-screen button; phones get the immersive full-screen view.
 
+### 37f. Activation links instead of passwords
+Approved onboarding forms and **Add intern** create the account with an unusable password hash and a single-use,
+expiring activation token (only its SHA-256 hash is stored). The welcome e-mail carries the link, the ID card PDF and a
+credential slip PDF; no password is ever generated, shown or e-mailed. The person chooses their own password on
+`/activate`, which consumes the token. A temporary password remains an explicit administrator choice.
+
 ### 38. Two-step commit (detect → tap → preview → confirm)
 Detecting a code never does anything: the user must tap its pill. Even then, an answer is not submitted. The server first validates without writing (preview), the intern checks the
 option, and only then does Confirm send the answer. This prevents accidental answers.
