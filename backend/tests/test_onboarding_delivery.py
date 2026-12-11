@@ -384,7 +384,22 @@ def test_interns_get_ids_and_email_too(client, admin):
     r = approve(client, admin, f, [s["id"]])["results"][0]
     assert r["code"].startswith("AISINT") and r["username"] == r["code"].lower()
     m = last_mail_to(v["email"])
-    assert "Intern ID" in body_text(m) and r["code"] in body_text(m)
+    text = body_text(m)
+    assert "Intern ID" in text and r["code"] in text and r["username"] in text
+    # One e-mail: emerald intern ID card PDF + credential slip PDF + a single-use activation link, and no password.
+    atts = {p.get_filename(): p.get_content() for p in m.iter_attachments()}
+    assert sorted(n.split("_")[-1] for n in atts) == ["ID-card.pdf", "credentials.pdf"]
+    assert all(n.startswith(r["code"]) and b[:4] == b"%PDF" for n, b in atts.items())
+    token = token_from(m)
+    assert not re.search(r"(?i)temporary password\s*[:=]|password\s*:\s*\S{6,}", text)
+    for b in atts.values():
+        assert b"Temporary password" not in b
+    with SessionLocal() as db:
+        u = db.get(User, r["user_id"])
+        assert u.role == "intern" and not u.must_change_password
+    assert client.post("/api/auth/activate", json={"token": token, "password": "Intern#Pass2026"}).status_code == 200
+    assert client.post("/api/auth/login", json={"username": r["username"], "password": "Intern#Pass2026"}).status_code == 200
+    assert client.post("/api/auth/activate", json={"token": token, "password": "Other#Pass2026"}).status_code == 410
 
 
 # --------------------------------------------------------------------------- Gmail API transport (mocked HTTP)
