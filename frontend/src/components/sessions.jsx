@@ -20,26 +20,34 @@ export function SessionBadge({ a, className }) {
 // --------------------------------------------------------------------------- participants
 const MODES = [
   { value: 'all', label: 'All interns' },
+  { value: 'everyone', label: 'Employees + interns' },
+  { value: 'employees', label: 'All employees' },
+  { value: 'departments', label: 'Departments' },
   { value: 'batches', label: 'Classes' },
   { value: 'programs', label: 'Programmes' },
-  { value: 'interns', label: 'Individual interns' },
+  { value: 'people', label: 'Choose people' },
 ]
+
+export const needsValues = (mode) => !['all', 'everyone', 'employees'].includes(mode)
 
 /** value: { mode, values } */
 export function AudiencePicker({ value, onChange }) {
   const opts = useApi('/api/assessment-audience')
   const [q, setQ] = useState('')
-  const mode = value.mode || 'all'
+  const mode = value.mode === 'interns' ? 'people' : value.mode || 'all'   // 'interns' lists made earlier open in the people picker
   const values = value.values || []
   const toggle = (v) => onChange({ mode, values: values.includes(v) ? values.filter((x) => x !== v) : [...values, v] })
-  const list = mode === 'batches' ? opts.data?.batches : mode === 'programs' ? opts.data?.programs : null
-  const interns = useMemo(() => (opts.data?.interns || []).filter((s) => !q || `${s.full_name} ${s.username} ${s.intern_code || ''} ${s.batch || ''}`.toLowerCase().includes(q.toLowerCase())), [opts.data, q])
+  const list = mode === 'batches' ? opts.data?.batches : mode === 'programs' ? opts.data?.programs : mode === 'departments' ? opts.data?.departments : null
+  const interns = useMemo(() => [...(opts.data?.employees || []).map((s) => ({ ...s, intern_code: s.code, batch: s.department || 'Employee' })), ...(opts.data?.interns || []).map((s) => ({ ...s, batch: s.batch ? `Intern, ${s.batch}` : 'Intern' }))]
+    .filter((s) => !q || `${s.full_name} ${s.username} ${s.intern_code || ''} ${s.batch || ''}`.toLowerCase().includes(q.toLowerCase())), [opts.data, q])
   return (
     <div className="space-y-3">
-      <Tabs value={mode} onChange={(m) => onChange({ mode: m, values: [] })} className="w-full flex-wrap [&>button]:flex-1" items={MODES} />
+      <Select aria-label="Who can take it" value={mode} onChange={(e) => onChange({ mode: e.target.value, values: [] })}>{MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select>
       {mode === 'all' && <p className="text-[13px] text-muted">Every active intern can take this session{opts.data ? ` (${opts.data.interns.length} interns)` : ''}.</p>}
+      {mode === 'everyone' && opts.data && <p className="text-[13px] text-muted">Every active employee with an account ({opts.data.employees.length}) and every active intern ({opts.data.interns.length}).</p>}
+      {mode === 'employees' && opts.data && <p className="text-[13px] text-muted">Every active employee with an account ({opts.data.employees.length}).</p>}
       {opts.loading && !opts.data && mode !== 'all' && <Skeleton className="h-24" />}
-      {list && (list.length === 0 ? <Callout tone="amber">No intern has a {mode === 'batches' ? 'class (batch)' : 'programme'} recorded yet. Choose individual interns instead.</Callout> : (
+      {list && (list.length === 0 ? <Callout tone="amber">{mode === 'departments' ? 'No employee account has a department yet.' : `No intern has a ${mode === 'batches' ? 'class (batch)' : 'programme'} recorded yet.`} Choose people instead.</Callout> : (
         <div className="flex flex-wrap gap-2">
           {list.map((b) => (
             <button key={b.name} type="button" onClick={() => toggle(b.name)} className={cn('rounded-full border px-3 py-1.5 text-[13px] transition', values.includes(b.name) ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'border-line hover:bg-subtle')}>
@@ -48,11 +56,11 @@ export function AudiencePicker({ value, onChange }) {
           ))}
         </div>
       ))}
-      {mode === 'interns' && opts.data && (
+      {mode === 'people' && opts.data && (
         <div className="space-y-2">
-          <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID or class" />
+          <Input icon={Search} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ID, class or department" />
           <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-xl border border-line">
-            {interns.length === 0 ? <p className="p-3 text-[13px] text-muted">No interns match.</p> : interns.map((s) => (
+            {interns.length === 0 ? <p className="p-3 text-[13px] text-muted">Nobody matches.</p> : interns.map((s) => (
               <label key={s.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 text-[13px] hover:bg-subtle">
                 <input type="checkbox" className="size-4 accent-brand-600" checked={values.includes(s.id)} onChange={() => toggle(s.id)} />
                 <span className="min-w-0 flex-1 truncate"><b className="font-medium">{s.full_name}</b> <span className="text-muted">{s.intern_code || s.username}{s.batch ? ` · ${s.batch}` : ''}</span></span>
@@ -76,7 +84,7 @@ export function AudienceDialog({ open, a, onClose, onSaved }) {
   }
   return (
     <Dialog open={open} onClose={onClose} title="Participants" description={`Who can answer ${sessionName(a)} of “${a.title}”`} icon={Users}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={v.mode !== 'all' && !v.values.length} onClick={save}>Save participants</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} disabled={needsValues(v.mode) && !v.values.length} onClick={save}>Save participants</Button></>}>
       <AudiencePicker value={v} onChange={setV} />
     </Dialog>
   )
@@ -91,7 +99,7 @@ export function RunAgainDialog({ open, a, onClose }) {
   const [when, setWhen] = useState('now')
   const [startsAt, setStartsAt] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setLabel(''); setAud({ mode: 'all', values: [] }); setDelivery(a.delivery === 'self_paced' ? 'self_paced' : a.delivery); setWhen('now'); setStartsAt('') } }, [open, a])
+  useEffect(() => { if (open) { setLabel(''); setAud(a.mode === 'mobile' && a.audience ? { mode: a.audience.mode, values: a.audience.values } : { mode: 'all', values: [] }); setDelivery(a.delivery === 'self_paced' ? 'self_paced' : a.delivery); setWhen('now'); setStartsAt('') } }, [open, a])
   const run = async () => {
     setBusy(true)
     try {
@@ -99,23 +107,23 @@ export function RunAgainDialog({ open, a, onClose }) {
       const r = await api(`/api/assessments/${a.id}/run-again`, { method: 'POST', body })
       toast.success(`${sessionName(r)} created`, { description: 'Same questions, new QR codes. Earlier results are unchanged.' })
       onClose()
-      navigate(r.delivery === 'live' && when === 'now' ? `/assessments/${r.id}/live` : `/assessments/${r.id}`)
+      navigate(r.mode === 'mobile' ? `/assessments/${r.id}/monitor` : r.delivery === 'live' && when === 'now' ? `/assessments/${r.id}/live` : `/assessments/${r.id}`)
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   return (
     <Dialog open={open} onClose={onClose} title="Run again" icon={RefreshCw} size="lg"
       description={`A new session of “${a.title}” with the same ${a.questions?.length || a.question_count || ''} questions, fresh QR codes and its own results. Session ${a.session_no || 1} stays exactly as it is.`}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} icon={RefreshCw} disabled={(aud.mode !== 'all' && !aud.values.length) || (when === 'later' && !startsAt)} onClick={run}>Create session</Button></>}>
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} icon={RefreshCw} disabled={(needsValues(aud.mode) && !aud.values.length) || (when === 'later' && !startsAt)} onClick={run}>Create session</Button></>}>
       <div className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Session name" hint="Optional, e.g. “Class B – Monday”"><Input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} placeholder="Class B" /></Field>
-          <Field label="Delivery">
+          {a.mode !== 'mobile' && <Field label="Delivery">
             <Select value={delivery} onChange={(e) => setDelivery(e.target.value)}>
               <option value="live">Live – trainer starts each question</option>
               <option value="timed">Automatic – questions follow each other</option>
               <option value="self_paced">Self-paced – answer any time while open</option>
             </Select>
-          </Field>
+          </Field>}
         </div>
         <Field label="Start">
           <div className="flex flex-wrap items-center gap-2">

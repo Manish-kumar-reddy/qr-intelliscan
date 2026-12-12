@@ -462,7 +462,8 @@ def _call_gemini(messages: list[dict], schema: dict, temperature: float, model: 
     client = _gemini_client()
     system = "\n".join(m["content"] for m in messages if m["role"] == "system")
     contents = [types.Content(role="model" if m["role"] == "assistant" else "user",
-                              parts=[types.Part(text=m["content"])]) for m in messages if m["role"] != "system"]
+                              parts=[types.Part.from_bytes(data=b, mime_type=t) for t, b in m.get("attachments", [])]
+                              + [types.Part(text=m["content"])]) for m in messages if m["role"] != "system"]
     opts = _model_opts.setdefault(model, {"schema": True, "thinking": not model.startswith("gemma")})
 
     def config():
@@ -586,7 +587,8 @@ def _messages(prompt: str, schema: dict, system: str | None, cloud: bool) -> tup
 
 def generate_structured(prompt: str, schema_model: type[T], *, temperature: float = 0.4,
                         max_attempts: int = 2, validator=None, system: str | None = None,
-                        sensitivity: str = "public") -> AIResult:
+                        sensitivity: str = "public",
+                        attachments: list[tuple[str, bytes]] | None = None) -> AIResult:
     """Run a prompt and return a validated instance of `schema_model`.
 
     `validator` may raise ValueError for semantic problems (e.g. duplicate options); the error is fed back to the
@@ -594,6 +596,10 @@ def generate_structured(prompt: str, schema_model: type[T], *, temperature: floa
     If the primary provider is rate limited, offline or times out, the optional local fallback is tried.
     """
     routes = _routes(sensitivity)
+    if attachments:                          # only the Gemini models read files (Gemma and local models cannot)
+        routes = [r for r in routes if r.provider == "gemini" and not r.model.startswith("gemma")]
+        if not routes:
+            raise AIError("Reading scanned pages needs Gemini, which is not configured.", 503)
     if not routes:
         if sensitivity == "private":
             raise AIError("This request includes private company data, which QR IntelliScan only sends to the local "
@@ -614,6 +620,8 @@ def generate_structured(prompt: str, schema_model: type[T], *, temperature: floa
             errors_seen.append(f"{route.model}: skipped (time budget used)")
             continue
         messages, redacted = _messages(prompt, schema, system, route.provider in CLOUD)
+        if attachments:
+            messages[-1]["attachments"] = attachments
         if redacted:
             log.info("Redacted %s personal/credential item(s) before calling %s", redacted, route.provider)
         last_error = ""

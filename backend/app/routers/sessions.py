@@ -1,6 +1,7 @@
 """Reusable assessment sessions (Run again, Duplicate, session history, participants) and authorised rescans."""
 from __future__ import annotations
 
+from collections import Counter
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,19 +11,20 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
-from ..models import Assessment, Question, RescanGrant, InternProfile, Submission, User
+from ..models import Assessment, Employee, Question, RescanGrant, InternProfile, Submission, User
 from ..security import get_current_user, require_roles, require_staff_trainer
 from ..services import assessment_sessions as sess
+from ..services.realtime import commit as commit_push
 from ..utils import audit, iso_utc, legacy_term, now_utc
 from . import assessments as ar
 
 router = APIRouter(tags=["Assessment sessions & rescans"])
-require_intern = require_roles("intern")
+require_participant = require_roles(*sess.PARTICIPANT_ROLES)
 
 
 # --------------------------------------------------------------------------- schemas
 class AudienceIn(BaseModel):
-    mode: Annotated[Literal["all", "batches", "programs", "interns"], BeforeValidator(legacy_term)] = "all"
+    mode: Annotated[Literal["all", "batches", "programs", "interns", "everyone", "employees", "departments", "people"], BeforeValidator(legacy_term)] = "all"
     values: list[str | int] = Field(default_factory=list, max_length=2000)
 
 
@@ -73,14 +75,16 @@ def run_again(aid: int, body: RunAgainIn, request: Request, user: User = Depends
     starts, ends = ar._times(body.starts_at, body.ends_at)
     audience = sess.normalise_audience(body.audience.mode, body.audience.values)
     a = sess.copy_assessment(db, src, user, as_session=True, label=(body.label or "").strip() or None,
-                             audience=audience, delivery=body.delivery or ("live" if src.delivery == "live" else src.delivery),
+                             audience=audience, delivery="self_paced" if src.mode == "mobile" else body.delivery or src.delivery,
                              starts_at=starts, ends_at=ends, publish=body.publish)
     if body.publish:
         ar.advance(a, a.published_at)
+        db.flush()
+        ar.announce(db, a, a.published_at)
     audit(db, user, "assessment.session_created", f"Started {_label(a)} of “{a.title}” from session "
           f"{src.session_no} ({sess.audience_summary(a)})", entity_type="assessment", entity_id=a.id,
           details={"source_id": src.id, "series_id": a.series_id}, request=request)
-    db.commit()
+    commit_push(db)
     return ar.full_out(db, ar._get(db, a.id), request)
 
 
@@ -135,6 +139,9 @@ def audience_options(_: User = Depends(require_staff_trainer), db: Session = Dep
                              InternProfile.batch, InternProfile.program)
                       .outerjoin(InternProfile, InternProfile.user_id == User.id)
                       .where(User.role == "intern", User.is_active.is_(True)).order_by(User.full_name)).all()
+    staff = db.execute(select(User.id, User.full_name, User.username, Employee.employee_code, Employee.department)
+                       .outerjoin(Employee, Employee.user_id == User.id)
+                       .where(User.role == "employee", User.is_active.is_(True)).order_by(User.full_name)).all()
     batches, programs = {}, {}
     for r in rows:
         if r.batch:
@@ -143,6 +150,10 @@ def audience_options(_: User = Depends(require_staff_trainer), db: Session = Dep
             programs[r.program] = programs.get(r.program, 0) + 1
     return {"interns": [{"id": r.id, "full_name": r.full_name, "username": r.username, "intern_code": r.intern_code,
                           "batch": r.batch, "program": r.program} for r in rows],
+            "employees": [{"id": r.id, "full_name": r.full_name, "username": r.username, "code": r.employee_code,
+                           "department": r.department} for r in staff],
+            "departments": [{"name": k, "count": v} for k, v in sorted(Counter(r.department for r in staff
+                                                                               if r.department).items())],
             "batches": [{"name": k, "count": v} for k, v in sorted(batches.items())],
             "programs": [{"name": k, "count": v} for k, v in sorted(programs.items())]}
 
@@ -203,7 +214,7 @@ def list_rescans(status: str | None = None, assessment_id: int | None = None,
 
 
 @router.get("/api/rescans/mine", summary="Your own rescan requests (intern)")
-def my_rescans(assessment_id: int | None = None, user: User = Depends(require_intern), db: Session = Depends(get_db)):
+def my_rescans(assessment_id: int | None = None, user: User = Depends(require_participant), db: Session = Depends(get_db)):
     stmt = _grants_query().where(RescanGrant.intern_id == user.id).order_by(RescanGrant.requested_at.desc())
     if assessment_id:
         stmt = stmt.where(RescanGrant.assessment_id == assessment_id)
@@ -224,7 +235,7 @@ def _insert(db: Session, g: RescanGrant) -> RescanGrant:
 
 
 @router.post("/api/rescans", status_code=201, summary="Ask your trainer to allow one rescan of an answer (intern)")
-def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends(require_intern),
+def request_rescan(body: RescanRequestIn, request: Request, user: User = Depends(require_participant),
                    db: Session = Depends(get_db)):
     q = db.get(Question, body.question_id)
     if not q:

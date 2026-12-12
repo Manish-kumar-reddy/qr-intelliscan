@@ -9,11 +9,13 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import Notification, SupportTicket, TicketAttachment, TicketMessage, utcnow
+from ..models import (
+    AssessmentAttempt, Notification, ProctorAction, ProctorEvent, SupportTicket, TicketAttachment, TicketMessage, utcnow,
+)
 from . import screenshots
 
 
@@ -31,3 +33,16 @@ def purge(db: Session) -> dict:
     n = db.execute(delete(Notification).where(Notification.read_at.is_not(None),
                                               Notification.created_at < utcnow() - timedelta(days=90))).rowcount
     return {"attachments": removed, "notifications": n}
+
+
+def purge_proctoring(db: Session) -> int:
+    """Delete detailed monitoring events PROCTOR_RETENTION_DAYS after the attempt ended (privacy). The counts on the
+    attempt and the record of warnings, terminations and decisions are kept."""
+    days = get_settings().proctor_retention_days
+    if days <= 0:
+        return 0
+    old = select(AssessmentAttempt.id).where(AssessmentAttempt.finished_at < utcnow() - timedelta(days=max(7, days)))
+    db.execute(update(ProctorAction).where(ProctorAction.attempt_id.in_(old), ProctorAction.event_id.is_not(None))
+               .values(event_id=None).execution_options(synchronize_session=False))
+    return db.execute(delete(ProctorEvent).where(ProctorEvent.attempt_id.in_(old))
+                      .execution_options(synchronize_session=False)).rowcount

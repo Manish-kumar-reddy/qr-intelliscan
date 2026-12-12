@@ -207,11 +207,13 @@ SQLITE_COLUMN_UPGRADES = {
     "form_submissions": [("photo_path", "VARCHAR(255)"), ("photo_public", "BOOLEAN NOT NULL DEFAULT 1")],
     "assessments": [("delivery", "VARCHAR(16) NOT NULL DEFAULT 'self_paced'"), ("series_id", "INTEGER"),
                     ("session_no", "INTEGER NOT NULL DEFAULT 1"), ("session_label", "VARCHAR(120)"),
-                    ("audience", "JSON")],
+                    ("audience", "JSON"), ("mode", "VARCHAR(16) NOT NULL DEFAULT 'qr'"), ("exam_settings", "JSON"),
+                    ("announced_at", "DATETIME")],
     "questions": [
         ("time_limit_s", "INTEGER NOT NULL DEFAULT 30"),
         ("opened_at", "DATETIME"),
         ("closes_at", "DATETIME"),
+        ("answer_check", "VARCHAR(16)"),
     ],
     "room_bookings": [
         ("booked_by_name", "VARCHAR(120)"),

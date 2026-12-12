@@ -131,6 +131,15 @@ def get_current_user(
     return user
 
 
+def user_from_token(db: Session, token: str) -> User:
+    """The same checks as get_current_user, for a WebSocket's first message (browsers cannot set its headers)."""
+    payload = _decode(token)
+    user = db.get(User, int(payload["sub"]))
+    if not user or not user.is_active or payload.get("pv") != _password_version(user) or user.must_change_password:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in again.")
+    return user
+
+
 def require_roles(*roles: str):
     def dep(user: User = Depends(get_current_user)) -> User:
         if user.role not in roles:

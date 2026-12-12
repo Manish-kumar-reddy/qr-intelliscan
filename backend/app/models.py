@@ -219,6 +219,12 @@ class Assessment(Base):
     # Who may take this session: NULL = every active intern, or {"mode": "batches" | "programs" | "interns",
     # "values": [...]} (intern profile batch / programme names, or user ids).
     audience: Mapped[dict | None] = mapped_column(JSON)
+    # qr: answers are scanned from option QR codes. mobile: the whole exam is taken on the participant's phone.
+    mode: Mapped[str] = mapped_column(String(16), default="qr", server_default="qr")
+    # Exam and monitoring settings (services/exam_settings.py). NULL = created before they existed: QR answers work
+    # exactly as before and nothing is monitored.
+    exam_settings: Mapped[dict | None] = mapped_column(JSON)
+    announced_at: Mapped[datetime | None] = mapped_column(DateTime)      # participants were told it has started
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan", order_by="Question.position"
@@ -239,6 +245,9 @@ class Question(Base):
     time_limit_s: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
     opened_at: Mapped[datetime | None] = mapped_column(DateTime)
     closes_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Imported question papers: key = answer read from the paper, ai_unverified = suggested by AI (a trainer must
+    # confirm it before publishing), missing = no answer yet, verified = confirmed by a trainer. NULL = not imported.
+    answer_check: Mapped[str | None] = mapped_column(String(16))
 
     assessment: Mapped[Assessment] = relationship(back_populates="questions")
     options: Mapped[list["AnswerOption"]] = relationship(
@@ -318,6 +327,114 @@ class RescanGrant(Base):
     decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])
     question: Mapped["Question"] = relationship()
     assessment: Mapped[Assessment] = relationship()
+
+
+class AssessmentAttempt(Base):
+    """One person's sitting of one assessment session: exactly one row per person (database-enforced), so a refresh,
+    a new login, another tab or another phone always continues the same attempt with the same clock and counts."""
+    __tablename__ = "assessment_attempts"
+    __table_args__ = (UniqueConstraint("assessment_id", "user_id", name="uq_one_attempt_per_person"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="in_progress", index=True)  # in_progress|submitted|terminated
+    # submitted | time_up | assessment_ended | violation_limit | trainer_terminated
+    end_reason: Mapped[str | None] = mapped_column(String(24))
+    end_note: Mapped[str | None] = mapped_column(String(500))
+    ended_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime, index=True)     # server clock; NULL = QR mode
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    layout: Mapped[dict | None] = mapped_column(JSON)          # question / option order of this person
+    # Monitoring
+    report_key: Mapped[str] = mapped_column(String(64), default=new_token)   # only allows reporting events
+    tab_id: Mapped[str | None] = mapped_column(String(40))                   # the one tab that may answer
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime)
+    page_state: Mapped[str] = mapped_column(String(12), default="visible", server_default="visible")
+    switch_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    outside_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    warnings: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Result, fixed when the attempt ends. A decision never changes these numbers.
+    correct: Mapped[int | None] = mapped_column(Integer)
+    incorrect: Mapped[int | None] = mapped_column(Integer)
+    unanswered: Mapped[int | None] = mapped_column(Integer)
+    marks: Mapped[float | None] = mapped_column(Float)
+    max_marks: Mapped[float | None] = mapped_column(Float)
+    percentage: Mapped[float | None] = mapped_column(Float)
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    # Trainer's decision afterwards: none | approved | flagged | disqualified
+    decision: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
+    decision_reason: Mapped[str | None] = mapped_column(String(500))
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    rev: Mapped[int] = mapped_column(Integer, default=0, server_default="0")   # bumped first by every change (row lock)
+
+    assessment: Mapped[Assessment] = relationship()
+    user: Mapped[User] = relationship(foreign_keys=[user_id])
+    ender: Mapped[User | None] = relationship(foreign_keys=[ended_by])
+    decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])
+
+
+class AttemptAnswer(Base):
+    """Autosaved answer of a mobile exam. Copied to `submissions` once, when the attempt ends."""
+    __tablename__ = "attempt_answers"
+    __table_args__ = (UniqueConstraint("attempt_id", "question_id", name="uq_attempt_question"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(ForeignKey("assessment_attempts.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    option_id: Mapped[int | None] = mapped_column(ForeignKey("answer_options.id", ondelete="CASCADE"))
+    marked: Mapped[bool] = mapped_column(Boolean, default=False)       # "mark for review"
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)       # final (revisiting not allowed)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProctorEvent(Base):
+    """One monitoring incident. The browser chooses event_uid, and (attempt, event_uid) is unique: re-sending the
+    same incident (beacon + retry + reconnect) can only update it, never count it twice.
+
+    category: confirmed = the browser reported that the exam page was hidden or fullscreen was left;
+              suspected = weaker sign (focus lost while the page stayed visible);
+              anomaly = connectivity or technical (heartbeat lost, reload, second tab) - not evidence of cheating.
+    What the person did outside the page is unknown to the browser and is never claimed."""
+    __tablename__ = "proctor_events"
+    __table_args__ = (UniqueConstraint("attempt_id", "event_uid", name="uq_proctor_event_uid"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(ForeignKey("assessment_attempts.id", ondelete="CASCADE"), index=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    event_uid: Mapped[str] = mapped_column(String(64))
+    kind: Mapped[str] = mapped_column(String(24))
+    category: Mapped[str] = mapped_column(String(12))
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    counted: Mapped[bool] = mapped_column(Boolean, default=False)
+    number: Mapped[int | None] = mapped_column(Integer)                # 1st, 2nd, ... counted switch of the attempt
+    signals: Mapped[list | None] = mapped_column(JSON)                 # browser signals merged into this incident
+    late: Mapped[bool] = mapped_column(Boolean, default=False)         # delivered after reconnecting / after the end
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ProctorAction(Base):
+    """Append-only record of every warning, termination and decision (automatic ones have no actor)."""
+    __tablename__ = "proctor_actions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attempt_id: Mapped[int] = mapped_column(ForeignKey("assessment_attempts.id", ondelete="CASCADE"), index=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # warning | final_warning | terminated | approved | flagged | disqualified | restored
+    kind: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(500))
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("proctor_events.id", ondelete="SET NULL"))
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime)         # the participant acknowledged the warning
+
+    actor: Mapped[User | None] = relationship(foreign_keys=[actor_id])
 
 
 class MeetingRoom(Base):

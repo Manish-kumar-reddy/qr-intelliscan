@@ -25,7 +25,7 @@ from .config import APP_VERSION, BACKEND_DIR, get_settings
 from .database import SessionLocal, create_schema
 from .models import User
 from .routers import (
-    assessments, attendance, auth, collect, company, employee_import, employees, help, intern_attendance, interns, misc,
+    assessments, attendance, auth, collect, company, employee_import, employees, exam, help, intern_attendance, interns, misc,
     onboarding, public, room_entry, rooms, sessions, support, system, users,
 )
 from .security import verify_password
@@ -163,6 +163,7 @@ async def _health_loop(stop: asyncio.Event) -> None:
                     monitoring.purge_old(db)
                     from .services import support_retention
                     support_retention.purge(db)
+                    support_retention.purge_proctoring(db)
                 db.commit()
             except Exception:
                 db.rollback()
@@ -298,7 +299,7 @@ async def ai_error(_: Request, exc: AIError):
 
 # --------------------------------------------------------------------------- routes
 for r in (auth, users, employees, employee_import, collect, onboarding, public, company, attendance,
-          intern_attendance, interns, sessions, assessments, rooms, room_entry, misc, support, help, system):
+          intern_attendance, interns, sessions, assessments, exam, rooms, room_entry, misc, support, help, system):
     app.include_router(r.router)
 app.include_router(collect.public_router)
 

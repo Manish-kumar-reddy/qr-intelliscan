@@ -14,3 +14,6 @@ google-genai>=1.50
 openpyxl>=3.1
 defusedxml>=0.7
 psycopg[binary]>=3.2
+pypdf>=5.1
+reportlab>=4.4
+uharfbuzz>=0.45          # shaping of Indian scripts in PDF reports

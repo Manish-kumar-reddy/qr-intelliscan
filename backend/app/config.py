@@ -10,7 +10,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-APP_VERSION = "2.2.0"          # shown on the health dashboard and in diagnostic reports; bump on each release
+APP_VERSION = "2.3.0"          # shown on the health dashboard and in diagnostic reports; bump on each release
 
 
 # Verified against the model list of a free-tier key (Dec 2026): Flash-Lite models answer in 1-3 s while the full
@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     log_dir: str = Field("logs", alias="LOG_DIR")                       # sanitized JSON logs (rotated)
     error_retention_days: int = Field(30, alias="ERROR_RETENTION_DAYS")
     attachment_retention_days: int = Field(180, alias="SUPPORT_ATTACHMENT_RETENTION_DAYS")  # after a ticket closes
+    # Detailed monitoring events (page switches with times) are deleted this many days after an assessment ended.
+    # Counts, warnings, terminations and decisions stay with the result. 0 = keep.
+    proctor_retention_days: int = Field(180, alias="PROCTOR_RETENTION_DAYS")
     health_interval_s: int = Field(60, alias="HEALTH_CHECK_INTERVAL")
     # Optional address of the web frontend for the health check (defaults to PUBLIC_APP_URL).
     frontend_health_url: str = Field("", alias="FRONTEND_HEALTH_URL")

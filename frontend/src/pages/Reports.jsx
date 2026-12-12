@@ -6,6 +6,7 @@ import { download } from '../lib/api'
 import { useApi } from '../lib/hooks'
 import { fmtDateTime, pct, todayISO } from '../lib/utils'
 import { Badge, Button, Card, CardBody, CardHeader, Input, PageHeader, Select, Tabs } from '../components/ui/primitives'
+import { ReportButtons } from './Monitor'
 import { DataTable } from '../components/ui/table'
 
 function csv(rows, cols) {
@@ -43,10 +44,11 @@ function Exports() {
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title="Assessment results" description="Intern-wise answers, scores and accuracy" icon={ClipboardList} />
+        <CardHeader title="Assessment results" description="Marks, pass/fail, page switches, decisions and the violation timeline" icon={ClipboardList} />
         <CardBody className="space-y-3">
           <Select value={aid} onChange={(e) => setAid(e.target.value)}><option value="">Select assessment…</option>{(assessments.data || []).filter((a) => a.status !== 'draft').map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}</Select>
-          <Button className="w-full" icon={Download} disabled={!aid} onClick={() => run(() => download(`/api/assessments/${aid}/results.csv`, `results_${aid}.csv`))}>Download CSV</Button>
+          {aid ? <ReportButtons id={aid} /> : <p className="text-[13px] text-muted">Choose an assessment for its PDF, Excel and CSV report.</p>}
+          <Button className="w-full" variant="ghost" icon={Download} disabled={!aid} onClick={() => run(() => download(`/api/assessments/${aid}/results.csv`, `results_${aid}.csv`))}>Answer by question (CSV)</Button>
         </CardBody>
       </Card>
       <Card>

@@ -98,7 +98,7 @@ qr-intelliscan/
 │   │   ├── migrate_legacy.py   # one-time import from the original prototype DB
 │   │   ├── seed.py             # development demo data
 │   │   └── manage.py           # CLI: create-admin, reset-password, list-users
-│   └── tests/                  # pytest suite (362 tests, SQLite and PostgreSQL)
+│   └── tests/                  # pytest suite (467 tests, SQLite and PostgreSQL)
 └── frontend/
     ├── vite.config.js          # /api and /uploads proxy, optional HTTPS
     └── src/
@@ -137,7 +137,8 @@ qr-intelliscan/
 | Mark own attendance (QR + GPS) | | ✔ | | |
 | Attendance reports and CSV export | ✔ | | | |
 | Create / publish assessments, live analytics | ✔ | | ✔ | |
-| Answer assessments by scanning | | | | ✔ |
+| Monitor, warn, end attempts, disqualify / restore, reports (own assessments) | ✔ | | ✔ | |
+| Answer assessments by scanning or in a mobile exam (when assigned) | | ✔ | | ✔ |
 | View rooms, availability and the booking schedule | ✔ | ✔ | ✔ | ✔ |
 | Scan a room's door QR | ✔ | ✔ | ✔ | ✔ |
 | Book an available room | ✔ | | ✔ | |
@@ -154,6 +155,9 @@ administrator (Settings → Users).
 ---
 
 ## 3. Modules and how to try them
+
+> **Secure mobile assessments, questions from a PDF and live monitoring** have their own guide:
+> [docs/MOBILE_EXAM_GUIDE.md](docs/MOBILE_EXAM_GUIDE.md) (trainer and participant steps, what monitoring can and cannot show, device test list).
 
 1. **Employee QR identity:** sign in as admin, open Employees, and select a row.
    - Download the ID card as PNG or print it.
@@ -833,6 +837,7 @@ All backend settings are in `backend/.env` (template: `backend/.env.example`). T
 | `LOG_DIR` / `MONITOR_DIR` | Sanitized JSON logs (default `backend/logs`) / independent monitor state and events (default `backend/monitor_data`). Neither is committed or shipped |
 | `HEALTH_CHECK_INTERVAL` | Seconds between background health checks (default 60) |
 | `FRONTEND_HEALTH_URL` | URL used to check the frontend (default `PUBLIC_APP_URL`) |
+| `PROCTOR_RETENTION_DAYS` | How long page-switch events and their network details are kept (180; 0 = keep). Attempts and results are not deleted |
 | `ERROR_RETENTION_DAYS` / `SUPPORT_ATTACHMENT_RETENTION_DAYS` | How long error events (30) and closed tickets' screenshots (180) are kept |
 
 The frontend (`frontend/.env.local`, template `frontend/.env.example`) supports these settings:
@@ -1022,6 +1027,10 @@ Full interactive documentation (OpenAPI) is at **`/docs`**, and the raw schema a
 | Collect & share (public) | `GET /api/public/forms/{token}`, `POST /api/public/forms/{token}/submit` (JSON, or multipart `payload` + `photo`), `GET /api/public/templates/{employee\|intern}.{csv,xlsx}`, `GET /api/public/interns/{token}`, `GET /api/public/qr/s/{token}.png` |
 | Rooms | `GET/POST /api/rooms`, `GET /api/rooms/by-token/{token}`, `GET /api/rooms/utilization`, `GET /api/rooms/availability`, `GET /api/rooms/bookings`, `GET/PUT /api/rooms/{id}`, `POST …/{id}/image`, `…/{id}/regenerate-qr` (room management: admin) |
 | Bookings | `POST /api/rooms/bookings` (admin, trainer), `PUT /api/rooms/bookings/{id}` and `POST …/{id}/cancel` (admin: any; trainer: own), `GET /api/rooms/bookings/mine?scope=upcoming\|past\|cancelled\|all`, `POST /api/rooms/ai/find` (admin, trainer). Conflicts return `409` with `reason: "overlap"`, `conflict`, `next_available` and `alternative_rooms`; other users' bookings return `403` with `reason: "not_owner"`. |
+| Mobile exams (participant) | `GET /api/exam/active`, `GET /api/exam/{id}`, `POST …/join`, `PUT …/answers`, `POST …/heartbeat`, `POST …/submit`, `POST …/warnings/{wid}/seen`, `POST /api/exam/report` (beacon, signed key instead of a session) |
+| Monitoring (trainer, admin) | `GET /api/assessments/{id}/monitor`, `…/monitor/{user}`, `POST …/announce`, `POST …/people/{user}/warn`, `…/terminate`, `…/decision`, `GET …/report.csv`, `.xlsx`, `.pdf`, `GET …/people/{user}/report.pdf` |
+| Questions from a PDF | `POST /api/assessments/ai/pdf/jobs` (multipart), progress at `GET /api/assessments/ai/generate/jobs/{id}` |
+| Realtime | `WebSocket /api/live/ws` (first message carries the token; never in the URL) |
 | Help (any role) | `GET /api/help/articles?q=`, `GET /api/help/error-codes`, `POST /api/help/assistant` `{messages, page?}`; public: `GET /api/help/public`, `POST /api/help/access-request` |
 | Support tickets | `GET /api/support/meta`, `POST /api/support/classify`, `GET/POST /api/support/tickets` (`client_token` = idempotency), `GET /api/support/tickets/{id}`, `POST …/{id}/messages` `{body, internal}`, `…/attachments` (multipart), `…/status`, `…/confirm`, `…/assign` (admin), `…/take` (tech), `…/escalate`, `…/rating`, `…/incident`, `GET …/{id}/audit`, `GET /api/support/attachments/{id}` (private), `GET /api/support/stats`, `export.csv`/`export.xlsx` (admin), `GET /api/support/notifications`, `…/unread-count`, `POST …/notifications/read`, `POST/GET /api/support/feedback`, `GET …/feedback/mine`, `PATCH …/feedback/{id}`, `POST /api/support/client-errors` (browser error reports, no auth, rate-limited). Another person's ticket returns `404`. |
 | System (admin, tech) | `GET /api/system/health`, `POST /api/system/diagnostics` `{live_ai, deep}`, `GET …/history`, `…/errors`, `…/errors/{id}`, `…/logs`, `…/recoveries`, `…/monitor`, `POST …/monitor/sync`, `GET …/staff`, `GET/POST /api/system/incidents`, `GET/PATCH …/incidents/{id}`, `POST …/{id}/notes`, `POST …/{id}/analyse`, `GET …/{id}/report.md`, `GET /api/system/report.md`, `POST /api/system/tickets` |
@@ -1034,7 +1043,7 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 ## 10. Tests
 
 ```sh
-cd backend && source .venv/bin/activate && pytest -q      # 334 tests
+cd backend && source .venv/bin/activate && pytest -q      # 467 tests
 cd frontend && npm run build                              # production build / compile check
 ```
 
@@ -1057,6 +1066,11 @@ The tests cover:
 - **Automatic progression (`tests/test_auto_timer.py`):** publishing opens question 1; at 00:00 the next question
   opens; the assessment closes after the last question; a scheduled start opens it on time; the ticker works with no
   clients connected; late and early scans are rejected; close-now and adjust work; the 10-option limit is enforced.
+- **Mobile exams and monitoring (`tests/test_exam.py`):** no answer key before release; one attempt across refresh, sign-in
+  and tabs; repeated and late incident reports counted once; every security mode and limit; termination; decisions and
+  rankings; server time limit; reports; WebSocket authentication and permissions.
+- **Questions from a PDF (`tests/test_pdf_questions.py`):** paper layouts, answer keys, limits, missing answers blocking
+  publication, evidence checks (with a stand-in AI).
 - Public profile field filtering.
 - **Gemini provider (`tests/test_gemini_provider.py`, with a fake SDK client):**
   - structured JSON configuration and retry on invalid JSON
@@ -1115,6 +1129,9 @@ The tests cover:
   - Gemini's free tier was sometimes overloaded (HTTP 503/504) during testing. The assistant then used the local model or the guides, and the answer says so.
 
 - **Very long answers on small projectors:** a long question with four answers of about 170 characters each can still scroll the centre answer list on screens of 1366×768 or smaller. Keep answers short, or use a 1080p projector.
+- **Exam monitoring is a browser signal, not proof.** It shows that the exam page was hidden or left, never what was
+  opened, and it cannot see a second device. It has not been tested on physical phones yet. See
+  [docs/MOBILE_EXAM_GUIDE.md](docs/MOBILE_EXAM_GUIDE.md), sections 4 and 6.
 - **GPS can be spoofed.** Geofencing deters casual misuse but is not proof of presence. Flagged or low-accuracy readings are rejected or marked according to policy.
 - **Not yet tested on real hardware:**
   - Camera scanning was not tested on a physical phone, a laptop webcam, a trackpad or in Safari/Firefox. The Lens

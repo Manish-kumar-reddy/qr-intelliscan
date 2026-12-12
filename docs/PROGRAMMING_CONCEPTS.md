@@ -340,7 +340,7 @@ The exact number of questions requested is the target, and a shortfall is report
 ## H. Testing and delivery
 
 ### 43. Automated tests with pytest
-362 tests cover every area. The suite runs on a temporary database created for the test run, never on real data. `freeze` sets a fake clock so time-based
+467 tests cover every area. The suite runs on a temporary database created for the test run, never on real data. `freeze` sets a fake clock so time-based
 rules (countdowns, windows) are tested exactly. The AI is replaced by a scripted fake, so tests never call Google.
 The same suite runs on SQLite and PostgreSQL.
 
@@ -365,3 +365,23 @@ The project records several kinds of operational data:
 - error events with sanitised details;
 - a `Server-Timing` header on the dashboard;
 - boot timing in the server log (interpreter start, imports, start-up).
+
+### 48. Pushing events with WebSockets
+`services/realtime.py` keeps the open sockets in memory and `lib/live.jsx` connects each signed-in browser. The token
+travels in the first message, because a URL would be logged. Messages are sent only after the database commit, and
+they are only hints: the screen then reloads from the API. Polling continues, so a lost message causes a delay and
+never wrong data.
+
+### 49. Idempotent event reporting
+An absence from the exam page gets one id. The phone sends it with `sendBeacon`, stores it, and repeats it until the
+server confirms. A unique rule on (attempt, id) makes repeats harmless. Delivery is therefore "at least once" and
+counting is "exactly once".
+
+### 50. Row locking with a version counter
+`attempts.lock()` first runs an UPDATE that raises `rev`, which locks the row on PostgreSQL and takes the write lock
+on SQLite. Only then does it read the attempt. An answer and a termination arriving together are handled one after
+the other.
+
+### 51. Untrusted documents and AI
+PDF text is passed as delimited data with a rule never to follow instructions inside it. The result is also checked:
+the quoted evidence must really occur in the document, otherwise the question is dropped.

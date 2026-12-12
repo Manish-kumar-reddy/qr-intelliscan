@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CheckCircle2, ClipboardList, Hourglass, KeyRound, Lock, ScanLine, TimerOff, X, XCircle } from 'lucide-react'
 import { timedApi, useCountdown } from '../lib/serverClock'
 import { CountdownRing } from '../components/timer'
+import { useWakeLock } from '../lib/wakeLock'
 import { fmtTime } from '../lib/utils'
 import { Button, Callout, Card, CardBody, PageHeader, Progress, Spinner } from '../components/ui/primitives'
 import { QrScanner } from '../components/QrScanner'
+import { QrProctor } from '../components/proctor'
 import { RequestRescanDialog } from '../components/sessions'
 
 /**
@@ -20,13 +22,20 @@ import { RequestRescanDialog } from '../components/sessions'
 export default function ScanAnswer() {
   const { token } = useParams()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  // Known when the trainer's start opened this page, or from the first code scanned.
+  const [aid, setAid] = useState(/^\d+$/.test(params.get('assessment') || '') ? params.get('assessment') : null)
+  const wanted = params.get('assessment')
+  useEffect(() => { if (/^\d+$/.test(wanted || '')) setAid(wanted) }, [wanted])   // the next assessment started while the scanner was open
   const [state, setState] = useState(token ? { phase: 'loading' } : { phase: 'scan' })
   const [asking, setAsking] = useState(null)
+  useWakeLock(!aid)                                        // with a known assessment, QrProctor keeps the screen on
 
   const preview = async (payload, channel) => {
     setState({ phase: 'loading' })
     try {
       const p = await timedApi('/api/assessments/scan/preview', { params: { payload } })
+      setAid(String(p.assessment.id))
       setState({ phase: p.already_answered && !p.rescan ? 'locked' : 'confirm', preview: p, payload, channel })
     } catch (e) { setState({ phase: 'error', message: e.message, reason: e.data?.reason }) }
   }
@@ -43,12 +52,13 @@ export default function ScanAnswer() {
     } catch (e) { setState({ phase: 'error', message: e.message, reason: e.data?.reason }) }
   }
 
-  const camera = () => { if (token) navigate('/scan', { replace: true }); setState({ phase: 'scan' }) }
+  const camera = () => { if (token) navigate(aid ? `/scan?assessment=${aid}` : '/scan', { replace: true }); setState({ phase: 'scan' }) }
   const p = state.preview
 
   return (
     <div className="mx-auto max-w-lg">
       <PageHeader title="Scan answer" description="Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final." />
+      {aid && <QrProctor key={aid} aid={aid} />}
       <Card>
         <CardBody>
           <AnimatePresence mode="wait">

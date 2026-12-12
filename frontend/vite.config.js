@@ -35,11 +35,11 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port: 5173,
       proxy: {
-        '/api': { target, changeOrigin: true },
+        '/api': { target, changeOrigin: true, ws: true },
         '/uploads': { target, changeOrigin: true },
       },
     },
-    preview: { host: '0.0.0.0', port: 4173, proxy: { '/api': target, '/uploads': target } },
+    preview: { host: '0.0.0.0', port: 4173, proxy: { '/api': { target, ws: true }, '/uploads': target } },
     build: {
       chunkSizeWarningLimit: 1200,
       rollupOptions: {

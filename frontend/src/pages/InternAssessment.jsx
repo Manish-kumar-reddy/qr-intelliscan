@@ -1,12 +1,13 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { useCallback, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, CheckCircle2, Circle, Clock3, EyeOff, Flag, Hourglass, Radio, ScanLine, TimerOff, Trophy, XCircle } from 'lucide-react'
+import { ArrowLeft, Ban, CheckCircle2, OctagonAlert, Play, Circle, Clock3, EyeOff, Flag, Hourglass, Radio, ScanLine, TimerOff, Trophy, XCircle } from 'lucide-react'
 import { fmtDuration, useServerPoll, useCountdown } from '../lib/serverClock'
 import { CountdownRing, TimerPill } from '../components/timer'
 import { cn, fmtDateTime, fmtTime, pct } from '../lib/utils'
 import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
 import { AssessmentState } from '../components/status'
+import { QrProctor } from '../components/proctor'
 import { RequestRescanDialog, RescanStatus } from '../components/sessions'
 
 export default function InternAssessment() {
@@ -17,28 +18,35 @@ export default function InternAssessment() {
   const [asking, setAsking] = useState(null)
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!a) return <Skeleton className="h-80" />
-  const timed = ['timed', 'live'].includes(a.delivery)
+  const mobile = a.mode === 'mobile'
+  const att = a.attempt
+  const ended = att && att.status !== 'in_progress'
+  const timed = !mobile && ['timed', 'live'].includes(a.delivery)
   const focus = timed && a.state !== 'ended'          // during a timed assessment only the active question is shown
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.session_label && <Badge tone="violet">{a.session_label}</Badge>}{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
-        actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>{a.state === 'active' && <Button icon={ScanLine} onClick={() => navigate('/scan')}>Scan answer</Button>}</>} />
+        actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>{a.state === 'active' && !ended && (mobile ? <Button icon={Play} onClick={() => navigate(`/assessments/${id}/exam`)}>{att ? 'Continue exam' : 'Open exam'}</Button> : <Button icon={ScanLine} onClick={() => navigate(`/scan?assessment=${id}`)}>Scan answer</Button>)}</>} />
 
+      {!mobile && a.settings.monitored && a.state === 'active' && !ended && <QrProctor aid={id} compact />}
+      {a.disqualified && <Callout tone="red" icon={Ban} className="mb-4" title="Result disqualified">{a.disqualified.reason} Speak to your trainer if you think this is a mistake.</Callout>}
+      {att?.status === 'terminated' && <Callout tone="red" icon={OctagonAlert} className="mb-4" title="Your attempt was ended">{att.end_note || att.end_label}. Your saved answers were kept.</Callout>}
+      {mobile && att?.status === 'submitted' && <Callout tone="green" icon={Flag} className="mb-4" title="Exam submitted">{att.end_label}, {fmtDateTime(att.finished_at)}. You answered {a.answered} of {a.total} questions.</Callout>}
       <Card className="mb-4">
         <CardBody className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          {a.results_released ? (
+          {a.score_visible ? (
             <div className="flex items-center gap-4">
               <div className="grid size-16 place-items-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/10"><Trophy className="size-7" /></div>
-              <div><p className="text-sm text-muted">Your score</p><p className="text-3xl font-semibold tabular">{a.score}/{a.total} <span className="text-lg text-muted">· {pct(a.score_pct)}</span></p></div>
+              <div><p className="text-sm text-muted">Your score</p><p className="text-3xl font-semibold tabular">{a.result ? a.result.marks : a.score}/{a.result ? a.result.max_marks : a.total} <span className="text-lg text-muted">· {pct(a.score_pct)}</span></p>{a.result && <Badge tone={a.result.passed ? 'green' : 'red'}>{a.result.passed ? 'Passed' : 'Not passed'}</Badge>}</div>
             </div>
           ) : (
-            <div className="flex items-center gap-3 text-[13.5px] text-muted"><EyeOff className="size-5" />Results will be visible after your trainer releases them.</div>
+            <div className="flex items-center gap-3 text-[13.5px] text-muted"><EyeOff className="size-5" />{a.disqualified ? 'This result is not counted.' : 'Results will be visible after your trainer releases them.'}</div>
           )}
           <div className="sm:ml-auto sm:w-56"><div className="mb-1 flex justify-between text-xs text-muted"><span>Answered</span><span className="tabular">{a.answered}/{a.total}</span></div><Progress value={(100 * a.answered) / (a.total || 1)} /></div>
         </CardBody>
       </Card>
 
-      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} scheduled={a.state === 'scheduled'} onScan={() => navigate('/scan')} onExpire={reload} />}
+      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
       {timed && <StatusStrip questions={a.questions} />}
       {timed && a.state === 'ended' && (
         <Callout tone="green" icon={Flag} className="mb-4" title="Assessment completed">
@@ -55,7 +63,7 @@ export default function InternAssessment() {
             {a.questions.filter((q) => q.answered).map((q) => (
               <div key={q.id} className="flex flex-wrap items-center gap-2 text-[13px]">
                 <span className="font-medium">Q{q.number}</span><Badge tone="brand">{q.your_answer.letter} · {q.your_answer.text}</Badge>
-                <RescanControls q={q} onAsk={setAsking} onScan={() => navigate('/scan')} />
+                <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}`)} />
               </div>
             ))}
           </CardBody>
@@ -64,7 +72,7 @@ export default function InternAssessment() {
 
       {!focus && <div className="space-y-3">
         {a.questions.map((q) => {
-          const released = a.results_released
+          const released = a.answers_released
           const state = !q.answered ? 'none' : released ? (q.is_correct ? 'right' : 'wrong') : 'done'
           const Icon = { none: Circle, done: CheckCircle2, right: CheckCircle2, wrong: XCircle }[state]
           return (
@@ -79,7 +87,7 @@ export default function InternAssessment() {
                     {q.your_answer ? <Badge tone={released ? (q.is_correct ? 'green' : 'red') : 'brand'}>Your answer: {q.your_answer.letter} · {q.your_answer.text}</Badge> : q.status !== 'timed_out' && <Badge>Not answered</Badge>}
                     {released && q.correct_answer && !q.is_correct && <Badge tone="green">Correct: {q.correct_answer.letter} · {q.correct_answer.text}</Badge>}
                     {q.your_answer && <span className="text-xs text-faint">at {fmtTime(q.your_answer.submitted_at)}</span>}
-                    <RescanControls q={q} onAsk={setAsking} onScan={() => navigate('/scan')} />
+                    <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}`)} />
                   </div>
                   {released && q.explanation && <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-[13px] text-muted">{q.explanation}</p>}
                 </div>

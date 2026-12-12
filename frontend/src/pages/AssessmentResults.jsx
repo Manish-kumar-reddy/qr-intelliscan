@@ -5,12 +5,12 @@ import { fmtDateTime, pct } from '../lib/utils'
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Progress, StatCard } from '../components/ui/primitives'
 import { DataTable } from '../components/ui/table'
 
-/** An intern's scores for every assessment they took; a score appears once the trainer releases results. */
+/** Scores of every assessment this person took; a score appears once the trainer releases results. */
 export default function AssessmentResults() {
   const navigate = useNavigate()
   const { data, loading, error, reload } = useApi('/api/assessments/my-results')
   if (error) return <ErrorState error={error} onRetry={reload} />
-  const released = (data || []).filter((r) => r.results_released)
+  const released = (data || []).filter((r) => r.percentage !== null && r.percentage !== undefined)
   const avg = released.length ? released.reduce((t, r) => t + (r.percentage || 0), 0) / released.length : null
   const best = released.reduce((b, r) => (b === null || r.percentage > b ? r.percentage : b), null)
   return (
@@ -29,8 +29,8 @@ export default function AssessmentResults() {
             { key: 'title', header: 'Assessment', cell: (r) => <div><p className="font-medium">{r.title}</p><p className="text-xs text-muted">{[r.session_label, r.topic].filter(Boolean).join(' · ') || '—'}</p></div> },
             { key: 'starts_at', header: 'Date', className: 'hidden sm:table-cell', cell: (r) => <span className="text-xs text-muted">{r.starts_at ? fmtDateTime(r.starts_at) : '—'}</span> },
             { key: 'answered', header: 'Answered', cell: (r) => <span className="tabular">{r.answered}/{r.question_count}</span> },
-            { key: 'percentage', header: 'Score', sortValue: (r) => (r.results_released ? r.percentage : -1), cell: (r) => r.results_released
-              ? <div className="flex w-36 items-center gap-2"><Progress value={r.percentage || 0} tone={r.percentage >= 70 ? 'green' : r.percentage >= 40 ? 'amber' : 'red'} /><span className="text-xs tabular">{r.score}/{r.question_count} · {pct(r.percentage)}</span></div>
+            { key: 'percentage', header: 'Score', sortValue: (r) => r.percentage ?? -1, cell: (r) => r.disqualified ? <Badge tone="red">Disqualified</Badge> : r.percentage !== null && r.percentage !== undefined
+              ? <div className="flex w-36 items-center gap-2"><Progress value={r.percentage || 0} tone={r.percentage >= 70 ? 'green' : r.percentage >= 40 ? 'amber' : 'red'} /><span className="text-xs tabular">{r.marks ?? r.score}/{r.max_marks ?? r.question_count} · {pct(r.percentage)}</span></div>
               : <Badge tone="gray"><Hourglass className="size-3" />Awaiting results</Badge> },
           ]} />
       </Card>

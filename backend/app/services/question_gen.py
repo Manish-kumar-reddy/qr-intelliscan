@@ -418,7 +418,8 @@ _jobs: dict[str, Job] = {}
 _jobs_lock = threading.Lock()
 
 
-def start_job(owner_id: int, spec: Spec, on_done: Callable[[Job], None] | None = None) -> Job:
+def start_job(owner_id: int, spec: Spec, on_done: Callable[[Job], None] | None = None,
+              runner: Callable[[Callable[[dict], None], threading.Event], dict] | None = None) -> Job:
     with _jobs_lock:
         for k in [k for k, j in _jobs.items() if time.time() - j.created > 3600]:
             _jobs.pop(k, None)
@@ -432,7 +433,8 @@ def start_job(owner_id: int, spec: Spec, on_done: Callable[[Job], None] | None =
 
     def run():
         try:
-            job.result = generate(spec, progress=lambda p: job.progress.update(p), cancel=job.cancel)
+            job.result = (runner(lambda p: job.progress.update(p), job.cancel) if runner else
+                          generate(spec, progress=lambda p: job.progress.update(p), cancel=job.cancel))
             job.status = "cancelled" if job.cancel.is_set() else "done"
         except AIError as exc:
             job.error, job.status = exc.message, "failed"

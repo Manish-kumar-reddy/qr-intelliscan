@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Bot, CheckCircle2, Circle, FilePlus2, ListChecks, Plus, Rocket, Save, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Bot, CheckCircle2, Circle, FilePlus2, ListChecks, Plus, ShieldCheck, Users, Rocket, Save, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { useApi } from '../lib/hooks'
@@ -9,6 +9,9 @@ import { answerKey, cn, toLocalInput } from '../lib/utils'
 import { fmtDuration } from '../lib/serverClock'
 import { DurationButton } from '../components/timer'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Progress, Select, Skeleton, Tabs, Textarea } from '../components/ui/primitives'
+import { defaultSettings, ExamSettings, ModePicker } from '../components/ExamSettings'
+import { PdfPanel } from '../components/PdfPanel'
+import { AudiencePicker, needsValues } from '../components/sessions'
 import { useConfirm } from '../components/ui/dialog'
 
 const L = (i) => String.fromCharCode(65 + i)
@@ -17,7 +20,8 @@ const blankQ = (n = 4, seconds = DEFAULT_SECONDS) => ({ text: '', explanation: '
 const withTimer = (q, seconds = DEFAULT_SECONDS) => ({ ...q, time_limit_s: q.time_limit_s || seconds })
 /** Options that collide once normalised ("5" vs "5.0", "Paris" vs " paris "). */
 const duplicateIndexes = (opts) => { const seen = new Map(); const d = new Set(); opts.forEach((o, i) => { const k = answerKey(o.text); if (!k) return; if (seen.has(k)) { d.add(i); d.add(seen.get(k)) } else seen.set(k, i) }); return d }
-const SRC = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI distractors', tone: 'violet' }, ai_generated: { label: 'AI generated', tone: 'brand' } }
+const SRC = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI distractors', tone: 'violet' }, ai_generated: { label: 'AI generated', tone: 'brand' }, pdf_generated: { label: 'From PDF (AI)', tone: 'brand' }, pdf_import: { label: 'Imported', tone: 'sky' } }
+const unverified = (q) => ['ai_unverified', 'missing'].includes(q.answer_check)
 
 export default function AssessmentEditor() {
   const { id } = useParams()
@@ -27,7 +31,12 @@ export default function AssessmentEditor() {
   const aiStatus = useApi('/api/ai/status')
   const [meta, setMeta] = useState({ title: '', topic: '', difficulty: 'medium', description: '', starts_at: '', ends_at: '', delivery: 'timed' })
   const [questions, setQuestions] = useState([])
-  const [mode, setMode] = useState(params.get('mode') === 'ai' ? 'generate' : 'assist')
+  const [kind, setKind] = useState(params.get('type') === 'mobile' ? 'mobile' : 'qr')       // qr | mobile
+  const [settings, setSettings] = useState(() => defaultSettings(params.get('type') === 'mobile' ? 'mobile' : 'qr'))
+  const [audience, setAudience] = useState({ mode: params.get('type') === 'mobile' ? 'everyone' : 'all', values: [] })
+  const [onlyOpen, setOnlyOpen] = useState(false)
+  const changeKind = (k) => { if (k === kind) return; setKind(k); setSettings((s) => ({ ...s, security: defaultSettings(k).security })); setAudience((a) => (needsValues(a.mode) ? a : { mode: k === 'mobile' ? 'everyone' : 'all', values: [] })) }
+  const [mode, setMode] = useState({ ai: 'generate', pdf: 'pdf' }[params.get('mode')] || 'assist')
   const [loading, setLoading] = useState(!!id)
   const [saving, setSaving] = useState(null)
 
@@ -36,7 +45,10 @@ export default function AssessmentEditor() {
     api(`/api/assessments/${id}`).then((a) => {
       if (a.status !== 'draft') { navigate(`/assessments/${id}`, { replace: true }); return }
       setMeta({ title: a.title, topic: a.topic || '', difficulty: a.difficulty || 'medium', description: a.description || '', starts_at: a.starts_at ? toLocalInput(a.starts_at) : '', ends_at: a.ends_at ? toLocalInput(a.ends_at) : '', delivery: a.delivery || 'self_paced' })
-      setQuestions(a.questions.map((q) => ({ text: q.text, explanation: q.explanation || '', source: q.source, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, options: q.options.map((o) => ({ text: o.text, is_correct: o.is_correct })) })))
+      setKind(a.mode || 'qr')
+      setSettings({ ...defaultSettings(a.mode || 'qr'), ...a.exam_settings })
+      setAudience(a.audience || { mode: 'all', values: [] })
+      setQuestions(a.questions.map((q) => ({ answer_check: q.answer_check || null, text: q.text, explanation: q.explanation || '', source: q.source, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, options: q.options.map((o) => ({ text: o.text, is_correct: o.is_correct })) })))
     }).catch((e) => toast.error(e.message)).finally(() => setLoading(false))
   }, [id, navigate])
 
@@ -45,7 +57,15 @@ export default function AssessmentEditor() {
   const lastSeconds = questions.at(-1)?.time_limit_s || DEFAULT_SECONDS
   const move = (i, d) => setQuestions((qs) => { const c = [...qs]; [c[i], c[i + d]] = [c[i + d], c[i]]; return c })
 
-  const problems = () => {
+  const problems = (publish) => {
+    if (needsValues(audience.mode) && !audience.values.length) return 'Choose who can take this assessment.'
+    if (kind === 'mobile') {
+      if (!(settings.duration_min >= 1 && settings.duration_min <= 600)) return 'The duration must be between 1 and 600 minutes.'
+      if (!(settings.pass_pct >= 0 && settings.pass_pct <= 100) || settings.pass_pct === '') return 'The pass mark must be between 0 and 100%.'
+      if (!(settings.marks > 0)) return 'Marks per question must be more than 0.'
+      if (settings.negative_marks === '' || settings.negative_marks < 0 || settings.negative_marks > settings.marks) return 'Marks taken off cannot be more than the marks for a question.'
+    }
+    if (publish) { const i = questions.findIndex(unverified); if (i >= 0) return `Question ${i + 1}: ${questions[i].answer_check === 'missing' ? 'mark the correct answer' : 'verify the answer suggested by AI'} first.` }
     if (meta.title.trim().length < 3) return 'Give the assessment a title (at least 3 characters).'
     if (!questions.length) return 'Add at least one question.'
     for (const [i, q] of questions.entries()) {
@@ -53,25 +73,25 @@ export default function AssessmentEditor() {
       if (q.options.some((o) => !o.text.trim())) return `Question ${i + 1} has an empty option.`
       if (duplicateIndexes(q.options).size) return `Question ${i + 1} has duplicate options.`
       if (!(q.time_limit_s >= 1 && q.time_limit_s <= 5999)) return `Question ${i + 1} needs a timer between 0:01 and 99:59.`
-      if (q.options.filter((o) => o.is_correct).length !== 1) return `Question ${i + 1} must have exactly one correct answer.`
+      if (q.options.filter((o) => o.is_correct).length !== 1 && q.answer_check !== 'missing') return `Question ${i + 1} must have exactly one correct answer.`
     }
     if (meta.starts_at && meta.ends_at && meta.ends_at <= meta.starts_at) return 'End time must be after start time.'
     return null
   }
 
   const save = async (publish) => {
-    const p = problems()
+    const p = problems(publish)
     if (p) { toast.error(p); return }
-    if (publish && !(await confirm({ title: 'Publish assessment?', description: meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Interns will be able to scan answers once it starts. Questions cannot be edited after publishing.', confirmLabel: 'Publish' }))) return
+    if (publish && !(await confirm({ title: 'Publish assessment?', description: kind === 'mobile' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, the exam opens for the people you chose${settings.auto_open ? ' (those signed in are taken to it)' : ''}. Each person has ${settings.duration_min} minutes. Questions cannot be edited after publishing.` : meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Participants will be able to scan answers once it starts. Questions cannot be edited after publishing.', confirmLabel: 'Publish' }))) return
     setSaving(publish ? 'publish' : 'save')
-    const creation_mode = questions.some((q) => q.source === 'ai_generated') ? 'ai_generated' : questions.some((q) => q.source === 'ai_assisted') ? 'ai_assisted' : 'manual'
-    const body = { ...meta, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
-      questions: questions.map(({ meta: _m, ...q }) => ({ ...q, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, text: q.text.trim(), explanation: q.explanation?.trim() || null, options: q.options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })) })) }
+    const creation_mode = questions.some((q) => q.source?.startsWith('pdf_')) ? 'pdf' : questions.some((q) => q.source === 'ai_generated') ? 'ai_generated' : questions.some((q) => q.source === 'ai_assisted') ? 'ai_assisted' : 'manual'
+    const body = { ...meta, mode: kind, exam_settings: settings, audience, delivery: kind === 'mobile' ? 'self_paced' : meta.delivery, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
+      questions: questions.map(({ meta: _m, evidence: _e, difficulty: _d, kind: _k, ...q }) => ({ ...q, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, text: q.text.trim(), explanation: q.explanation?.trim() || null, options: q.options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })) })) }
     try {
       const a = id ? await api(`/api/assessments/${id}`, { method: 'PUT', body }) : await api('/api/assessments', { method: 'POST', body })
       if (publish) await api(`/api/assessments/${a.id}/publish`, { method: 'POST' })
       toast.success(publish ? 'Assessment published' : 'Draft saved')
-      navigate(publish ? `/assessments/${a.id}` : `/assessments/${a.id}/edit`, { replace: true })
+      navigate(publish ? `/assessments/${a.id}${kind === 'mobile' && !meta.starts_at ? '/monitor' : ''}` : `/assessments/${a.id}/edit`, { replace: true })
     } catch (e) { toast.error(e.message) } finally { setSaving(null) }
   }
 
@@ -84,24 +104,33 @@ export default function AssessmentEditor() {
 
       <div className="grid gap-4 xl:grid-cols-[1fr_400px]">
         <div className="space-y-4">
+          <Card><CardBody><ModePicker value={kind} onChange={changeKind} /></CardBody></Card>
           <Card>
             <CardHeader title="Details" icon={ListChecks} />
             <CardBody className="grid gap-4 sm:grid-cols-2">
               <Field label="Title" required className="sm:col-span-2">{(i) => <Input id={i} value={meta.title} onChange={(e) => setMeta({ ...meta, title: e.target.value })} placeholder="Python Fundamentals Quiz" />}</Field>
               <Field label="Topic">{(i) => <Input id={i} value={meta.topic} onChange={(e) => setMeta({ ...meta, topic: e.target.value })} placeholder="Python Programming" />}</Field>
-              <Field label="Difficulty">{(i) => <Select id={i} value={meta.difficulty} onChange={(e) => setMeta({ ...meta, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></Select>}</Field>
+              <Field label="Difficulty">{(i) => <Select id={i} value={meta.difficulty} onChange={(e) => setMeta({ ...meta, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed</option></Select>}</Field>
               <Field label="Starts (IST)" hint="Leave blank to start on publish">{(i) => <Input id={i} type="datetime-local" value={meta.starts_at} onChange={(e) => setMeta({ ...meta, starts_at: e.target.value })} />}</Field>
               <Field label="Ends (IST)" hint="Leave blank to close manually">{(i) => <Input id={i} type="datetime-local" value={meta.ends_at} onChange={(e) => setMeta({ ...meta, ends_at: e.target.value })} />}</Field>
-              <Field label="Delivery" hint={{ timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[meta.delivery]}>{(i) => <Select id={i} value={meta.delivery} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>
-              <Field label="Timer for every question" hint="Each question can still have its own duration below.">{() => (
+              {kind === 'qr' && <Field label="Delivery" hint={{ timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[meta.delivery]}>{(i) => <Select id={i} value={meta.delivery} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>}
+              {kind === 'qr' && <Field label="Timer for every question" hint="Each question can still have its own duration below.">{() => (
                 <div className="flex items-center gap-2">
                   <DurationButton size="md" value={lastSeconds} title="Timer for every question" tooltip="Set the same countdown for every question" onChange={applyAll} disabled={!questions.length} />
                   <span className="text-[12.5px] text-muted">{questions.length ? `${new Set(questions.map((q) => q.time_limit_s)).size === 1 ? 'Same for all' : 'Custom per question'} · total ${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))}` : 'Add questions first'}</span>
-                </div>)}</Field>
+                </div>)}</Field>}
               <Field label="Description" className="sm:col-span-2">{(i) => <Textarea id={i} rows={2} value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} />}</Field>
             </CardBody>
           </Card>
 
+          <Card><CardHeader title="Participants" icon={Users} description="Only these people are notified and can take part" /><CardBody><AudiencePicker value={audience} onChange={setAudience} /></CardBody></Card>
+          <ExamSettings mode={kind} value={settings} onChange={setSettings} />
+
+          {questions.some(unverified) && (
+            <Callout tone="amber" icon={ShieldCheck} title={`${questions.filter(unverified).length} answer${questions.filter(unverified).length === 1 ? '' : 's'} to verify before publishing`}>
+              These answers were suggested by AI or are missing because the paper had no answer key. Choose the correct option, or press “Answer is correct”.
+              <span className="mt-2 flex gap-2"><Button size="sm" variant="secondary" onClick={() => setOnlyOpen(!onlyOpen)}>{onlyOpen ? 'Show all questions' : 'Show only these'}</Button></span>
+            </Callout>)}
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold">Questions <span className="text-muted">({questions.length})</span></h2>
             <Button variant="secondary" size="sm" icon={Plus} onClick={() => setQuestions([...questions, blankQ(4, lastSeconds)])}>Blank question</Button>
@@ -110,11 +139,11 @@ export default function AssessmentEditor() {
             <Card><EmptyState icon={FilePlus2} title="No questions yet" description="Use the AI panel to draft questions, or add a blank question and write it yourself." /></Card>
           ) : (
             <AnimatePresence initial={false}>
-              {questions.map((q, i) => (
-                <motion.div key={i} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }}>
-                  <QuestionCard index={i} q={q} total={questions.length} onChange={(v) => updateQ(i, v)} onApplyAll={applyAll} onDelete={() => setQuestions(questions.filter((_, j) => j !== i))} onMove={(d) => move(i, d)} />
+              {questions.map((q, i) => (onlyOpen && questions.some(unverified) && !unverified(q) ? null : (
+                <motion.div key={i} layout={questions.length <= 30} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }}>
+                  <QuestionCard mobile={kind === 'mobile'} index={i} q={q} total={questions.length} onChange={(v) => updateQ(i, v)} onApplyAll={applyAll} onDelete={() => setQuestions(questions.filter((_, j) => j !== i))} onMove={(d) => move(i, d)} />
                 </motion.div>
-              ))}
+              )))}
             </AnimatePresence>
           )}
         </div>
@@ -124,8 +153,12 @@ export default function AssessmentEditor() {
             <CardHeader title="AI question studio" description="Drafts are added to the list for your review" icon={Sparkles} />
             <CardBody className="space-y-4">
               {aiStatus.data && !aiStatus.data.configured && <Callout tone="amber" icon={Bot} title="AI unavailable">{aiStatus.data.hint} Manual question creation still works.</Callout>}
-              <Tabs value={mode} onChange={setMode} className="w-full [&>button]:flex-1" items={[{ value: 'assist', label: 'A · Assisted' }, { value: 'generate', label: 'B · Generate' }]} />
-              {mode === 'assist' ? <AssistPanel difficulty={meta.difficulty} defaultSeconds={lastSeconds} onAdd={(q) => setQuestions((qs) => [...qs, withTimer(q, lastSeconds)])} /> : <GeneratePanel meta={meta} existing={questions.map((q) => q.text)} onGenerated={(r) => {
+              <Tabs value={mode} onChange={setMode} className="w-full [&>button]:flex-1" items={[{ value: 'assist', label: 'A · Assisted' }, { value: 'generate', label: 'B · Generate' }, { value: 'pdf', label: 'C · PDF' }]} />
+              {mode === 'pdf' && <PdfPanel difficulty={meta.difficulty} existing={questions.map((q) => q.text)} onQuestions={(r, from) => {
+                setQuestions((qs) => [...qs, ...r.questions.map((q) => withTimer(q, lastSeconds))].slice(0, 100))
+                setMeta((m) => ({ ...m, title: m.title || (from === 'study' ? r.title : ''), difficulty: from === 'study' ? r.difficulty : m.difficulty }))
+              }} />}
+              {mode === 'assist' ? <AssistPanel difficulty={meta.difficulty} defaultSeconds={lastSeconds} onAdd={(q) => setQuestions((qs) => [...qs, withTimer(q, lastSeconds)])} /> : mode === 'generate' && <GeneratePanel meta={meta} existing={questions.map((q) => q.text)} onGenerated={(r) => {
                 setQuestions((qs) => [...qs, ...r.questions.map((q) => withTimer(q, lastSeconds))])
                 setMeta((m) => ({ ...m, title: m.title || r.title, topic: m.topic || r.topic, difficulty: r.difficulty }))
               }} />}
@@ -138,17 +171,21 @@ export default function AssessmentEditor() {
   )
 }
 
-function QuestionCard({ index, q, total, onChange, onDelete, onMove, onApplyAll }) {
+function QuestionCard({ mobile, index, q, total, onChange, onDelete, onMove, onApplyAll }) {
   const dups = duplicateIndexes(q.options)
-  const setOpt = (j, patch) => onChange({ ...q, options: q.options.map((o, k) => (k === j ? { ...o, ...patch } : patch.is_correct ? { ...o, is_correct: false } : o)) })
+  const check = { ai_unverified: ['amber', 'AI answer: verify'], missing: ['red', 'No answer yet'], key: ['green', 'Answer from key'], verified: ['green', 'Verified'] }[q.answer_check]
+  // Choosing the correct option is the trainer's verification.
+  const setOpt = (j, patch) => onChange({ ...q, ...(patch.is_correct && q.answer_check ? { answer_check: 'verified' } : {}), options: q.options.map((o, k) => (k === j ? { ...o, ...patch } : patch.is_correct ? { ...o, is_correct: false } : o)) })
   return (
     <Card className="mb-3">
       <CardBody className="space-y-3">
         <div className="flex items-center gap-2">
           <span className="grid size-7 place-items-center rounded-lg bg-navy-900 text-xs font-semibold text-white dark:bg-brand-600">{index + 1}</span>
           <Badge tone={SRC[q.source]?.tone}>{SRC[q.source]?.label}</Badge>
+          {check && <Badge tone={check[0]}>{check[1]}</Badge>}
+          {q.answer_check === 'ai_unverified' && <Button size="sm" variant="secondary" icon={CheckCircle2} onClick={() => onChange({ ...q, answer_check: 'verified' })}>Answer is correct</Button>}
           <div className="ml-auto flex items-center gap-1">
-            <DurationButton value={q.time_limit_s || DEFAULT_SECONDS} title={`Question ${index + 1} timer`} onChange={(v) => onChange({ ...q, time_limit_s: v })} onApplyAll={onApplyAll} />
+            {!mobile && <DurationButton value={q.time_limit_s || DEFAULT_SECONDS} title={`Question ${index + 1} timer`} onChange={(v) => onChange({ ...q, time_limit_s: v })} onApplyAll={onApplyAll} />}
             <Button variant="ghost" size="icon-sm" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up"><ArrowUp className="size-4" /></Button>
             <Button variant="ghost" size="icon-sm" disabled={index === total - 1} onClick={() => onMove(1)} aria-label="Move down"><ArrowDown className="size-4" /></Button>
             <Button variant="danger-ghost" size="icon-sm" onClick={onDelete} aria-label="Delete question"><Trash2 className="size-4" /></Button>
@@ -169,7 +206,8 @@ function QuestionCard({ index, q, total, onChange, onDelete, onMove, onApplyAll 
           {dups.size > 0 && <p className="flex items-center gap-1.5 text-[12.5px] text-rose-600 dark:text-rose-400"><AlertTriangle className="size-3.5" />Two options are the same answer — make each option different.</p>}
           {q.options.length < 10 && <Button variant="ghost" size="sm" icon={Plus} onClick={() => onChange({ ...q, options: [...q.options, { text: '', is_correct: false }] })}>Add option</Button>}
         </div>
-        <Input value={q.explanation || ''} onChange={(e) => onChange({ ...q, explanation: e.target.value })} placeholder="Explanation shown to interns after results are released (optional)" />
+        {q.evidence && <p className="rounded-lg bg-subtle px-3 py-2 text-[12.5px] text-muted"><b>From the PDF:</b> “{q.evidence}”</p>}
+        <Input value={q.explanation || ''} onChange={(e) => onChange({ ...q, explanation: e.target.value })} placeholder="Explanation shown after results are released (optional)" />
       </CardBody>
     </Card>
   )

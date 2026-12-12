@@ -628,3 +628,23 @@ message instead.
 - Measure before optimising: Server-Timing found the 15 s dashboard.
 - Design for unreliable external services with fallbacks and honest messages.
 - Never claim a test that was not actually run.
+
+**126. Can the system tell that someone opened ChatGPT?**
+No. The browser reports only that the exam page was hidden or left. It cannot tell another tab from another app, a
+call or a locked screen, so the reports never claim more than that.
+
+**127. How do you avoid counting one switch twice?**
+Each absence gets one id on the phone, however many events the browser fires. The phone repeats the report until the
+server confirms it, and a unique rule on the attempt and id ignores the repeats.
+
+**128. What happens when a participant refreshes or uses a second phone?**
+The database allows one attempt per person, so the same attempt continues with the same order, clock and answers. The
+newest tab takes over and the older one is blocked.
+
+**129. Where are the time limit and the switch limit enforced?**
+On the server. The deadline is stored with the attempt, late answers are refused, and the limit locks the attempt in
+the same transaction that records the switch.
+
+**130. Why WebSockets and polling together?**
+The WebSocket makes updates immediate. Polling makes them certain: a sleeping phone or a server restart can lose a
+message, so the screens also reload regularly.

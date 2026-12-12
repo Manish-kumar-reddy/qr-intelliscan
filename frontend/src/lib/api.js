@@ -26,6 +26,9 @@ export class ApiError extends Error {
 /** Absolute URL for API-served assets such as QR images and uploads. */
 export const assetUrl = (path) => (path ? (/^https?:/.test(path) ? path : BASE + path) : null)
 
+/** Origin of the API: the page's own origin, or the separate API host of the cloud build. */
+export const apiOrigin = () => BASE || window.location.origin
+
 /** Random id sent as X-Request-ID so a user's error, the server log and the incident can be matched. */
 export function newRequestId() {
   const a = new Uint8Array(8)
@@ -63,7 +66,8 @@ async function handle(res, rid) {
 const RETRY_STATUS = new Set([502, 503, 504])
 const RETRY_DELAYS = [400, 1200]                 // bounded: at most 2 retries, growing delay + jitter
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const SILENT = ['/api/support/client-errors']   // never report the reporter
+// Never report the reporter. An exam keeps working offline and says so itself, so its calls are not incidents.
+const SILENT = ['/api/support/client-errors', '/api/exam/']
 
 // Cold starts: a free cloud instance sleeps when idle and needs up to a minute to wake. Requests slower than
 // SLOW_MS raise a 'qris:waking' event so the UI can say so (see WakeNotice) instead of looking frozen.

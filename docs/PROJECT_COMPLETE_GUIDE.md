@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 362 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 467 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -216,6 +216,17 @@ statements to 5.
   no-show cancellation and no checkout.
 - **Digital authorisation only:** no door is unlocked, nothing physical is simulated, and a scan is not proof of
   occupancy. See README, "Meeting-room entry tickets".
+
+### Secure mobile assessments and live monitoring (December 2026)
+- A second assessment mode: employees and interns take the whole exam on their phones, with autosave, a server clock
+  and one attempt.
+- Questions from a PDF: written from study material, or copied from an existing paper with its answer key.
+- Assigned people who are signed in are taken to the exam or the scanner when the trainer starts.
+- Page switches are recorded once each, with configurable warnings, limits and automatic locking.
+- A live dashboard with warnings, individual termination, disqualification and restoration.
+- PDF, Excel and CSV reports with original and official marks.
+
+Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 
 ## 5. Running it locally
 

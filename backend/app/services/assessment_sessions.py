@@ -18,13 +18,15 @@ import math
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
-from ..models import AnswerOption, Assessment, Question, RescanGrant, InternProfile, Submission, User
+from ..models import AnswerOption, Assessment, Question, Employee, RescanGrant, InternProfile, Submission, User
 from ..utils import iso_utc, now_utc
 
-AUDIENCE_MODES = ("all", "batches", "programs", "interns")
+# "all" (stored as NULL) = every active intern. The other modes can include employees.
+AUDIENCE_MODES = ("all", "batches", "programs", "interns", "everyone", "employees", "departments", "people")
+PARTICIPANT_ROLES = ("intern", "employee")
 WINDOW_DEFAULT_S = 120
 WINDOW_MAX_S = 3600
 
@@ -35,7 +37,9 @@ def normalise_audience(mode: str, values: list) -> dict | None:
         return None
     if mode not in AUDIENCE_MODES:
         raise HTTPException(422, "Unknown participant selection.")
-    if mode == "interns":
+    if mode in ("everyone", "employees"):
+        return {"mode": mode, "values": []}
+    if mode in ("interns", "people"):
         clean = sorted({int(v) for v in values if str(v).strip().lstrip("-").isdigit()})
     else:
         clean = sorted({" ".join(str(v).split()) for v in values if str(v).strip()})
@@ -50,6 +54,14 @@ def participant_ids(db: Session, a: Assessment) -> set[int] | None:
     if not aud or aud.get("mode") in (None, "all"):
         return None
     mode, values = aud.get("mode"), aud.get("values") or []
+    if mode in ("everyone", "employees", "departments", "people"):
+        roles = PARTICIPANT_ROLES if mode in ("everyone", "people") else ("employee",)
+        stmt = select(User.id).where(User.role.in_(roles), User.is_active.is_(True))
+        if mode == "people":
+            stmt = stmt.where(User.id.in_([int(v) for v in values] or [-1]))
+        elif mode == "departments":
+            stmt = stmt.join(Employee, Employee.user_id == User.id).where(Employee.department.in_(values or [""]))
+        return set(db.scalars(stmt))
     stmt = select(User.id).where(User.role == "intern", User.is_active.is_(True))
     if mode == "interns":
         stmt = stmt.where(User.id.in_([int(v) for v in values] or [-1]))
@@ -69,9 +81,20 @@ def participant_count(db: Session, a: Assessment) -> int:
     return db.scalar(select(func.count(User.id)).where(User.role == "intern", User.is_active.is_(True))) or 0
 
 
+def assigned_ids(db: Session, a: Assessment) -> set[int]:
+    ids = participant_ids(db, a)
+    if ids is None:
+        ids = set(db.scalars(select(User.id).where(User.role == "intern", User.is_active.is_(True))))
+    return ids
+
+
+def correct_case():
+    return case((Submission.is_correct.is_(True), 1), else_=0)
+
+
 def is_participant(db: Session, a: Assessment, user: User) -> bool:
     ids = participant_ids(db, a)
-    return ids is None or user.id in ids
+    return user.role == "intern" if ids is None else user.id in ids
 
 
 def assert_participant(db: Session, a: Assessment, user: User) -> None:
@@ -89,6 +112,15 @@ def audience_summary(a: Assessment) -> str:
     n = len(aud.get("values") or [])
     if aud["mode"] == "interns":
         return f"{n} selected intern{'s' if n != 1 else ''}"
+    if aud["mode"] == "everyone":
+        return "All employees and interns"
+    if aud["mode"] == "employees":
+        return "All employees"
+    if aud["mode"] == "people":
+        return f"{n} selected {'people' if n != 1 else 'person'}"
+    if aud["mode"] == "departments":
+        vals = aud.get("values") or []
+        return f"Department{'s' if n != 1 else ''}: " + ", ".join(vals[:3]) + (f" +{n - 3} more" if n > 3 else "")
     label = "Class" if aud["mode"] == "batches" else "Programme"
     vals = aud.get("values") or []
     return f"{label}{'es' if aud['mode'] == 'batches' and n != 1 else 's' if n != 1 else ''}: " + ", ".join(vals[:3]) + \
@@ -117,7 +149,8 @@ def copy_assessment(db: Session, src: Assessment, user: User, *, as_session: boo
     a = Assessment(title=title or src.title, description=src.description, topic=src.topic,
                    difficulty=src.difficulty, creation_mode=src.creation_mode,
                    delivery=delivery or src.delivery, created_by=user.id, starts_at=starts_at, ends_at=ends_at,
-                   session_label=label, audience=audience)
+                   session_label=label, audience=audience, mode=src.mode or "qr",
+                   exam_settings=src.exam_settings)
     if as_session:
         key = series_key(src)
         if src.series_id is None:
@@ -127,7 +160,7 @@ def copy_assessment(db: Session, src: Assessment, user: User, *, as_session: boo
             (Assessment.series_id == key) | (Assessment.id == key))) or 1) + 1
     for q in src.questions:
         nq = Question(position=q.position, text=q.text, explanation=q.explanation, source=q.source,
-                      time_limit_s=q.time_limit_s)
+                      time_limit_s=q.time_limit_s, answer_check=q.answer_check)
         nq.options = [AnswerOption(position=o.position, text=o.text, is_correct=o.is_correct) for o in q.options]
         a.questions.append(nq)
     if publish:

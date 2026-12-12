@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { AppProviders, useAuth, useTheme } from './lib/auth'
+import { LiveProvider } from './lib/live'
 import { ConfirmProvider } from './components/ui/dialog'
 import { Spinner } from './components/ui/primitives'
 import { BrandLogo } from './components/Brand'
@@ -19,6 +20,8 @@ const AssessmentEditor = lazy(() => import('./pages/AssessmentEditor'))
 const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'))
 const LiveSession = lazy(() => import('./pages/LiveSession'))
 const Rescans = lazy(() => import('./pages/Rescans'))
+const Exam = lazy(() => import('./pages/Exam'))
+const Monitor = lazy(() => import('./pages/Monitor'))
 const InternAssessment = lazy(() => import('./pages/InternAssessment'))
 const ScanAnswer = lazy(() => import('./pages/ScanAnswer'))
 const Rooms = lazy(() => import('./pages/Rooms'))
@@ -96,6 +99,7 @@ export default function App() {
           <Themed />
           <Suspense fallback={<FullPageLoader />}>
             <LegacyRedirect>
+              <LiveProvider>
               <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/e/:token" element={<PublicProfile />} />
@@ -104,6 +108,8 @@ export default function App() {
                 <Route path="/activate" element={<Activate />} />
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+                {/* Full page without the menu: nothing to tap by accident during an exam */}
+                <Route path="/assessments/:id/exam" element={<RequireAuth roles={['employee', 'intern']}><Exam /></RequireAuth>} />
                 <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                   <Route index element={<Dashboard />} />
                   <Route path="company" element={<RequireAuth roles={['admin']}><Company /></RequireAuth>} />
@@ -112,15 +118,16 @@ export default function App() {
                   <Route path="attendance" element={<RequireAuth roles={['admin', 'employee', 'intern']}><Attendance /></RequireAuth>} />
                   <Route path="intern-attendance" element={<RequireAuth roles={['admin', 'trainer']}><InternAttendance /></RequireAuth>} />
                   <Route path="interns" element={<RequireAuth roles={['admin']}><Interns /></RequireAuth>} />
-                  <Route path="results" element={<RequireAuth roles={['intern']}><AssessmentResults /></RequireAuth>} />
-                  <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'intern']}><Assessments /></RequireAuth>} />
+                  <Route path="results" element={<RequireAuth roles={['intern', 'employee']}><AssessmentResults /></RequireAuth>} />
+                  <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'intern', 'employee']}><Assessments /></RequireAuth>} />
                   <Route path="assessments/rescans" element={<RequireAuth roles={['admin', 'trainer']}><Rescans /></RequireAuth>} />
                   <Route path="assessments/new" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
                   <Route path="assessments/:id/edit" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
                   <Route path="assessments/:id/live" element={<RequireAuth roles={['admin', 'trainer']}><LiveSession /></RequireAuth>} />
-                  <Route path="assessments/:id" element={<RoleSwitch map={{ intern: InternAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
-                  <Route path="scan" element={<RequireAuth roles={['intern']}><ScanAnswer /></RequireAuth>} />
-                  <Route path="a/:token" element={<RequireAuth roles={['intern']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="assessments/:id/monitor" element={<RequireAuth roles={['admin', 'trainer']}><Monitor /></RequireAuth>} />
+                  <Route path="assessments/:id" element={<RoleSwitch map={{ intern: InternAssessment, employee: InternAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
+                  <Route path="scan" element={<RequireAuth roles={['intern', 'employee']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="a/:token" element={<RequireAuth roles={['intern', 'employee']}><ScanAnswer /></RequireAuth>} />
                   <Route path="rooms" element={<Rooms />} />
                   <Route path="bookings" element={<RequireAuth roles={['admin', 'trainer']}><MyBookings /></RequireAuth>} />
                   <Route path="rooms/:id" element={<RoomDetail />} />
@@ -141,6 +148,7 @@ export default function App() {
                   <Route path="*" element={<EmptyState title="Page not found" description="The page you are looking for doesn't exist." />} />
                 </Route>
               </Routes>
+              </LiveProvider>
             </LegacyRedirect>
           </Suspense>
         </BrowserRouter>

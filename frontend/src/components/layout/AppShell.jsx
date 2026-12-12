@@ -7,6 +7,7 @@ import {
   GraduationCap, Headset, HeartPulse, LayoutDashboard, LifeBuoy, LogOut, Menu, Moon, QrCode, ScanLine, Settings, Sun, Trophy,
   UserCheck, UserCog, Users, X, DoorClosed,
 } from 'lucide-react'
+import { useLive } from '../../lib/live'
 import { useAuth, useConfig, useTheme } from '../../lib/auth'
 import { cn, roleLabel } from '../../lib/utils'
 import { Avatar, Badge, Button } from '../ui/primitives'
@@ -47,6 +48,8 @@ export const NAV = {
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
     { to: '/profile', label: 'My ID Card', icon: IdCard },
+    { to: '/assessments', label: 'Assessments', icon: ClipboardList },
+    { to: '/results', label: 'Assessment Results', icon: Trophy },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/qr-tools', label: 'QR Tools', icon: QrCode },
     { to: '/account', label: 'Account', icon: UserCog },
@@ -137,6 +140,26 @@ function UserMenu({ collapsed }) {
   )
 }
 
+/** Assessments running for this person: the way back in after closing or leaving the page that opened by itself. */
+function RunningNow() {
+  const { active } = useLive()
+  const navigate = useNavigate()
+  const { pathname, search } = useLocation()
+  const items = active.filter((a) => a.path !== pathname + search && pathname !== `/assessments/${a.id}` && pathname !== '/scan')
+  if (!items.length) return null
+  return (
+    <div className="mb-4 space-y-2" data-testid="running-now">
+      {items.map((a) => (
+        <div key={a.id} className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 dark:border-brand-400/20 dark:bg-brand-500/10">
+          <span className="size-2 shrink-0 animate-pulse rounded-full bg-rose-500" />
+          <p className="min-w-0 flex-1 truncate text-[13.5px] font-medium">“{a.title}” is live now</p>
+          <Button size="sm" onClick={() => navigate(a.path)}>{a.mode === 'mobile' ? 'Open exam' : 'Open scanner'}</Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 export function AppShell() {
   const { user } = useAuth()
   const config = useConfig()
@@ -208,6 +231,7 @@ export function AppShell() {
         </header>
         <main ref={mainRef} className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <motion.div key={location.pathname} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+            <RunningNow />
             <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
           </motion.div>
         </main>

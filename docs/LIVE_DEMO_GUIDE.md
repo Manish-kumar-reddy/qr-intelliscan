@@ -128,13 +128,24 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
    session.
 3. Open **Sessions** to see the history, with a CSV per session.
 
+### 4.7b Secure mobile exam with live monitoring (two phones)
+1. New assessment → **Secure mobile assessment** → panel **C · PDF** → *Question paper* → upload a short paper with an
+   answer key. Show the imported questions and the verification badges.
+2. Choose the demo employee and demo intern, keep *Hybrid, limit 3*, and publish. The exam opens on both phones.
+3. On one phone, switch to another app and return. Show the warning on the phone and the yellow row on the dashboard.
+4. End the other attempt with a reason. Only that phone locks.
+5. Open the person, show the history, disqualify and restore, then download the PDF report.
+6. Say clearly: the system records that the page was left, not what was opened.
+
+Device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md), section 6.
+
 ### 4.8 Results
 - **Release results**: interns now see their score. Rescan requests can no longer be made.
 
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.
 - Quote the measured numbers:
-  - 362 automated tests pass on both SQLite and PostgreSQL;
+  - 467 automated tests pass on both SQLite and PostgreSQL;
   - the admin dashboard went from 15.7 s to about 1.2–1.7 s.
 - State the limitations honestly: free-tier cold start; Gemini overload is outside our control; camera behaviour
   varies by phone.

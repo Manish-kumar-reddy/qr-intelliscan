@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import case, func, select
@@ -17,18 +17,22 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import SessionLocal, get_db
-from ..models import AnswerOption, Assessment, Question, RescanGrant, Submission, User
+from ..models import AnswerOption, Assessment, AssessmentAttempt, Question, RescanGrant, Submission, User
 from ..security import get_current_user, require_roles, require_staff_trainer
 from ..services import assessment_sessions as sess
+from ..services import attempts as att_svc
 from ..services import distractors as dx
+from ..services import exam_settings as xs
 from ..services import question_gen as qgen
 from ..services.ai import AIError, ai_status, generate_structured
 from ..services.distractors import answer_key
+from ..services.realtime import after_commit, hub
+from ..services.realtime import commit as commit_push
 from ..utils import audit, extract_token, iso_ms, iso_utc, now_utc, parse_to_utc, qr_url, to_local
 
 router = APIRouter(prefix="/api/assessments", tags=["Assessments"])
 log = logging.getLogger("qr_intelliscan.assessments")
-require_intern = require_roles("intern")
+require_participant = require_roles(*sess.PARTICIPANT_ROLES)
 
 
 # --------------------------------------------------------------------------- schemas
@@ -47,13 +51,16 @@ class OptionIn(BaseModel):
 class QuestionIn(BaseModel):
     text: str = Field(..., min_length=1, max_length=2000)
     explanation: str | None = Field(None, max_length=2000)
-    source: Literal["manual", "ai_assisted", "ai_generated"] = "manual"
+    source: Literal["manual", "ai_assisted", "ai_generated", "pdf_generated", "pdf_import"] = "manual"
     options: list[OptionIn] = Field(..., min_length=2, max_length=10)
     time_limit_s: int = Field(30, ge=1, le=5999, description="Live countdown in seconds (any value 1-5999)")
+    answer_check: Literal["key", "ai_unverified", "missing", "verified"] | None = None
 
     @model_validator(mode="after")
     def _check(self):
-        if sum(o.is_correct for o in self.options) != 1:
+        marked = sum(o.is_correct for o in self.options)
+        # An imported question without a known answer may be saved in a draft, but never published.
+        if marked != 1 and not (marked == 0 and self.answer_check == "missing"):
             raise ValueError("Each question must have exactly one correct option.")
         if not self.text.strip() or any(not o.text.strip() for o in self.options):
             raise ValueError("Question text and answer options must not be blank.")
@@ -67,8 +74,11 @@ class AssessmentIn(BaseModel):
     title: str = Field(..., min_length=3, max_length=200)
     description: str | None = Field(None, max_length=2000)
     topic: str | None = Field(None, max_length=160)
-    difficulty: Literal["easy", "medium", "hard"] | None = None
-    creation_mode: Literal["manual", "ai_assisted", "ai_generated"] = "manual"
+    difficulty: Literal["easy", "medium", "hard", "mixed"] | None = None
+    creation_mode: Literal["manual", "ai_assisted", "ai_generated", "pdf"] = "manual"
+    mode: Literal["qr", "mobile"] | None = None            # omitted = QR (create) / unchanged (update)
+    exam_settings: xs.ExamSettingsIn | None = None
+    audience: dict | None = None                           # {"mode": ..., "values": [...]}; omitted = unchanged
     delivery: Literal["self_paced", "live", "timed"] = "self_paced"
     starts_at: str | None = None
     ends_at: str | None = None
@@ -254,6 +264,39 @@ def _sync(db: Session, a: Assessment, at: datetime | None = None) -> None:
         db.commit()
 
 
+# --------------------------------------------------------------------------- telling participants it has started
+def has_begun(a: Assessment, at: datetime) -> bool:
+    """A trainer-paced session begins with its first question; every other kind as soon as it is open."""
+    return state_of(a, at) == "active" and (a.delivery != "live" or any(q.opened_at for q in a.questions))
+
+
+def active_out(a: Assessment) -> dict:
+    mode = a.mode or "qr"
+    return {"id": a.id, "title": a.title, "mode": mode, "session_label": a.session_label,
+            "path": f"/assessments/{a.id}/exam" if mode == "mobile" else f"/scan?assessment={a.id}",
+            "auto_open": xs.of(a)["auto_open"], "started_at": iso_utc(a.announced_at),
+            "created_by": a.creator.full_name if a.creator else None}
+
+
+def call_participants(db: Session, a: Assessment, *, again: bool = False) -> int:
+    """Push "assessment started" to the assigned people who are signed in and have not finished."""
+    done = set(db.scalars(select(AssessmentAttempt.user_id).where(AssessmentAttempt.assessment_id == a.id,
+                                                                  AssessmentAttempt.status != "in_progress")))
+    ids = sess.assigned_ids(db, a) - done
+    msg = {"type": "assessment_started", "again": again, "assessment": active_out(a)}
+    after_commit(db, lambda: hub.to_users(ids, msg))
+    return len(ids & hub.online())
+
+
+def announce(db: Session, a: Assessment, at: datetime) -> bool:
+    """Announce a start exactly once. Assessments without exam settings (created earlier) are never announced."""
+    if a.announced_at is not None or not a.exam_settings or not has_begun(a, at):
+        return False
+    a.announced_at = at
+    call_participants(db, a)
+    return True
+
+
 _NEXT_DUE: dict[str, datetime | None] = {"at": None}
 
 
@@ -261,8 +304,15 @@ def advance_due(db: Session, at: datetime | None = None) -> int:
     """Background ticker body: advance every running timed assessment. Returns how many changed.
     Also notes the next instant something is due (a start or a question closing) for the ticker's sleep."""
     at = at or now_utc()
-    changed = 0
-    soonest: datetime | None = None
+    changed = att_svc.expire_due(db, at)
+    soonest: datetime | None = att_svc.next_deadline(db)
+    for a in db.scalars(select(Assessment).options(selectinload(Assessment.questions))
+                        .where(Assessment.status == "published", Assessment.announced_at.is_(None),
+                               Assessment.delivery != "live")):
+        if a.exam_settings:
+            changed += announce(db, a, at)
+            if a.starts_at and a.starts_at > at and (soonest is None or a.starts_at < soonest):
+                soonest = a.starts_at
     for a in db.scalars(select(Assessment).options(selectinload(Assessment.questions))
                         .where(Assessment.delivery.in_(TIMED_MODES), Assessment.status == "published")):
         changed += advance(a, at)
@@ -274,7 +324,7 @@ def advance_due(db: Session, at: datetime | None = None) -> int:
         if due and (soonest is None or due < soonest):
             soonest = due
     if changed:
-        db.commit()
+        commit_push(db)
     _NEXT_DUE["at"] = soonest
     return changed
 
@@ -323,7 +373,9 @@ def actions_for(a: Assessment, at: datetime | None = None) -> list[str]:
     if a.status == "draft":
         acts += ["edit", "publish"]
     elif st in ("scheduled", "active"):
-        if a.delivery == "timed":
+        if a.mode == "mobile":
+            acts.append("monitor")
+        elif a.delivery == "timed":
             acts.append("open_live")
         elif not started:
             acts.append("run_live")
@@ -333,7 +385,7 @@ def actions_for(a: Assessment, at: datetime | None = None) -> list[str]:
     else:
         acts.append("run_again")
     if a.status != "draft":
-        acts += ["results", "sessions"]
+        acts += ["results", "sessions"] + (["monitor"] if a.exam_settings and "monitor" not in acts else [])
     acts.append("duplicate")
     return acts
 
@@ -356,6 +408,7 @@ def summary_out(db: Session, a: Assessment, stats: tuple[int, int, int] | None =
     subs, interns, correct = stats
     at = now_utc()
     return {
+        "mode": a.mode or "qr", "exam_settings": xs.of(a), "monitored": xs.of(a)["security"]["mode"] != "off",
         "series_id": sess.series_key(a), "session_no": a.session_no or 1, "session_label": a.session_label,
         "session_count": session_count, "audience": a.audience, "audience_summary": sess.audience_summary(a),
         "actions": actions_for(a, at), "live_progress": live_progress(a, at),
@@ -373,7 +426,7 @@ def full_out(db: Session, a: Assessment, request: Request) -> dict:
     out = summary_out(db, a)
     out["questions"] = [{
         "id": q.id, "position": q.position, "text": q.text, "explanation": q.explanation, "source": q.source,
-        "time_limit_s": q.time_limit_s, **timing_out(q),
+        "answer_check": q.answer_check, "time_limit_s": q.time_limit_s, **timing_out(q),
         "options": [{"id": o.id, "letter": o.letter, "text": o.text, "is_correct": o.is_correct,
                      "qr_token": o.qr_token, "qr_url": qr_url("a", o.qr_token, request),
                      "qr_image": f"/api/public/qr/a/{o.qr_token}.png"} for o in q.options],
@@ -385,7 +438,7 @@ def _write_questions(a: Assessment, questions: list[QuestionIn]) -> None:
     a.questions.clear()
     for qi, q in enumerate(questions):
         question = Question(position=qi, text=q.text.strip(), explanation=(q.explanation or "").strip() or None,
-                            source=q.source, time_limit_s=q.time_limit_s)
+                            source=q.source, time_limit_s=q.time_limit_s, answer_check=q.answer_check)
         question.options = [AnswerOption(position=oi, text=o.text.strip(), is_correct=o.is_correct)
                             for oi, o in enumerate(q.options)]
         a.questions.append(question)
@@ -403,11 +456,13 @@ def list_assessments(user: User = Depends(get_current_user), db: Session = Depen
         stats = _stats(db, [a.id for a in items])
         counts = Counter(sess.series_key(a) for a in db.scalars(select(Assessment)))
         return [summary_out(db, a, stats.get(a.id, (0, 0, 0)), counts.get(sess.series_key(a), 1)) for a in items]
-    if user.role != "intern":
-        raise HTTPException(403, "Assessments are available to trainers and interns.")
+    if user.role not in sess.PARTICIPANT_ROLES:
+        raise HTTPException(403, "Assessments are available to trainers, employees and interns.")
     out = []
     mine = dict(db.execute(select(Submission.assessment_id, func.count(Submission.id))
                            .where(Submission.intern_id == user.id).group_by(Submission.assessment_id)).all())
+    tries = {x.assessment_id: x for x in db.scalars(select(AssessmentAttempt)
+                                                    .where(AssessmentAttempt.user_id == user.id))}
     for a in db.scalars(select(Assessment).where(Assessment.status != "draft").order_by(Assessment.starts_at.desc())
                         .options(selectinload(Assessment.questions), selectinload(Assessment.creator))):
         if not sess.is_participant(db, a, user):
@@ -417,15 +472,27 @@ def list_assessments(user: User = Depends(get_current_user), db: Session = Depen
             "difficulty": a.difficulty, "state": state_of(a), "starts_at": iso_utc(a.starts_at),
             "ends_at": iso_utc(a.ends_at), "question_count": len(a.questions), "answered": mine.get(a.id, 0),
             "results_released": a.results_released, "created_by": a.creator.full_name if a.creator else None,
-            "session_no": a.session_no or 1, "session_label": a.session_label,
+            "session_no": a.session_no or 1, "session_label": a.session_label, "mode": a.mode or "qr",
+            "duration_min": xs.of(a)["duration_min"] if a.mode == "mobile" else None,
+            "attempt": (lambda t: {"status": t.status, "end_reason": t.end_reason} if t else None)(tries.get(a.id)),
         })
     return out
 
 
+def score_visible(a: Assessment, att: AssessmentAttempt | None) -> bool:
+    """Scores appear after the trainer releases them, or right after a mobile exam when it is configured that way.
+    Correct answers never appear before the release (see my_assessment)."""
+    if a.results_released:
+        return True
+    return bool(a.mode == "mobile" and att is not None and att.status == "submitted"
+                and xs.of(a)["show_score"] == "immediate")
+
+
 @router.get("/my-results", summary="My released assessment results (intern)")
-def my_results(user: User = Depends(require_intern), db: Session = Depends(get_db)):
+def my_results(user: User = Depends(require_participant), db: Session = Depends(get_db)):
     """Scores of every assessment whose results the trainer has released, newest first. Unreleased assessments
     are listed without a score so the intern can see what is still awaiting results."""
+    settle(db)
     rows = db.execute(select(Submission.assessment_id, func.count(Submission.id),
                              func.sum(case((Submission.is_correct.is_(True), 1), else_=0)))
                       .where(Submission.intern_id == user.id).group_by(Submission.assessment_id)).all()
@@ -435,13 +502,36 @@ def my_results(user: User = Depends(require_intern), db: Session = Depends(get_d
                         .options(selectinload(Assessment.questions)).order_by(Assessment.starts_at.desc())):
         answered, correct = mine[a.id]
         total = len(a.questions)
-        released = bool(a.results_released)
-        out.append({"id": a.id, "title": a.title, "topic": a.topic, "session_label": a.session_label,
+        att = att_svc.find(db, a.id, user.id)
+        disqualified = att is not None and att.decision == "disqualified"
+        released = score_visible(a, att) and not disqualified
+        sc = att_svc.score(a, correct, answered) if a.mode == "mobile" else None
+        out.append({"id": a.id, "title": a.title, "topic": a.topic, "mode": a.mode or "qr",
+                    "disqualified": bool(a.results_released and disqualified),
+                    "marks": sc["marks"] if sc and released else None,
+                    "max_marks": sc["max_marks"] if sc and released else None,
+                    "passed": sc["passed"] if sc and released else None, "session_label": a.session_label,
                     "state": state_of(a), "starts_at": iso_utc(a.starts_at), "ends_at": iso_utc(a.ends_at),
                     "question_count": total, "answered": answered, "results_released": released,
                     "score": correct if released else None,
-                    "percentage": round(100 * correct / total, 1) if released and total else None})
+                    "percentage": (sc["percentage"] if sc else round(100 * correct / total, 1))
+                    if released and total else None})
     return out
+
+
+def _apply_mode(a: Assessment, body: AssessmentIn) -> None:
+    if body.mode:
+        a.mode = body.mode
+    if body.exam_settings is not None:
+        a.exam_settings = body.exam_settings.model_dump()
+    if body.audience is not None:
+        values = body.audience.get("values") or []
+        if not isinstance(values, list) or len(values) > 2000:
+            raise HTTPException(422, "Invalid participant list.")
+        a.audience = sess.normalise_audience(str(body.audience.get("mode") or "all"), values)
+    if a.mode == "mobile":
+        a.delivery = "self_paced"                # one overall countdown per person instead of question timers
+        a.exam_settings = a.exam_settings or xs.ExamSettingsIn().model_dump()
 
 
 @router.post("", status_code=201, summary="Create assessment (draft)")
@@ -451,6 +541,7 @@ def create(body: AssessmentIn, request: Request, user: User = Depends(require_st
     a = Assessment(title=body.title.strip(), description=body.description, topic=body.topic,
                    difficulty=body.difficulty, creation_mode=body.creation_mode, delivery=body.delivery,
                    starts_at=s, ends_at=e, created_by=user.id)
+    _apply_mode(a, body)
     _write_questions(a, body.questions)
     db.add(a)
     db.flush()
@@ -477,6 +568,7 @@ def update(aid: int, body: AssessmentIn, request: Request, user: User = Depends(
     a.starts_at, a.ends_at = _times(body.starts_at, body.ends_at)
     for f in ("title", "description", "topic", "difficulty", "creation_mode", "delivery"):
         setattr(a, f, getattr(body, f))
+    _apply_mode(a, body)
     _write_questions(a, body.questions)
     audit(db, user, "assessment.updated", f"Edited assessment “{a.title}”", entity_type="assessment",
           entity_id=a.id, request=request)
@@ -492,6 +584,10 @@ def schedule(aid: int, body: ScheduleIn, request: Request, user: User = Depends(
     a.starts_at, a.ends_at = _times(body.starts_at, body.ends_at)
     if a.status == "closed" and state_of(a) != "ended":
         a.status = "published"
+    if a.mode == "mobile":                        # running attempts follow the new end time
+        for t in db.scalars(select(AssessmentAttempt).where(AssessmentAttempt.assessment_id == a.id,
+                                                            AssessmentAttempt.status == "in_progress")):
+            t.deadline_at = att_svc.deadline(a, t.started_at)
     audit(db, user, "assessment.scheduled", f"Rescheduled “{a.title}”", entity_type="assessment", entity_id=a.id,
           request=request)
     db.commit()
@@ -509,11 +605,15 @@ def publish(aid: int, request: Request, user: User = Depends(require_staff_train
     for q in a.questions:
         if len(q.options) < 2 or sum(o.is_correct for o in q.options) != 1:
             raise HTTPException(422, f"Question {q.position + 1} needs at least two options and one correct answer.")
+        if q.answer_check == "ai_unverified":
+            raise HTTPException(422, f"Question {q.position + 1}: the answer was suggested by AI. Verify it before "
+                                     "publishing.")
     a.status, a.published_at = "published", now_utc()
     advance(a, a.published_at)        # timed delivery: question 1 opens now (or at the scheduled start)
+    announce(db, a, a.published_at)
     audit(db, user, "assessment.published", f"Published “{a.title}”", entity_type="assessment", entity_id=a.id,
           request=request)
-    db.commit()
+    commit_push(db)
     return full_out(db, a, request)
 
 
@@ -528,9 +628,12 @@ def close(aid: int, request: Request, user: User = Depends(require_staff_trainer
     if running:
         running.closes_at = at
     a.status = "closed"
-    audit(db, user, "assessment.closed", f"Closed “{a.title}”", entity_type="assessment", entity_id=a.id,
-          request=request)
-    db.commit()
+    db.flush()
+    ended = att_svc.finish_all(db, a, at, actor=user)       # saved answers are kept and scored
+    audit(db, user, "assessment.closed", f"Closed “{a.title}”" + (f" ({ended} running attempts submitted)" if ended
+                                                                  else ""),
+          entity_type="assessment", entity_id=a.id, request=request)
+    commit_push(db)
     return full_out(db, a, request)
 
 
@@ -541,6 +644,9 @@ def release(aid: int, released: bool, request: Request, user: User = Depends(req
     _can_manage(user, a)
     if a.status == "draft":
         raise HTTPException(409, "Publish the assessment first.")
+    if released and a.mode == "mobile" and state_of(a) != "ended":
+        raise HTTPException(409, "End the assessment before releasing results: the correct answers would become "
+                                 "visible while others are still writing.")
     a.results_released = released
     audit(db, user, "assessment.results_released" if released else "assessment.results_hidden",
           f"{'Released' if released else 'Hid'} results for “{a.title}”", entity_type="assessment", entity_id=a.id,
@@ -562,7 +668,14 @@ def delete(aid: int, request: Request, user: User = Depends(require_staff_traine
 
 
 # --------------------------------------------------------------------------- results
+def settle(db: Session) -> None:
+    """Submit attempts whose time is over before anyone reads results (the ticker does the same in the background)."""
+    if att_svc.expire_due(db, now_utc()):
+        commit_push(db)
+
+
 def _results(db: Session, a: Assessment) -> dict:
+    settle(db)
     subs = list(db.scalars(select(Submission).where(Submission.assessment_id == a.id)
                            .order_by(Submission.submitted_at)))
     by_intern: dict[int, dict] = {}
@@ -583,8 +696,18 @@ def _results(db: Session, a: Assessment) -> dict:
             qs["correct"] += int(s.is_correct)
             qs["distribution"][s.option.letter] += 1
     total_q = len(a.questions) or 1
+    at = now_utc()
+    rows = att_svc.rows(db, a, at, ended=state_of(a, at) == "ended")
+    info = {r["user_id"]: r for r in rows}
+    for uid, r in info.items():                     # took part without answering anything
+        if uid not in by_intern and r["attempt_id"] and r["result"]:
+            by_intern[uid] = {"intern_id": uid, "full_name": r["full_name"], "username": r["username"], "answers": {},
+                              "correct": 0, "answered": 0, "last_submitted_at": None}
     interns = sorted(by_intern.values(), key=lambda x: (-x["correct"], x["full_name"]))
     for st in interns:
+        x = info.get(st["intern_id"], {})
+        st.update({k: x.get(k) for k in ("status", "decision", "decision_reason", "rank", "valid", "switches",
+                                         "end_label", "code", "result")})
         st["score_pct"] = round(100 * st["correct"] / total_q, 1)
         st["accuracy_pct"] = round(100 * st["correct"] / st["answered"], 1) if st["answered"] else None
     questions = []
@@ -597,11 +720,15 @@ def _results(db: Session, a: Assessment) -> dict:
     n = len(subs)
     correct = sum(int(s.is_correct) for s in subs)
     total_interns = sess.participant_count(db, a)
+    valid = [s for s in interns if s.get("decision") != "disqualified"]
+    v_answered = sum(s["answered"] for s in valid)
+    v_correct = sum(s["correct"] for s in valid)
     return {
+        "official": att_svc.official(rows), "totals": att_svc.totals(rows),
         "assessment": summary_out(db, a), "generated_at": iso_utc(now_utc()),
         "total_interns": total_interns, "participants": len(interns), "submissions": n,
-        "correct": correct, "incorrect": n - correct, "accuracy_pct": round(100 * correct / n, 1) if n else None,
-        "average_score_pct": round(sum(s["score_pct"] for s in interns) / len(interns), 1) if interns else None,
+        "correct": correct, "incorrect": n - correct, "accuracy_pct": round(100 * v_correct / v_answered, 1) if v_answered else None,
+        "average_score_pct": round(sum(s["score_pct"] for s in valid) / len(valid), 1) if valid else None,
         "interns": interns, "questions": questions,
         "recent": [{"full_name": s.intern.full_name, "question": s.question_id, "letter": s.option.letter,
                     "is_correct": s.is_correct, "submitted_at": iso_utc(s.submitted_at)} for s in subs[-10:][::-1]],
@@ -624,12 +751,13 @@ def results_csv(aid: int, request: Request, user: User = Depends(require_staff_t
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Intern", "Username", *[f"Q{q.position + 1}" for q in a.questions], "Correct", "Answered",
-                "Score %", "Accuracy %"])
+                "Score %", "Accuracy %", "Official result"])
     for st in r["interns"]:
         w.writerow([st["full_name"], st["username"],
                     *[(lambda x: f"{x['letter']} ({'✓' if x['is_correct'] else '✗'})" if x else "")(
                         st["answers"].get(str(q.id))) for q in a.questions],
-                    st["correct"], st["answered"], st["score_pct"], st["accuracy_pct"]])
+                    st["correct"], st["answered"], st["score_pct"], st["accuracy_pct"],
+                    "Disqualified" if st.get("decision") == "disqualified" else "Valid"])
     audit(db, user, "assessment.exported", f"Exported results of “{a.title}”", entity_type="assessment",
           entity_id=a.id, request=request)
     db.commit()
@@ -695,12 +823,23 @@ def _scan_context(db: Session, payload: str, user: User, at: datetime):
     if a.status == "draft":
         raise HTTPException(404, "This assessment is not available.")
     sess.assert_participant(db, a, user)
+    if a.mode == "mobile":
+        raise HTTPException(409, {"reason": "mobile_mode", "message": f"“{a.title}” is taken on your phone, not by "
+                                  "scanning. Open it from Assessments."})
+    _assert_not_terminated(att_svc.find(db, a.id, user.id))
     existing = db.scalar(select(Submission).where(Submission.intern_id == user.id, Submission.question_id == q.id))
     grant = _usable_grant(db, user, a, q, at)
     if grant is None:
         _assert_open(a, db, q, at)
         _assert_question_accepting(a, q, at)
     return o, q, a, existing, grant
+
+
+def _assert_not_terminated(att: AssessmentAttempt | None) -> None:
+    if att is not None and att.status == "terminated":
+        raise HTTPException(409, {"reason": "terminated", "message": "Your assessment was ended"
+                                  + (f": {att.end_note}" if att.end_note else ".")
+                                  + " No more answers are accepted. Your earlier answers are saved."})
 
 
 def _timing(q: Question, a: Assessment, grant: RescanGrant | None, at: datetime) -> dict | None:
@@ -724,7 +863,7 @@ def _duplicate_error(db: Session, user: User, q: Question, existing: Submission)
 
 
 @router.get("/scan/preview", summary="Describe a scanned answer QR before submitting (intern)")
-def scan_preview(payload: str, user: User = Depends(require_intern), db: Session = Depends(get_db)):
+def scan_preview(payload: str, user: User = Depends(require_participant), db: Session = Depends(get_db)):
     at = now_utc()
     o, q, a, existing, grant = _scan_context(db, payload, user, at)
     db.commit()                                   # persists a lazily expired rescan permission
@@ -741,9 +880,21 @@ def scan_preview(payload: str, user: User = Depends(require_intern), db: Session
 
 
 @router.post("/scan", summary="Submit a confirmed answer (intern)")
-def submit(body: ScanIn, request: Request, user: User = Depends(require_intern), db: Session = Depends(get_db)):
+def submit(body: ScanIn, request: Request, user: User = Depends(require_participant), db: Session = Depends(get_db)):
     at = now_utc()  # one server timestamp decides the deadline checks and the recorded submission time
     o, q, a, existing, grant = _scan_context(db, body.qr_payload, user, at)
+    if a.exam_settings:                             # serialise with a termination that happens at the same moment
+        att = att_svc.find(db, a.id, user.id)
+        if att is None:
+            try:
+                att_svc.create(db, a, user.id, at)
+            except IntegrityError:
+                db.rollback()
+                raise HTTPException(409, {"reason": "retry", "message": "Please confirm your answer again."})
+        else:
+            _assert_not_terminated(att_svc.lock(db, att.id))
+        after_commit(db, lambda: hub.to_watchers(a.id, {"type": "monitor", "assessment_id": a.id, "user_id": user.id,
+                                                        "what": "answer"}))
     if existing and grant is None:
         raise _duplicate_error(db, user, q, existing)
     if grant is not None:
@@ -769,7 +920,7 @@ def submit(body: ScanIn, request: Request, user: User = Depends(require_intern),
                          is_correct=o.is_correct, submitted_at=at, channel=body.channel)
         db.add(sub)
     try:
-        db.commit()  # UNIQUE(intern_id, question_id) guarantees first-answer-wins under races
+        commit_push(db)  # UNIQUE(intern_id, question_id) guarantees first-answer-wins under races
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, {"reason": "duplicate", "message": "An answer for this question was already recorded."})
@@ -782,11 +933,12 @@ def submit(body: ScanIn, request: Request, user: User = Depends(require_intern),
 
 
 @router.get("/{aid}/me", summary="Intern progress and (if released) results")
-def my_assessment(aid: int, user: User = Depends(require_intern), db: Session = Depends(get_db)):
+def my_assessment(aid: int, user: User = Depends(require_participant), db: Session = Depends(get_db)):
     a = _get(db, aid)
     if a.status == "draft":
         raise HTTPException(404, "Assessment not found.")
     sess.assert_participant(db, a, user)
+    settle(db)
     subs = {s.question_id: s for s in db.scalars(select(Submission).where(Submission.intern_id == user.id,
                                                                           Submission.assessment_id == a.id))}
     at_now = now_utc()
@@ -797,9 +949,15 @@ def my_assessment(aid: int, user: User = Depends(require_intern), db: Session = 
             sess.refresh(db, g, a, g.question, at_now, _accepting(a, g.question, at_now))
         latest_grant[g.question_id] = g
     db.commit()
-    released = a.results_released
+    att = att_svc.find(db, a.id, user.id)
+    settings = xs.of(a)
+    disqualified = att is not None and att.decision == "disqualified"
+    show_score = score_visible(a, att) and not disqualified
+    # Correct answers appear only after the trainer's release.
+    released = a.results_released and (a.mode != "mobile" or settings["show_answers"])
     questions = []
-    for q in a.questions:
+    # A mobile exam's questions are only sent by the exam itself, and afterwards once results are released.
+    for q in (a.questions if a.mode != "mobile" or a.results_released else []):
         s = subs.get(q.id)
         item = {"id": q.id, "number": q.position + 1, "text": q.text,
                 "answered": bool(s), "your_answer": {"letter": s.option.letter, "text": s.option.text,
@@ -814,7 +972,7 @@ def my_assessment(aid: int, user: User = Depends(require_intern), db: Session = 
                          "correct_answer": {"letter": correct.letter, "text": correct.text} if correct else None,
                          "explanation": q.explanation})
         questions.append(item)
-    score = sum(1 for s in subs.values() if s.is_correct) if released else None
+    score = sum(1 for s in subs.values() if s.is_correct) if show_score else None
     at = now_utc()
     live = None
     if a.delivery in TIMED_MODES:
@@ -841,9 +999,17 @@ def my_assessment(aid: int, user: User = Depends(require_intern), db: Session = 
                 "completed": st == "ended"}
     return {"id": a.id, "title": a.title, "description": a.description, "state": state_of(a),
             "delivery": a.delivery, "live": live, "session_no": a.session_no or 1, "session_label": a.session_label,
-            "starts_at": iso_utc(a.starts_at), "ends_at": iso_utc(a.ends_at), "results_released": released,
+            "starts_at": iso_utc(a.starts_at), "ends_at": iso_utc(a.ends_at), "results_released": a.results_released,
+            "answers_released": released, "mode": a.mode or "qr", "settings": xs.public(a), "score_visible": show_score,
+            "disqualified": {"reason": att.decision_reason} if disqualified and a.results_released else None,
+            "attempt": {"status": att.status, "end_reason": att.end_reason, "end_note": att.end_note,
+                        "end_label": att_svc.END_LABEL.get(att.end_reason), "started_at": iso_utc(att.started_at),
+                        "finished_at": iso_utc(att.finished_at), "warnings": att.warnings,
+                        "switches": att.switch_count} if att else None,
+            "result": att_svc.score(a, score, len(subs)) if show_score and a.mode == "mobile" else None,
             "answered": len(subs), "total": len(a.questions), "score": score,
-            "score_pct": round(100 * score / len(a.questions), 1) if released and a.questions else None,
+            "score_pct": (None if not show_score or not a.questions else att_svc.score(a, score, len(subs))["percentage"]
+                          if a.mode == "mobile" else round(100 * score / len(a.questions), 1)),
             "questions": questions}
 
 
@@ -959,6 +1125,8 @@ def apply_duration_to_all(aid: int, body: DurationIn, request: Request, user: Us
 def set_delivery(aid: int, body: DeliveryIn, request: Request, user: User = Depends(require_staff_trainer),
                  db: Session = Depends(get_db)):
     a = _managed(db, aid, user)
+    if a.mode == "mobile":
+        raise HTTPException(409, "A mobile assessment has one overall timer instead of a delivery mode.")
     if _running_question(a, now_utc()):
         raise HTTPException(409, "End the running question before changing the delivery mode.")
     a.delivery = body.delivery
@@ -979,6 +1147,9 @@ def live_start(aid: int, body: StartIn, request: Request, user: User = Depends(r
                db: Session = Depends(get_db)):
     a = _managed(db, aid, user)
     at = now_utc()
+    if a.mode == "mobile":
+        raise HTTPException(409, {"reason": "mobile_mode", "message": "A mobile assessment has one overall timer; "
+                                  "questions are not started one by one."})
     if a.delivery == "timed":
         raise HTTPException(409, {"reason": "automatic", "message": "Questions in this assessment open automatically "
                                   "one after another. Switch delivery to trainer-paced to start them by hand."})
@@ -1001,10 +1172,11 @@ def live_start(aid: int, body: StartIn, request: Request, user: User = Depends(r
     a.delivery = "live"
     q.opened_at = at
     q.closes_at = at + timedelta(seconds=q.time_limit_s)
+    announce(db, a, at)                               # the first question is the start of a trainer-paced session
     audit(db, user, "assessment.question_started", f"Started Q{q.position + 1} of “{a.title}” for {q.time_limit_s}s",
           entity_type="assessment", entity_id=a.id, details={"question_id": q.id, "seconds": q.time_limit_s},
           request=request)
-    db.commit()
+    commit_push(db)
     return live_out(db, a, request, at)
 
 
@@ -1166,6 +1338,39 @@ def ai_generate_job(body: GenerateIn, user: User = Depends(require_staff_trainer
                 db.close()
     try:
         job = qgen.start_job(uid, body.spec(), on_done=done)
+    except AIError as exc:
+        raise HTTPException(exc.status_code, exc.message) from None
+    return qgen.job_view(job)
+
+
+@router.post("/ai/pdf/jobs", status_code=202, summary="Questions from a PDF: generate from study material, or import a paper")
+def ai_pdf_job(file: UploadFile = File(...), kind: Literal["study", "paper"] = Form(...),
+               num_questions: int = Form(10, ge=1, le=100), num_options: int = Form(4, ge=2, le=10),
+               difficulty: Literal["easy", "medium", "hard", "mixed"] = Form("mixed"), avoid: str = Form("[]"),
+               ai_consent: bool = Form(False, description="The trainer agreed to send document content to Google Gemini"),
+               user: User = Depends(require_staff_trainer)):
+    """Progress, cancel and result use the same /ai/generate/jobs/{id} endpoints. The PDF is processed in memory and
+    never stored. Nothing is added to an assessment until the trainer has reviewed it."""
+    from ..services import pdf_questions as pdf
+    raw = file.file.read(pdf.MAX_BYTES + 1)
+    try:
+        existing = [str(x)[:500] for x in json.loads(avoid)][:100]
+    except (ValueError, TypeError):
+        raise HTTPException(422, "Invalid list of existing questions.") from None
+    uid = user.id
+
+    def done(job: qgen.Job):
+        if not job.result:
+            return
+        with SessionLocal() as db:
+            n = len(job.result["questions"])
+            audit(db, db.get(User, uid), "ai.pdf_imported" if kind == "paper" else "ai.pdf_generated",
+                  f"{'Imported' if kind == 'paper' else 'Generated'} {n} questions from a PDF",
+                  entity_type="assessment", details={"requests": job.result["requests"], "model": job.result["model"],
+                                                     "pages": job.result["document"]["pages"]})
+            db.commit()
+    try:
+        job = pdf.start(uid, raw, kind, num_questions, num_options, difficulty, existing, done, ai_consent)
     except AIError as exc:
         raise HTTPException(exc.status_code, exc.message) from None
     return qgen.job_view(job)
