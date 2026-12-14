@@ -125,8 +125,8 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 5. Show the history: the original answer, who approved it and when.
 
 ### 4.7 Run again (new session)
-1. On the ended assessment, click **Run again**. Label it "Session 2 · Class B", choose participants, and start
-   now.
+1. On the ended assessment, click **Run again** → **Customize and Run Again**. Name the session "Class B", choose
+   participants, and click **Start new session**.
 2. Show that the new session has **new QR codes**. Scanning a code from session 1 is refused as an earlier
    session.
 3. Open **Sessions** to see the history, with a CSV per session.
@@ -148,7 +148,7 @@ Device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md), section 6.
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.
 - Quote the measured numbers:
-  - 524 automated tests pass on both SQLite and PostgreSQL;
+  - 552 automated tests pass on both SQLite and PostgreSQL;
   - the admin dashboard went from 15.7 s to about 1.2–1.7 s.
 - State the limitations honestly: free-tier cold start; Gemini overload is outside our control; camera behaviour
   varies by phone.

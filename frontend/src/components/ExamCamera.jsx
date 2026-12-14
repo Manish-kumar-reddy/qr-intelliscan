@@ -38,6 +38,43 @@ export function CameraNotice({ settings }) {
   )
 }
 
+/** "Scan first" with the front camera: the notice before the first scan. Nothing is filmed before the person agrees. */
+export function ScanCameraConsent({ camera: c, busy, error, onAgree }) {
+  const [ok, setOk] = useState(false)
+  return (
+    <div className="space-y-4" data-testid="scan-camera-consent">
+      <p className="flex items-center gap-2 text-lg font-semibold"><ShieldCheck className="size-5 text-brand-600" />Front camera after scanning</p>
+      <ul className="list-disc space-y-1.5 pl-5 text-[13px] text-muted">
+        <li>The <b className="text-fg">rear camera</b> only reads the QR code and stops as soon as the code is accepted. Its picture is never sent anywhere.</li>
+        <li>Then your <b className="text-fg">front camera</b> runs while you wait and answer, until the next code has to be scanned or the assessment ends.</li>
+        <li>Only your trainer and administrators can see the live picture. <b className="text-fg">Nothing is recorded:</b> no video, no pictures, no sound.</li>
+        <li>Your phone counts how many faces are visible. It does not recognise you. Recorded as text with the time: {[c.multi_face && `more than one face for ${c.multi_face_s} seconds`, c.no_face && `no face for ${c.no_face_s} seconds or a covered camera`, 'a camera that stops'].filter(Boolean).join(', ')}. These checks can be wrong and never disqualify you by themselves.</li>
+        <li>Switching between the two cameras is part of the assessment and is never recorded against you.</li>
+      </ul>
+      <p className="text-[13px] text-muted">If you do not want to be filmed, do not agree and tell your trainer. They can allow you to take part without a camera.</p>
+      <label className="flex items-start gap-2.5 text-[13.5px] font-medium"><input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={ok} onChange={(e) => setOk(e.target.checked)} data-testid="scan-consent-check" />I have read this and agree to the front camera.</label>
+      {error && <Callout tone="amber">{error}</Callout>}
+      <Button size="lg" className="w-full" icon={Camera} disabled={!ok} loading={busy} onClick={onAgree} data-testid="scan-consent-agree">Agree and scan</Button>
+    </div>
+  )
+}
+
+/** My own picture while waiting and answering: one line, so that it never covers the letters. */
+export function CameraStrip({ cam }) {
+  const a = advice(cam)
+  const lost = !['live', 'starting', 'off'].includes(cam.state)
+  return (
+    <div className={cn('mb-4 flex items-center gap-3 rounded-xl border p-2 text-[12.5px]', lost && 'flex-wrap', lost ? 'border-rose-300 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10' : 'border-line')} data-testid="camera-strip" data-state={cam.state} data-faces={cam.look?.faces ?? ''}>
+      <Picture cam={cam} className="h-14 w-11" />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 font-medium"><span className={cn('size-2 shrink-0 rounded-full', cam.state === 'live' ? 'animate-pulse bg-rose-500' : 'bg-navy-300')} />Front camera: {a.text}</p>
+        <p className="text-muted">{lost ? `${HELP[cam.state]} Your trainer has been informed. You can still answer.` : 'Live for your trainer only. Nothing is recorded.'}</p>
+      </div>
+      {lost && <Button size="sm" variant="secondary" className="w-full" icon={RefreshCw} onClick={cam.start}>Try again</Button>}
+    </div>
+  )
+}
+
 /** Before the exam: agree, then test the camera. */
 export function CameraCheck({ settings, cam, agreed, onAgree }) {
   const a = advice(cam)

@@ -4,17 +4,28 @@
 /**
  * @param s     the last answer of /api/assessments/scan/status, or null before the first one
  * @param aid   the assessment, when it is known
- * @returns 'scan' | 'loading' | 'wait' | 'before' | 'ended' | 'finished'
+ * @returns 'scan' | 'loading' | 'wait' | 'before' | 'ended' | 'finished', and with "scan first, reveal later" also
+ *          'ready' (scanned, the question is still hidden) | 'answer' (revealed: choose a letter) | 'missed' (not scanned)
  */
 export function screenFor(s, aid) {
   if (!aid) return 'scan'                                // opened from the menu: the first code says which assessment it is
   if (!s) return 'loading'
-  if (s.rescan) return 'scan'                            // the trainer allowed one more answer
+  if (s.rescan) return s.rescan.answer ? 'answer' : 'scan'       // the trainer allowed one more answer
   if (s.total > 0 && s.answered >= s.total) return 'finished'
   if (s.state === 'scheduled') return 'before'
   if (s.state !== 'active') return 'ended'
   if (!s.timed) return 'scan'
-  return s.current && !s.current.answered ? 'scan' : 'wait'
+  if (!s.current || s.current.answered) return 'wait'
+  if (s.presentation !== 'scan_first') return 'scan'
+  if (s.current.phase === 'scanning') return s.current.ready ? 'ready' : 'scan'
+  return s.answer ? 'answer' : 'missed'
+}
+
+/** The permission to answer that the server gives after the reveal, in the shape of an opened question. */
+export function revealed(s) {
+  const a = s?.rescan?.answer || s?.answer
+  return a ? { answer_pass: a.answer_pass, letters: a.letters, timing: a.timing, already_answered: a.already_answered, rescan: a.rescan,
+    question: { id: a.id, number: a.number, total: a.total } } : null
 }
 
 /** An opened question is still the one to answer. Without a timer, or with a rescan, only the server decides. */

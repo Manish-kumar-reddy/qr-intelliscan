@@ -12,14 +12,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import (
     Assessment, AssessmentAttempt, AssessmentParticipant, AttemptAnswer, Employee, InternProfile, ProctorAction, ProctorEvent,
     Question, Submission, User, new_token,
 )
-from ..utils import audit, iso_ms, iso_utc, now_utc
+from ..utils import audit, iso_ms, iso_utc, now_utc, to_local
 from . import assessment_sessions as sess
 from . import audience as aud_svc
 from . import exam_settings as xs
@@ -50,8 +50,9 @@ MESSAGE = {
     "obstructed": "Your camera seems to be covered. Please uncover it and check the light.",
     "camera": "Your camera stopped. Please allow the camera again and keep it on.",
 }
+OVERLAY = "Suspected Circle to Search / External Overlay"      # never a certain identification: see the settings
 KIND_LABEL = {
-    "viewport_reduced": "Page became much smaller (possible split screen)",
+    "viewport_reduced": f"{OVERLAY} (page became much smaller, possibly split screen)",
     "nav_blocked": "Tried to open another page of the website",
     "camera_interrupted": "Camera stopped or was blocked",
     "multi_face": "More than one face seen (automatic, can be wrong)",
@@ -60,7 +61,7 @@ KIND_LABEL = {
     "page_hidden": "Exam page hidden (tab switch, app switch, minimised or screen locked)",
     "page_left": "Left the exam page (closed, or opened another address)",
     "fullscreen_exit": "Left full screen",
-    "focus_lost": "Page lost focus while visible (possible floating window, assistant or system panel)",
+    "focus_lost": f"{OVERLAY} (page lost focus while it was visible)",
     "page_reload": "Page reloaded",
     "fullscreen_unavailable": "This browser cannot show the assessment in full screen",
     "connection_lost": "Connection or monitoring interrupted",
@@ -69,9 +70,10 @@ KIND_LABEL = {
 END_LABEL = {
     "submitted": "Submitted by participant", "time_up": "Time ended", "assessment_ended": "Assessment ended by trainer",
     "violation_limit": "Ended automatically: page-switch limit reached", "trainer_terminated": "Ended by trainer",
-    "camera_limit": "Ended automatically: camera interruption limit reached", "left_early": "Left by participant",
+    "camera_limit": "Ended automatically: camera interruption limit reached",
+    "overlay_limit": "Ended automatically: limit of suspected overlays reached", "left_early": "Left by participant",
 }
-AUTO_ENDED = ("violation_limit", "camera_limit")
+AUTO_ENDED = ("violation_limit", "camera_limit", "overlay_limit")
 DECISIONS = {"approve": "approved", "flag": "flagged", "disqualify": "disqualified", "restore": "none"}
 
 
@@ -136,7 +138,24 @@ def create(db: Session, a: Assessment, user_id: int, at: datetime) -> Assessment
     db.add(att)
     db.flush()
     _changed(db, a.id, user_id, "joined")
+    _note_late_join(db, a, att, at)
     return att
+
+
+def _note_late_join(db: Session, a: Assessment, att: AssessmentAttempt, at: datetime) -> None:
+    """Chose "Not now" first and starts after all: the trainer is told, and the earlier choice stays in the history."""
+    row = aud_svc.row(db, a.id, att.user_id)
+    if row is None or row.released_at is None:
+        return
+    text = f"Chose “Not now” at {to_local(row.released_at):%I:%M %p}" + (f": {row.release_reason}" if row.release_reason
+                                                                           else " (no reason given)")
+    db.add(ProctorAction(attempt_id=att.id, assessment_id=a.id, user_id=att.user_id, kind="joined_late", reason=text,
+                         created_at=at))
+    db.flush()
+    name, trainer, aid, title = db.get(User, att.user_id).full_name, a.created_by, a.id, a.title
+    _changed(db, a.id, att.user_id, "joined_late", name=name, reason=text)
+    after_commit(db, lambda: hub.to_user(trainer, {"type": "late_join", "assessment_id": aid, "title": title,
+                                                   "name": name, "reason": text}))
 
 
 # --------------------------------------------------------------------------- finishing and scoring
@@ -241,7 +260,8 @@ def lock_state(db: Session, a: Assessment, uid: int, att: AssessmentAttempt | No
         elif xs.of(a)["auto_open"]:
             row = aud_svc.row(db, a.id, uid)
             locked = row is not None and row.released_at is None
-    return {"locked": locked, "joined": joined, "complete": complete}
+    row = None if joined else aud_svc.row(db, a.id, uid)
+    return {"locked": locked, "joined": joined, "complete": complete, "declined": bool(row and row.released_at)}
 
 
 def running_lock(db: Session, uid: int, other_than: int | None = None) -> Assessment | None:
@@ -284,6 +304,8 @@ def leave(db: Session, a: Assessment, user: User, reason: str | None, at: dateti
         row = aud_svc.row(db, a.id, user.id)
         if row is not None and row.released_at is None:
             row.released_at, row.release_reason = at, reason
+        elif row is not None:                        # the first choice is kept; a reason given later is added
+            row.release_reason = row.release_reason or reason
         did = "released"
         _changed(db, a.id, user.id, "left", name=user.full_name)
     else:
@@ -297,10 +319,24 @@ def leave(db: Session, a: Assessment, user: User, reason: str | None, at: dateti
 
 
 def readmit(db: Session, a: Assessment, uid: int, actor: User, at: datetime, request=None) -> None:
-    """Let someone who left a QR assessment continue. Every answer, warning and count stays as it was."""
+    """Let someone who left a QR assessment, or whose attempt ended for suspected overlays, continue. Answers, warnings,
+    the clock and the history stay as they were; the overlay that ended the attempt is marked as a false alarm."""
     att = find(db, a.id, uid)
-    if a.mode == "mobile" or att is None or lock(db, att.id).end_reason != "left_early":
-        raise HTTPException(409, "Only a person who left a QR assessment can be let back in.")
+    reason = lock(db, att.id).end_reason if att else None
+    if reason != "overlay_limit" and (a.mode == "mobile" or reason != "left_early"):
+        raise HTTPException(409, "Only a person who left a QR assessment, or who was stopped for suspected overlays, "
+                                 "can be let back in.")
+    if att.decision == "disqualified":
+        raise HTTPException(409, "Restore the disqualified result first.")
+    if att.deadline_at and at >= att.deadline_at:
+        raise HTTPException(409, "This person's time is over.")
+    if reason == "overlay_limit":
+        _forgive(db, att, actor, at)
+        if a.mode == "mobile":                       # the saved answers are scored again when the attempt really ends
+            db.execute(delete(Submission).where(Submission.assessment_id == a.id, Submission.intern_id == uid,
+                                                Submission.channel == "mobile"))
+            for k in ("correct", "incorrect", "unanswered", "marks", "max_marks", "percentage", "passed"):
+                setattr(att, k, None)
     att.status, att.end_reason, att.end_note, att.finished_at, att.ended_by = "in_progress", None, None, None, None
     att.last_seen_at = at
     db.add(ProctorAction(attempt_id=att.id, assessment_id=a.id, user_id=uid, kind="readmitted", actor_id=actor.id,
@@ -309,6 +345,16 @@ def readmit(db: Session, a: Assessment, uid: int, actor: User, at: datetime, req
           entity_type="assessment", entity_id=a.id, details={"user_id": uid}, request=request)
     _tell(db, att, "readmitted")
     _changed(db, a.id, uid, "joined")
+
+
+def _forgive(db: Session, att: AssessmentAttempt, actor: User, at: datetime) -> None:
+    ended = db.scalar(select(ProctorAction.event_id).where(ProctorAction.attempt_id == att.id,
+                                                           ProctorAction.kind == "terminated")
+                      .order_by(ProctorAction.id.desc()).limit(1))
+    ev = db.get(ProctorEvent, ended) if ended else None
+    if ev is not None:
+        ev.review, ev.reviewed_by, ev.reviewed_at = "dismissed", actor.id, at
+    recount_dismissed(db, att)
 
 
 # --------------------------------------------------------------------------- answers (mobile)
@@ -376,16 +422,35 @@ def _bump(att: AssessmentAttempt, key: str, by: int = 1) -> int:
     return att.counters[key]
 
 
+def overlays(att: AssessmentAttempt) -> int:
+    """Suspected overlays that count against the limit: all recorded ones except those marked as a false alarm."""
+    c = att.counters or {}
+    return max(0, c.get("overlay", 0) - c.get("overlay_dismissed", 0))
+
+
+def recount_dismissed(db: Session, att: AssessmentAttempt) -> None:
+    db.flush()
+    n = db.scalar(select(func.count(ProctorEvent.id)).where(
+        ProctorEvent.attempt_id == att.id, ProctorEvent.tallied.is_(True), ProctorEvent.category == "suspected",
+        ProctorEvent.review == "dismissed")) or 0
+    att.counters = {**(att.counters or {}), "overlay_dismissed": n}
+
+
 def camera_total(att: AssessmentAttempt) -> int:
     return sum((att.counters or {}).get(k, 0) for k in CAMERA_COUNTERS)
 
 
 def _tally(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent, key: str, at: datetime,
-           act: bool) -> None:
+           act: bool, quiet: bool = False) -> None:
     """Add one incident to its own counter once, tell the trainer, and warn the person where that is configured.
-    None of this touches the page-switch count, and a face detection can never end an attempt."""
+    None of this touches the page-switch count, and a face detection can never end an attempt.
+    quiet: the same incident also counts as a page switch, which has its own message; only the limit applies here."""
     if ev.tallied:
         return
+    if key == "overlay":
+        over = xs.overlay(xs.of(a)["security"])
+        if over["mode"] == "off" or _too_short(a, ev, at):
+            return
     if key == "overlay" and db.scalar(select(ProctorEvent.id).where(
             ProctorEvent.attempt_id == att.id, ProctorEvent.id != ev.id, ProctorEvent.tallied.is_(True),
             ProctorEvent.category == "suspected",
@@ -396,6 +461,9 @@ def _tally(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent,
     sec, cam = s["security"], s["camera"]
     ev.tallied = True
     n = _bump(att, key)
+    if key == "overlay":
+        _overlay(db, a, att, ev, at, act, quiet, over)
+        return
     db.flush()
     limit = cam["max_warnings"] if key in CAMERA_COUNTERS else None
     total = camera_total(att) if limit else 0
@@ -413,6 +481,48 @@ def _tally(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent,
         ProctorAction.created_at > at - timedelta(seconds=WARN_AGAIN_S)).limit(1))
     if again is None:
         warn(db, a, att, None, MESSAGE[key], at, event=ev)
+
+
+def _too_short(a: Assessment, ev: ProctorEvent, at: datetime) -> bool:
+    """Shorter than the trainer's grace time (a notification, the volume panel): kept in the history, not counted.
+    One that is still open is looked at again with the next report or heartbeat."""
+    grace = xs.of(a)["security"]["overlay_grace_s"] * 1000
+    return bool(grace) and _ms(ev.started_at, ev.returned_at or at) < grace
+
+
+def _overlay(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent, at: datetime, act: bool,
+             quiet: bool, over: dict) -> None:
+    """One more suspected overlay: warning, final warning, and at the limit the end (strict) or the trainer's decision."""
+    n, limit = overlays(att), over["limit"]
+    ev.number = n
+    db.flush()
+    _changed(db, a.id, att.user_id, "violation", group="overlay", name=att.user.full_name, number=n, limit=limit,
+             label=KIND_LABEL[ev.kind], alert=over["alerts"], limit_reached=bool(limit and n >= limit))
+    if not act or not over["warns"]:
+        return
+    if over["ends"] and n >= limit:
+        finish(db, a, att.id, "overlay_limit", at, event=ev, note=f"{OVERLAY}: recorded {n} "
+               f"time{'s' if n != 1 else ''} (limit {limit}). Your trainer can review this.")
+        return
+    if quiet:
+        return
+    if limit is None:
+        text = MESSAGE["overlay"]
+        if db.scalar(select(ProctorAction.id).where(
+                ProctorAction.attempt_id == att.id, ProctorAction.reason == text, ProctorAction.actor_id.is_(None),
+                ProctorAction.created_at > at - timedelta(seconds=WARN_AGAIN_S)).limit(1)) is None:
+            warn(db, a, att, None, text, at, event=ev)
+        return
+    head = f"{OVERLAY}, {n} of {limit}. Another window or a system panel may have covered the assessment. "
+    if n >= limit:
+        text = head + "The limit is reached. Your trainer has been informed and decides what happens next."
+    elif n == limit - 1:
+        text = head + ("Final warning: if this is recorded once more, your assessment ends automatically."
+                       if over["ends"] else "Final warning: if this is recorded once more, your trainer decides whether "
+                                            "your assessment ends.")
+    else:
+        text = head + "Close other windows and stay on this page."
+    warn(db, a, att, None, text, at, final=n == limit - 1, event=ev)
 
 
 def _settle(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent, at: datetime, act: bool = True):
@@ -434,8 +544,8 @@ def _settle(db: Session, a: Assessment, att: AssessmentAttempt, ev: ProctorEvent
         _count(db, a, att, ev, at, act)
         return
     if sec["count_focus_loss"]:                       # the trainer chose to treat it as a switch: one message only
-        _tally(db, a, att, ev, "overlay", at, False)
-        _count(db, a, att, ev, at, act)
+        _tally(db, a, att, ev, "overlay", at, act, quiet=True)
+        _count(db, a, att, ev, at, act and att.status == "in_progress")
     else:
         _tally(db, a, att, ev, "overlay", at, act)
 
@@ -470,6 +580,7 @@ def record(db: Session, a: Assessment, att: AssessmentAttempt, items: list[dict]
     if a.mode == "qr" and att.status == "in_progress" and answered_all(db, a, att.user_id):
         return                                                      # every question is answered: nothing left to guard
     floor = att.started_at
+    no_overlays = xs.overlay(settings["security"])["mode"] == "off"
     touched: dict[int, ProctorEvent] = {}        # decided after the whole batch: "lost focus" may turn into "left"
     for it in items:
         kind = it["kind"]
@@ -480,6 +591,8 @@ def record(db: Session, a: Assessment, att: AssessmentAttempt, items: list[dict]
             _note_no_fullscreen(db, a, att, it["uid"], at)
             continue
         if kind not in KINDS or (kind == "fullscreen_exit" and not settings["fullscreen"]):
+            continue
+        if kind == "focus_lost" and no_overlays and not settings["security"]["count_focus_loss"]:
             continue
         category, rank = KINDS[kind]
         started = max(floor, at - timedelta(milliseconds=min(it["ago_ms"], 24 * 3600 * 1000)))
@@ -508,7 +621,7 @@ def record(db: Session, a: Assessment, att: AssessmentAttempt, items: list[dict]
             if ev.category != "anomaly" and rank > KINDS.get(ev.kind, ("", 9))[1]:
                 if ev.tallied and category == "confirmed":          # it turned out to be a real absence
                     _bump(att, "overlay", -1)
-                    ev.tallied = False
+                    ev.tallied, ev.number = False, None
                 ev.kind, ev.category = kind, category               # e.g. focus lost, then the page was hidden
         if returned is not None and (ev.returned_at is None or returned > ev.returned_at):
             ev.returned_at, ev.duration_ms = returned, _ms(ev.started_at, returned)
@@ -540,6 +653,8 @@ def _record_side(db: Session, a: Assessment, att: AssessmentAttempt, it: dict, a
     """An incident that runs beside an absence (smaller page, camera, faces, blocked navigation)."""
     kind, cam = it["kind"], settings["camera"]
     category, _, window = SIDE[kind]
+    if kind == "viewport_reduced" and xs.overlay(settings["security"])["mode"] == "off":
+        return
     if category in ("camera", "ai"):
         if not xs.camera_on(a) or (kind == "multi_face" and not cam["multi_face"]) \
                 or (kind in ("no_face", "camera_obstructed") and not cam["no_face"]):
@@ -617,6 +732,11 @@ def touch(db: Session, a: Assessment, att: AssessmentAttempt, at: datetime, visi
         if _silence(db, a, att, prev, at, True):
             _changed(db, a.id, att.user_id, "reconnected")
     att.last_seen_at, att.page_state = at, "visible" if visible else "hidden"
+    if monitored and keep and xs.of(a)["security"]["overlay_grace_s"]:       # still covered: longer than the grace time now?
+        for ev in list(db.scalars(select(ProctorEvent).where(
+                ProctorEvent.attempt_id == att.id, ProctorEvent.returned_at.is_(None), ProctorEvent.tallied.is_(False),
+                ProctorEvent.category == "suspected", ProctorEvent.event_uid.in_(keep)))):
+            _settle(db, a, att, ev, at, act=att.status == "in_progress")
     if monitored and visible:
         _close_open(db, a, att, at, keep=keep)
 
@@ -675,7 +795,7 @@ def decide(db: Session, a: Assessment, att: AssessmentAttempt, action: str, reas
 def event_out(e: ProctorEvent) -> dict:
     return {"id": e.id, "uid": e.event_uid, "kind": e.kind, "label": KIND_LABEL.get(e.kind, e.kind),
             "category": e.category, "started_at": iso_utc(e.started_at), "returned_at": iso_utc(e.returned_at),
-            "duration_ms": e.duration_ms, "counted": e.counted, "number": e.number, "signals": e.signals,
+            "duration_ms": e.duration_ms, "counted": e.counted, "tallied": e.tallied, "number": e.number, "signals": e.signals,
             "late": e.late, "details": e.details, "review": e.review}
 
 
@@ -725,6 +845,7 @@ def rows(db: Session, a: Assessment, at: datetime, *, ended: bool) -> list[dict]
     assigned = sess.assigned_ids(db, a)
     everyone = people(db, a, assigned | set(attempts) | set(subs))
     sec = xs.of(a)["security"]
+    over = xs.overlay(sec)
     total = len(a.questions)
     online = hub.online()
     out = []
@@ -735,6 +856,8 @@ def rows(db: Session, a: Assessment, at: datetime, *, ended: bool) -> list[dict]
         answered = saved.get(att.id, 0) if running and a.mode == "mobile" else n
         count = att.switch_count if att else 0
         limit_hit = bool(sec["limit"] and count >= sec["limit"] and sec["mode"] != "off")
+        seen_over = overlays(att) if att else 0
+        over_hit = bool(over["limit"] and seen_over >= over["limit"])
         seen = att.last_seen_at if att else None
         if att is None and n == 0:
             status = "absent" if ended else "not_joined"
@@ -757,9 +880,9 @@ def rows(db: Session, a: Assessment, at: datetime, *, ended: bool) -> list[dict]
         p_row = listed.get(uid)
         exempt = bool(p_row and p_row.camera_exempt)
         watching = camera and running and not exempt
-        cam_state = (att.camera_state or "starting") if watching else None
+        cam_state = (att.camera_state or ("starting" if a.mode == "mobile" else "scanning")) if watching else None
         cam_hit = bool(camera and cam["max_warnings"] and att and camera_total(att) >= cam["max_warnings"])
-        colour = ("red" if status.startswith("terminated") or limit_hit or cam_hit or decision == "disqualified" else
+        colour = ("red" if status.startswith("terminated") or limit_hit or over_hit or cam_hit or decision == "disqualified" else
                   "grey" if status in ("not_joined", "absent", "disconnected")
                   or cam_state in ("denied", "unavailable") else
                   "yellow" if status in ("away", "left") or cam_state == "interrupted"
@@ -780,12 +903,16 @@ def rows(db: Session, a: Assessment, at: datetime, *, ended: bool) -> list[dict]
             "answered": answered, "total": total, "progress_pct": round(100 * answered / total) if total else 0,
             "switches": count, "outside_ms": att.outside_ms if att else 0, "warnings": att.warnings if att else 0,
             "anomalies": anomalies.get(att.id, 0) if att else 0,
+            "overlay": {"count": seen_over, "limit": over["limit"], "limit_reached": over_hit,
+                        "dismissed": counts["overlay"] - seen_over, "mode": over["mode"]},
             "counters": counts, "camera_warnings": sum(counts[k] for k in CAMERA_COUNTERS),
             "camera": {"state": cam_state, "faces": att.camera_faces if watching else None, "exempt": exempt,
                        "limit_reached": cam_hit} if camera else None,
             "via": (p_row.via or []) if p_row else [],
-            "released": {"at": iso_utc(p_row.released_at), "reason": p_row.release_reason}
-            if p_row and p_row.released_at and att is None else None,
+            # Chose "Not now": kept when the person joins after all, beside the time they really joined.
+            "released": {"at": iso_utc(p_row.released_at), "reason": p_row.release_reason,
+                         "joined_at": iso_utc(att.started_at) if att else None}
+            if p_row and p_row.released_at else None,
             "latest_violation": event_out(ev) if ev else None, "limit_reached": limit_hit,
             "started_at": iso_utc(start), "finished_at": iso_utc(finish_at),
             "deadline_at": iso_ms(att.deadline_at) if running and att.deadline_at else None,
@@ -846,5 +973,6 @@ def totals(items: list[dict]) -> dict:
         "terminated": sum(s.startswith("terminated") for s in st),
         "disqualified": sum(r["decision"] == "disqualified" for r in items),
         "counters": {k: sum(r["counters"][k] for r in items) for k in COUNTERS},
+        "joined_late": sum(bool(r["released"] and r["released"]["joined_at"]) for r in items),
     }
 

@@ -218,6 +218,7 @@ SQLITE_COLUMN_UPGRADES = {
         ("time_limit_s", "INTEGER NOT NULL DEFAULT 30"),
         ("opened_at", "DATETIME"),
         ("closes_at", "DATETIME"),
+        ("scan_opened_at", "DATETIME"),
         ("answer_check", "VARCHAR(16)"),
     ],
     "room_bookings": [

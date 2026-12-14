@@ -67,7 +67,7 @@ export function LiveProvider({ children }) {
   const open = useCallback((all, again) => {
     const items = all.filter((a) => !a.locked && !a.complete)             // locked ones are opened by the guard below
     const key = (a) => `qris-opened-${uid}-${a.id}`
-    const fresh = items.filter((a) => a.auto_open && (again || !sessionStorage.getItem(key(a))))
+    const fresh = items.filter((a) => a.auto_open && (again || !a.declined) && (again || !sessionStorage.getItem(key(a))))
     if (!fresh.length) return
     fresh.forEach((a) => sessionStorage.setItem(key(a), '1'))
     // Never pull someone away from an exam, or from the scanner of another assessment that is still running.
@@ -151,6 +151,7 @@ export function LiveProvider({ children }) {
           // The message is the same for everybody: ask for this person's own state (locked, started, finished).
           refreshRef.current(m.again && m.assessment.id)
         }
+        if (m.type === 'late_join') toast.info(`${m.name} joined after all`, { description: `“${m.title}” · ${m.reason}`, id: `late-${m.assessment_id}-${m.name}`, duration: 10000 })
         listeners.current.forEach((fn) => fn(m))
       }
       ws.onclose = (e) => {

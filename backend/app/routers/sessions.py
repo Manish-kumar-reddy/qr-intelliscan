@@ -15,6 +15,7 @@ from ..models import Assessment, AssessmentAttempt, Employee, Question, RescanGr
 from ..security import get_current_user, require_roles, require_staff_trainer
 from ..services import assessment_sessions as sess
 from ..services import audience as aud_svc
+from ..services import exam_settings as xs
 from ..services.realtime import commit as commit_push
 from ..utils import audit, iso_utc, legacy_term, now_utc
 from . import assessments as ar
@@ -44,8 +45,15 @@ class PreviewIn(AudienceIn):
 
 
 class RunAgainIn(BaseModel):
+    """Everything left out stays as it was in the session that is run again. Questions and answers are always the same."""
     label: str | None = Field(None, max_length=120)
-    audience: AudienceIn = Field(default_factory=AudienceIn)
+    title: str | None = Field(None, min_length=3, max_length=200)
+    description: str | None = Field(None, max_length=2000)
+    mode: Literal["qr", "mobile"] | None = None
+    exam_settings: xs.ExamSettingsIn | None = None
+    timers: list[Annotated[int, Field(ge=1, le=ar.MAX_DURATION_S)]] | None = Field(
+        None, max_length=100, description="Seconds for each question, in order")
+    audience: AudienceIn | None = None
     delivery: Literal["self_paced", "live", "timed"] | None = None
     starts_at: str | None = None
     ends_at: str | None = None
@@ -88,10 +96,27 @@ def run_again(aid: int, body: RunAgainIn, request: Request, user: User = Depends
     if src.status == "draft":
         raise HTTPException(409, "Publish this assessment before running it again - or simply edit the draft.")
     starts, ends = ar._times(body.starts_at, body.ends_at)
-    audience = sess.audience_from(db, body.audience.model_dump(), user, src.audience)
-    a = sess.copy_assessment(db, src, user, as_session=True, label=(body.label or "").strip() or None,
-                             audience=audience, delivery="self_paced" if src.mode == "mobile" else body.delivery or src.delivery,
-                             starts_at=starts, ends_at=ends, publish=body.publish)
+    if body.timers is not None and len(body.timers) != len(src.questions):
+        raise HTTPException(422, f"Give one timer for each of the {len(src.questions)} questions.")
+    audience = src.audience if body.audience is None else sess.audience_from(db, body.audience.model_dump(), user,
+                                                                              src.audience)
+    a = sess.copy_assessment(db, src, user, as_session=True, title=(body.title or "").strip() or None,
+                             label=(body.label or "").strip() or None, audience=audience,
+                             delivery=body.delivery or src.delivery, starts_at=starts, ends_at=ends, publish=body.publish)
+    # Only the copy is changed: the earlier session keeps its own settings, timers, codes, answers and results.
+    if body.description is not None:
+        a.description = body.description.strip() or None
+    if body.mode:
+        a.mode = body.mode
+    if body.exam_settings is not None:
+        a.exam_settings = body.exam_settings.model_dump()
+    if a.mode == "mobile":
+        a.delivery = "self_paced"
+        a.exam_settings = a.exam_settings or xs.ExamSettingsIn().model_dump()
+    elif xs.scan_first(a):
+        a.delivery = "live"
+    for q, seconds in zip(a.questions, body.timers or []):
+        q.time_limit_s = seconds
     if body.publish:
         ar.fix_participants(db, a, a.published_at)
         ar.advance(a, a.published_at)
@@ -99,7 +124,8 @@ def run_again(aid: int, body: RunAgainIn, request: Request, user: User = Depends
         ar.announce(db, a, a.published_at)
     audit(db, user, "assessment.session_created", f"Started {_label(a)} of “{a.title}” from session "
           f"{src.session_no} ({sess.audience_summary(a)})", entity_type="assessment", entity_id=a.id,
-          details={"source_id": src.id, "series_id": a.series_id}, request=request)
+          details={"source_id": src.id, "series_id": a.series_id,
+                   "changed": sorted(body.model_fields_set - {"publish"})}, request=request)
     commit_push(db)
     return ar.full_out(db, ar._get(db, a.id), request)
 
@@ -356,13 +382,13 @@ def decide(gid: int, body: DecideIn, request: Request, user: User = Depends(requ
     return _out(db, [g])[0]
 
 
-@router.post("/api/rescans/grant", status_code=201, summary="Give one intern permission to rescan one question")
+@router.post("/api/rescans/grant", status_code=201, summary="Give one participant permission to rescan one question")
 def grant(body: GrantIn, request: Request, user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
     a = ar._managed(db, body.assessment_id, user)
     q = ar._question(a, body.question_id)
     intern = db.get(User, body.intern_id)
-    if not intern or intern.role != "intern" or not intern.is_active:
-        raise HTTPException(404, "Intern not found.")
+    if not intern or intern.role not in sess.PARTICIPANT_ROLES or not intern.is_active:
+        raise HTTPException(404, "Participant not found.")
     if a.status == "draft":
         raise HTTPException(409, "Publish the assessment first.")
     if a.results_released:

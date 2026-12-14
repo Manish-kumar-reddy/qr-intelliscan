@@ -62,7 +62,8 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
   useEffect(() => {
     if (!on) return undefined
     start()
-    return () => { onRef.current = false; stop(); setState('off'); setLook(null) }
+    // Switched off on purpose (the exam ended, or the rear camera is needed for the next code): not an interruption.
+    return () => { onRef.current = false; reportRef.current?.close('camera_interrupted'); stop(); setState('off'); setLook(null) }
   }, [on, start, stop])
 
   // A stopped camera is started again by itself (another app used it, a call, the page was hidden).

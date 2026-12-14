@@ -35,7 +35,7 @@ export default function InternAssessment() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.session_label && <Badge tone="violet">{a.session_label}</Badge>}{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
-        actions={<>{locked ? <Button variant="ghost" onClick={() => setLeaving(true)} data-testid="leave-assessment">Emergency exit</Button> : <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>}{a.state === 'active' && !ended && (mobile ? <Button icon={Play} onClick={() => navigate(`/assessments/${id}/exam`)}>{att ? 'Continue exam' : 'Open exam'}</Button> : <Button icon={ScanLine} onClick={() => navigate(`/scan?assessment=${id}`)}>Scan answer</Button>)}</>} />
+        actions={<>{locked ? <Button variant="ghost" onClick={() => setLeaving(true)} data-testid="leave-assessment">Emergency exit</Button> : <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>}{a.state === 'active' && !ended && (mobile ? <Button icon={Play} onClick={() => navigate(`/assessments/${id}/exam`)}>{att ? 'Continue exam' : 'Join Assessment'}</Button> : <Button icon={ScanLine} onClick={() => navigate(`/scan?assessment=${id}`)}>{att ? 'Scan answer' : 'Join Assessment'}</Button>)}</>} />
 
       {!mobile && a.settings.monitored && a.state === 'active' && !ended && <QrProctor compact />}
       <LeaveDialog open={leaving} onClose={() => setLeaving(false)} aid={id} mode="qr" started={!!att} onLeft={() => { refresh(); reload() }} />
@@ -56,7 +56,7 @@ export default function InternAssessment() {
         </CardBody>
       </Card>
 
-      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
+      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} first={a.settings.presentation === 'scan_first'} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
       {timed && <StatusStrip questions={a.questions} />}
       {timed && a.state === 'ended' && (
         <Callout tone="green" icon={Flag} className="mb-4" title="Assessment completed">
@@ -125,8 +125,9 @@ function RescanControls({ q, onAsk, onScan }) {
   )
 }
 
-function LiveCard({ live, scheduled, onScan, onExpire }) {
+function LiveCard({ live, first, scheduled, onScan, onExpire }) {
   const cur = live?.current
+  const scanning = cur?.phase === 'scanning'
   const expire = useCallback(() => { setTimeout(onExpire, 300) }, [onExpire])
   const remaining = useCountdown(cur?.closes_at, { onExpire: expire })
   const phase = cur ? (remaining === 0 ? 'ended' : 'running') : 'pending'
@@ -137,12 +138,12 @@ function LiveCard({ live, scheduled, onScan, onExpire }) {
         {cur ? (
           <motion.div key={cur.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
             <CardBody className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-              <CountdownRing totalMs={cur.duration_s * 1000} remainingMs={remaining} phase={phase} size={150} />
+              <CountdownRing totalMs={cur.duration_s * 1000} remainingMs={remaining} phase={scanning ? 'pending' : phase} size={150} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center justify-center gap-2 text-xs font-medium uppercase tracking-wider text-brand-600 sm:justify-start dark:text-brand-400"><Radio className="size-3.5" />Live · question {cur.number}</p>
-                <p className="mt-1 text-[17px] font-semibold leading-snug">{cur.text || 'Read the question on the big screen'}</p>
+                <p className="mt-1 text-[17px] font-semibold leading-snug">{cur.text || (scanning ? 'Scan the QR code on the big screen. The question is revealed afterwards.' : 'Read the question on the big screen')}</p>
                 {cur.answered ? <p className="mt-3 flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-emerald-600 sm:justify-start"><CheckCircle2 className="size-4" />Submitted — {live.next ? (live.auto ? `question ${live.next.number} opens automatically at 00:00.` : 'wait for the next question.') : 'that was the last question.'}</p>
-                  : phase === 'running' ? <Button className="mt-3" size="lg" icon={ScanLine} onClick={onScan}>Scan your answer</Button>
+                  : phase === 'running' ? <Button className="mt-3" size="lg" icon={ScanLine} onClick={onScan}>{scanning ? 'Scan the code' : first ? 'Open my answer page' : 'Scan your answer'}</Button>
                   : <p className="mt-3 text-[13.5px] font-medium text-rose-600 dark:text-rose-400">Time’s up — answers for this question are closed.</p>}
               </div>
             </CardBody>

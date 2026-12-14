@@ -76,7 +76,7 @@ def build(db: Session, a: Assessment, at: datetime) -> dict:
     ends = [p["finished_at"] for p in people if p["finished_at"]]
     return {"id": a.id, "title": a.title, "topic": a.topic, "mode": a.mode or "qr", "state": state, "settings": s,
             "session": a.session_label or (f"Session {a.session_no}" if (a.session_no or 1) > 1 else None),
-            "trainer": a.creator.full_name if a.creator else "", "audience": sess.audience_summary(a),
+            "camera_on": xs.camera_on(a), "trainer": a.creator.full_name if a.creator else "", "audience": sess.audience_summary(a),
             "generated_at": iso_utc(at), "started_at": iso_utc(a.starts_at) or (min(starts) if starts else None)
             or iso_utc(a.published_at), "ended_at": (max(ends) if ends else iso_utc(a.ends_at)) if state == "ended"
             else None, "questions": len(a.questions), "totals": svc.totals(people), "official": svc.official(people),
@@ -91,7 +91,7 @@ def summary_rows(r: dict) -> list[tuple[str, object]]:
     dur = None
     if r["started_at"] and r["ended_at"]:
         dur = (datetime.fromisoformat(r["ended_at"][:-1]) - datetime.fromisoformat(r["started_at"][:-1])).total_seconds()
-    sec = s["security"]
+    sec, over = s["security"], xs.overlay(s["security"])
     return [
         ("Assessment", r["title"] + (f" ({r['session']})" if r["session"] else "")), ("Trainer", r["trainer"]),
         ("Mode", "Mobile online assessment" if r["mode"] == "mobile" else "QR live assessment"),
@@ -109,11 +109,13 @@ def summary_rows(r: dict) -> list[tuple[str, object]]:
         ("Highest / lowest marks", f"{v(o['highest'])} / {v(o['lowest'])}"),
         ("Passed / failed", f"{o['passed']} / {o['failed']} (pass mark {s['pass_pct']:g}%)"),
         ("Counted page switches", t["total_switches"]), ("People with violations", t["with_violations"]),
-        ("Suspected overlays", t["counters"]["overlay"]),
+        (f"{svc.OVERLAY} (indirect signs)", t["counters"]["overlay"]),
+        *([("Overlay limit", f"{over['limit']}, " + ("attempt ends automatically" if over["ends"] else "trainer decides"))]
+          if over["limit"] else []),
+        ("Joined after “Not now”", t["joined_late"]),
         *([("Several faces / no face / covered camera", f"{t['counters']['multi_face']} / {t['counters']['no_face']} / "
                                                         f"{t['counters']['obstructed']}"),
-           ("Camera interruptions", t["counters"]["camera"])] if r["mode"] == "mobile" and sec["level"] == "proctored"
-          else []),
+           ("Camera interruptions", t["counters"]["camera"])] if r["camera_on"] else []),
         ("Network interruptions", t["counters"]["network"]), ("Blocked navigation", t["counters"]["navigation"]),
         ("Left before finishing", t["left"]),
         ("Ended automatically / by trainer", f"{t['auto_terminated']} / {t['manually_terminated']}"),
@@ -125,8 +127,8 @@ COLUMNS = ["Name", "ID", "Role", "Final status", "Rank", "Total questions", "Cor
            "Original marks", "Maximum marks", "Original %", "Official marks", "Official %", "Accuracy %", "Started (IST)",
            "Finished (IST)", "Time taken", "Page switches", "Time outside", "Warnings", "Submission status",
            "Termination reason", "Decision", "Decision reason", "Decided by", "Decided at (IST)",
-           "Assigned through", "Suspected overlays", "Several faces", "No face", "Covered camera",
-           "Camera interruptions", "Network interruptions", "Blocked navigation"]
+           "Assigned through", "Suspected Circle to Search / overlay", "Several faces", "No face", "Covered camera",
+           "Camera interruptions", "Network interruptions", "Blocked navigation", "“Not now” at (IST)", "“Not now” reason"]
 
 
 SHORT = {"overlay": "overlay", "multi_face": "several faces", "no_face": "no face", "obstructed": "covered camera",
@@ -150,7 +152,8 @@ def person_row(r: dict, p: dict) -> list:
             "" if p["decision"] == "none" else p["decision"].title(), p["decision_reason"], p["decided_by"],
             when(p["decided_at"]), ", ".join(p["via"]),
             *(p["counters"][k] for k in ("overlay", "multi_face", "no_face", "obstructed", "camera", "network",
-                                         "navigation"))]
+                                         "navigation")),
+            when(p["released"]["at"]) if p["released"] else "", (p["released"]["reason"] or "") if p["released"] else ""]
 
 
 TIMELINE = ["Time (IST)", "Event", "Type", "Duration", "Details", "Review", "By"]
@@ -160,7 +163,7 @@ def timeline(p: dict) -> list[tuple]:
     """One row per event, warning or decision (columns: TIMELINE), oldest first."""
     out = []
     for e in p["events"]:
-        tag = f"Switch {e['number']}: " if e["counted"] else ""
+        tag = f"Switch {e['number']}: " if e["counted"] else f"No. {e['number']}: " if e["number"] else ""
         d = e.get("details") or {}
         back = f"Over at {when(e['returned_at'])[13:]}" if e["returned_at"] else \
             "End not seen" if e["kind"] != "second_tab" else ""
@@ -222,7 +225,7 @@ def as_xlsx(r: dict) -> bytes:
     sheet("Summary", ["Item", "Value"], [*summary_rows(r), ("Generated (IST)", when(r["generated_at"])),
                                          ("Note", NOTE)], [32, 70])
     ws = sheet("Results", COLUMNS, [person_row(r, p) for p in r["people"]],
-               [26, 14, 10, 18, 7] + [11] * 10 + [24, 24] + [13] * 4 + [28, 34, 14, 34, 20, 24, 34] + [12] * 7)
+               [26, 14, 10, 18, 7] + [11] * 10 + [24, 24] + [13] * 4 + [28, 34, 14, 34, 20, 24, 34] + [12] * 7 + [24, 30])
     for row in ws.iter_rows(min_row=2, min_col=4, max_col=4):
         colour = tint.get(str(row[0].value).split(" (")[0])
         if colour:

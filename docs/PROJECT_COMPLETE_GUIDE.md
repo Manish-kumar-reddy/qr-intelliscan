@@ -8,7 +8,7 @@ assistance.
 |---|---|
 | This guide | What the system does, how it is built and how to run it |
 | [SOURCE_CODE_MAP.md](SOURCE_CODE_MAP.md) | Where each screen's code lives, down to the function and line |
-| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 312 API endpoints |
+| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 313 API endpoints |
 | [PROGRAMMING_CONCEPTS.md](PROGRAMMING_CONCEPTS.md) | The concepts used, each tied to real code |
 | [TECHNICAL_VIVA.md](TECHNICAL_VIVA.md) | Questions and answers to prepare for the viva |
 | [LIVE_DEMO_GUIDE.md](LIVE_DEMO_GUIDE.md) | Step-by-step demonstration script |
@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 524 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 552 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -146,7 +146,7 @@ request.
   - These rules are enforced by the server and the database, not only by the UI.
 
 ### 4.5 Reusable assessments (sessions)
-- **Run again** creates a new, independent session with its own:
+- **Run again** (with the previous settings, or after changing any of them) creates a new, independent session with its own:
   - questions copied as a snapshot;
   - new QR codes;
   - timers and participants;
@@ -231,6 +231,9 @@ statements to 5.
   split screen with their own counters; optional live front camera with a face count on the phone; event review;
   a privacy scanner for QR assessments without camera picture or texts on the phone; required full screen; one QR
   code per question as the default for new QR assessments (the earlier format with one code per answer remains).
+
+- **2.4.2:** a limit for suspected overlays (Circle to Search, floating windows), enforced by the server; joining after
+  "Not now"; Run again with changed settings; a QR-Only scanner; "Scan first, reveal later" with an optional front camera.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

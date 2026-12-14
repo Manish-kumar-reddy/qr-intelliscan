@@ -10,13 +10,13 @@ import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serve
 import { Badge, Button, Callout, Card, CardBody, CardHeader, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
 import { useConfirm } from '../components/ui/dialog'
 import { AssessmentState } from '../components/status'
-import { SingleQrStage } from '../components/SingleQrStage'
+import { ScanStage, SingleQrStage } from '../components/SingleQrStage'
 import { AnswerLayoutSwitch, QrArena, useAnswerLayout } from '../components/QrArena'
 import { AdjustTime, CountdownRing, DurationButton, DurationPicker, TimerPill } from '../components/timer'
 import { BrandLogo } from '../components/Brand'
 import { RunAgainDialog, SessionBadge } from '../components/sessions'
 
-const PHASE = { pending: { label: 'Not started', tone: 'gray' }, running: { label: 'Live', tone: 'brand' }, ended: { label: 'Closed', tone: 'green' } }
+const PHASE = { pending: { label: 'Not started', tone: 'gray' }, scanning: { label: 'Scanning', tone: 'amber' }, running: { label: 'Live', tone: 'brand' }, ended: { label: 'Closed', tone: 'green' } }
 
 /** Trainer/admin console for live timed questions. All timing comes from the server; refresh-safe. */
 export default function LiveSession() {
@@ -34,7 +34,8 @@ export default function LiveSession() {
   const [runAgain, setRunAgain] = useState(false)
   const stage = useRef(null)
 
-  const running = d?.questions.find((q) => q.phase === 'running')
+  const first = d?.presentation === 'scan_first'          // scan, then reveal: the trainer decides when the time starts
+  const running = d?.questions.find((q) => q.phase === 'running' || q.phase === 'scanning')
   useEffect(() => { setFast(!!running) }, [running])
 
   // Selected question: ?q= (survives refresh) → running → next pending → last.
@@ -95,7 +96,9 @@ export default function LiveSession() {
   const canRun = d.state === 'active'
   const auto = d.auto
   const adjust = (body, msg) => call('live/adjust', body, msg)
-  const start = () => call('live/start', { question_id: q.id, seconds: q.duration_s }, `Question ${q.number} started · ${fmtDuration(q.duration_s)}`)
+  const start = () => call('live/start', { question_id: q.id, seconds: q.duration_s }, first ? `Scanning is open for question ${q.number}` : `Question ${q.number} started · ${fmtDuration(q.duration_s)}`)
+  const show = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed · ${fmtDuration(q.duration_s)}`)
+  const revealQuestion = () => (q.ready > 0 ? show() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: show }))
   const stop = () => confirm({ title: `End question ${q.number} now?`, description: auto ? 'Answers for this question close now and the next question opens immediately.' : 'The countdown stops and no more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })
   const setDuration = (seconds) => call(`questions/${q.id}/duration`, { seconds }, `Question ${q.number} timer set to ${fmtDuration(seconds)}`, 'PATCH')
   const applyAll = (seconds) => call('durations', { seconds }, (r) => `${r.updated} question${r.updated === 1 ? '' : 's'} set to ${fmtDuration(seconds)}`)
@@ -103,7 +106,7 @@ export default function LiveSession() {
   return (
     <>
       <PageHeader eyebrow="Live session" title={d.title}
-        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} interns · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
+        description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} assigned · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : first ? 'scan first, reveal later' : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(`/assessments/${id}`)}>Results</Button>
           <Button variant="secondary" icon={full ? Minimize2 : Maximize2} onClick={toggleFull}>{full ? 'Exit full screen' : 'Projector mode'}</Button>
@@ -128,7 +131,7 @@ export default function LiveSession() {
             </div>
             <div className="flex items-center gap-3">
               {d.qr_format !== 'single' && <AnswerLayoutSwitch value={layoutMode} onChange={setLayoutMode} className="hidden md:inline-flex" />}
-              <span className="text-[12px] text-faint">{q.options.length} options · {fmtDuration(q.duration_s)} timer</span>
+              <span className="text-[12px] text-faint">{q.option_count ?? q.options.length} options · {fmtDuration(q.duration_s)} timer</span>
               {full && <Button size="sm" variant="ghost" icon={Minimize2} onClick={toggleFull}>Exit</Button>}
             </div>
           </div>
@@ -136,14 +139,19 @@ export default function LiveSession() {
           <AnimatePresence mode="wait">
             <motion.div key={q.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}
               className={cn('flex flex-1 flex-col items-center px-3 py-3 sm:px-4', full && 'min-h-0 py-2')}>
-              <Stage q={q} total={d.questions.length} reveal={reveal} onExpire={onExpire} full={full} enrolled={d.enrolled} single={d.qr_format === 'single'} layoutMode={layoutMode} />
+              <Stage first={first} q={q} total={d.questions.length} reveal={reveal} onExpire={onExpire} full={full} enrolled={d.enrolled} single={d.qr_format === 'single'} layoutMode={layoutMode} />
 
               {/* ---------------------------------------------------- controls */}
               <div className={cn('mt-3 flex w-full max-w-3xl flex-wrap items-center justify-center gap-2', full && 'mt-2 shrink-0')}>
                 {q.phase === 'pending' && <>
                   <DurationButton size="md" value={q.duration_s} title={`Question ${q.number} timer`} onChange={setDuration} onApplyAll={applyAll} applyAllLabel="Apply to all not-started" />
                   {auto ? <span className="text-[13px] text-muted">{d.next_opens_at && d.next_pending_id === q.id ? <>Opens automatically <OpensIn at={d.next_opens_at} /></> : `Opens automatically after question ${q.number - 1}`}</span>
-                    : <Button size="lg" icon={Play} disabled={!canRun || !!running} loading={busy === 'live/start'} onClick={start} className="min-w-44">Start Question</Button>}
+                    : <Button size="lg" icon={Play} disabled={!canRun || !!running} loading={busy === 'live/start'} onClick={start} className="min-w-44">{first ? 'Open Scanning' : 'Start Question'}</Button>}
+                </>}
+                {q.phase === 'scanning' && <>
+                  <Button size="lg" icon={Eye} disabled={!canRun} loading={busy === 'live/reveal'} onClick={revealQuestion} className="min-w-44" data-testid="reveal-question">Reveal Question</Button>
+                  <DurationButton size="md" value={q.duration_s} title={`Question ${q.number} timer`} onChange={setDuration} />
+                  <Button variant="ghost" icon={RotateCcw} loading={busy === 'live/reset'} onClick={() => confirm({ title: 'Cancel scanning?', description: 'The question returns to “not started”. People who already scanned have to scan again.', confirmLabel: 'Cancel scanning', action: () => call('live/reset', { question_id: q.id }, 'Scanning cancelled') })}>Cancel scanning</Button>
                 </>}
                 {q.phase === 'running' && <>
                   <Button size="lg" variant="danger" icon={Square} loading={busy === 'live/stop'} onClick={stop}>{auto ? 'Close question now' : 'End now'}</Button>
@@ -157,7 +165,7 @@ export default function LiveSession() {
                     : <Badge tone="green" className="h-9 px-3"><CheckCircle2 className="size-4" />All questions done</Badge>}
                 </>}
               </div>
-              {q.phase === 'pending' && running && <p className="mt-2 text-[12.5px] text-muted">Question {running.number} is still running — end it or wait for 00:00 first.</p>}
+              {q.phase === 'pending' && running && <p className="mt-2 text-[12.5px] text-muted">Question {running.number} is still {running.phase === 'scanning' ? 'open for scanning — reveal it or cancel scanning first' : 'running — end it or wait for 00:00 first'}.</p>}
             </motion.div>
           </AnimatePresence>
         </div>
@@ -178,14 +186,14 @@ export default function LiveSession() {
             <div className="max-h-[52vh] divide-y divide-line overflow-y-auto">
               {d.questions.map((x) => (
                 <button key={x.id} type="button" onClick={() => select(x.id)} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-subtle', x.id === q.id && 'bg-brand-50/60 dark:bg-brand-500/10')}>
-                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold', x.phase === 'ended' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : x.phase === 'running' ? 'bg-brand-600 text-white' : 'bg-subtle text-muted')}>{x.number}</span>
-                  <span className="min-w-0 flex-1 truncate text-[13px]">{x.text}</span>
-                  {x.phase === 'running' ? <RowTimer x={x} /> : <span className="text-[12px] tabular text-muted">{x.phase === 'ended' ? `${x.responses} ans` : fmtDuration(x.duration_s)}</span>}
+                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold', x.phase === 'ended' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : ['running', 'scanning'].includes(x.phase) ? 'bg-brand-600 text-white' : 'bg-subtle text-muted')}>{x.number}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13px]">{x.text || <span className="text-muted">Hidden until revealed</span>}</span>
+                  {x.phase === 'running' ? <RowTimer x={x} /> : x.phase === 'scanning' ? <span className="text-[12px] font-medium tabular text-amber-600">{x.ready}/{d.enrolled} ready</span> : <span className="text-[12px] tabular text-muted">{x.phase === 'ended' ? `${x.responses} ans` : fmtDuration(x.duration_s)}</span>}
                 </button>
               ))}
             </div>
           </Card>
-          {idx >= 0 && q.phase !== 'pending' && <p className="px-1 text-[12px] text-faint">Started {fmtDateTime(q.opened_at)} · {fmtDuration(q.duration_s)} timer{q.phase === 'ended' && ` · ${pct(q.participation_pct)} took part`}</p>}
+          {idx >= 0 && !['pending', 'scanning'].includes(q.phase) && <p className="px-1 text-[12px] text-faint">Started {fmtDateTime(q.opened_at)} · {fmtDuration(q.duration_s)} timer{q.phase === 'ended' && ` · ${pct(q.participation_pct)} took part`}</p>}
         </div>
       </div>
       <RunAgainDialog open={runAgain} a={{ ...d, question_count: d.questions.length }} onClose={() => setRunAgain(false)} />
@@ -214,21 +222,22 @@ function PendingPicker({ value, onSave, onApplyAll, busy }) {
 }
 
 /** Countdown (top centre), question (middle), progress (bottom), answer QR codes spread around the edges. */
-function Stage({ q, total, reveal, onExpire, full, enrolled, layoutMode, single }) {
+function Stage({ q, total, reveal, onExpire, full, enrolled, layoutMode, single, first }) {
   const remaining = useCountdown(q.phase === 'running' ? q.closes_at : null, { onExpire })
   const shownPhase = q.phase === 'running' && remaining === 0 ? 'ended' : q.phase
   const open = shownPhase === 'running'
   const Screen = single ? SingleQrStage : QrArena
+  if (first && ['pending', 'scanning'].includes(q.phase)) return <div className={cn('w-full', full && 'min-h-0 flex-1')} style={full ? undefined : { height: 'max(520px, calc(100dvh - 340px))' }}><ScanStage number={q.number} total={total} code={q.code} ready={q.ready} enrolled={enrolled} waiting={q.phase === 'pending'} /></div>
   return (
     <div className={cn('w-full', full && 'min-h-0 flex-1')} style={full ? undefined : { height: 'max(520px, calc(100dvh - 340px))' }}>
       <Screen
-        {...(single ? { code: q.code } : { layoutMode })}
+        {...(single ? { code: q.code, noCode: first } : { layoutMode })}
         options={q.options}
         renderTimer={(size) => <CountdownRing totalMs={q.duration_s * 1000} remainingMs={remaining} phase={shownPhase} size={size} />}
         eyebrow={`Question ${q.number} / ${total}`}
         question={q.text}
-        instructions={open ? (single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final') : shownPhase === 'pending' ? (single ? 'The QR code appears when this question starts' : 'QR codes open when this question starts') : 'Time’s up — answers for this question are closed'}
-        footer={<div className="mx-auto flex max-w-sm items-center gap-3 text-[13px] text-muted"><span className="flex items-center gap-1.5 tabular"><Users className="size-4" />{q.responses} / {enrolled} answered</span><Progress className="flex-1" value={q.participation_pct || 0} tone={shownPhase === 'ended' ? 'green' : 'brand'} /></div>}
+        instructions={open ? (first ? 'Choose your letter on your phone' : single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final') : shownPhase === 'pending' ? (single ? 'The QR code appears when this question starts' : 'QR codes open when this question starts') : 'Time’s up — answers for this question are closed'}
+        footer={<div className="mx-auto flex max-w-sm items-center gap-3 text-[13px] text-muted"><span className="flex items-center gap-1.5 tabular"><Users className="size-4" />{q.responses} / {enrolled} answered{first && ` · ${q.ready} scanned`}</span><Progress className="flex-1" value={q.participation_pct || 0} tone={shownPhase === 'ended' ? 'green' : 'brand'} /></div>}
         locked={open ? null : shownPhase === 'pending' ? 'Opens on start' : 'Closed'}
         reveal={reveal}
         showCounts={shownPhase === 'ended'}

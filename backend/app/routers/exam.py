@@ -66,7 +66,7 @@ class JoinIn(TabIn):
 
 
 class CameraStateIn(BaseModel):
-    state: Literal["live", "starting", "interrupted", "denied", "unavailable"]
+    state: Literal["live", "starting", "interrupted", "denied", "unavailable", "scanning"]
     faces: int | None = Field(None, ge=0, le=20)
 
 
@@ -138,14 +138,18 @@ def _state(db: Session, a: Assessment, att: AssessmentAttempt | None, at) -> dic
         "id": att.id, "status": att.status, "started_at": iso_utc(att.started_at),
         "deadline_at": iso_ms(att.deadline_at), "finished_at": iso_utc(att.finished_at), "end_reason": att.end_reason,
         "end_label": svc.END_LABEL.get(att.end_reason), "end_note": att.end_note, "switches": att.switch_count,
-        "warnings": att.warnings, "outside_ms": att.outside_ms, "counters": att.counters or {}}
+        "warnings": att.warnings, "outside_ms": att.outside_ms, "counters": att.counters or {},
+        "overlays": svc.overlays(att), "camera_agreed": att.camera_consent_at is not None}
     out["complete"] = a.mode != "mobile" and svc.answered_all(db, a, att.user_id)
     if xs.camera_on(a):
         out["camera_exempt"] = _exempt(db, a, att.user_id)       # may change while the person writes
     if att.status == "in_progress":
+        # What an automatic warning is about, so that the phone shows the right counter beside it.
         out["warnings"] = [{"id": w.id, "kind": w.kind, "message": w.reason, "by_trainer": w.actor_id is not None,
+                            "about": None if kind is None else "switch" if counted else svc.SIDE.get(kind, (0, "overlay"))[1],
                             "at": iso_utc(w.created_at)}
-                           for w in db.scalars(select(ProctorAction).where(
+                           for w, kind, counted in db.execute(select(ProctorAction, ProctorEvent.kind, ProctorEvent.counted)
+                               .outerjoin(ProctorEvent, ProctorEvent.id == ProctorAction.event_id).where(
                                ProctorAction.attempt_id == att.id, ProctorAction.seen_at.is_(None),
                                ProctorAction.kind.in_(("warning", "final_warning"))).order_by(ProctorAction.id))]
     return out
@@ -225,8 +229,10 @@ def _active(db: Session, user: User) -> list[dict]:
 def ice(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """STUN needs no login. TURN logins are made here per person, work for two hours and never reveal the secret."""
     if user.role not in ("admin", "trainer"):
-        a = svc.running_lock(db, user.id)
-        if a is None or not xs.camera_on(a):
+        mine = db.scalars(select(Assessment).join(AssessmentAttempt, AssessmentAttempt.assessment_id == Assessment.id)
+                          .where(AssessmentAttempt.user_id == user.id, AssessmentAttempt.status == "in_progress",
+                                 Assessment.status == "published"))
+        if not any(xs.camera_on(a) and ar.state_of(a) == "active" for a in mine):
             raise HTTPException(403, "The live camera is not in use.")
     s = get_settings()
 
@@ -269,14 +275,11 @@ def join(aid: int, body: JoinIn, request: Request, user: User = Depends(require_
             raise HTTPException(403, {"reason": "mobile_only", "message": "Your trainer allows this assessment on "
                                       "phones and tablets only. Sign in on your phone to take it."})
         svc.assert_no_other(db, a, user.id)
-        if xs.camera_on(a) and not body.camera_consent and not _exempt(db, a, user.id):
+        if mobile and xs.camera_on(a) and not body.camera_consent and not _exempt(db, a, user.id):
             raise HTTPException(403, {"reason": "camera_consent", "message": "This assessment uses your front camera. "
                                       "Please read the notice and agree before you start, or ask your trainer."})
         try:
             att = svc.create(db, a, user.id, at)
-            row = aud_svc.row(db, a.id, user.id)
-            if row is not None and row.released_at:              # came back after choosing not to start
-                row.released_at = row.release_reason = None
             if mobile:
                 audit(db, user, "assessment.attempt_started", f"Started “{a.title}”", entity_type="assessment",
                       entity_id=a.id, request=request)
@@ -423,7 +426,7 @@ def monitor(aid: int, user: User = Depends(require_staff_trainer), db: Session =
     rows = svc.rows(db, a, at, ended=st == "ended")
     ends = a.ends_at or max((r["deadline_at"] for r in rows if r["deadline_at"]), default=None)
     return {"server_now": iso_ms(at), "id": a.id, "title": a.title, "mode": a.mode or "qr", "state": st,
-            "status": a.status, "settings": xs.of(a), "audience_summary": sess.audience_summary(a),
+            "status": a.status, "settings": xs.of(a), "camera_on": xs.camera_on(a), "audience_summary": sess.audience_summary(a),
             "begun": ar.has_begun(a, at), "announced_at": iso_utc(a.announced_at), "question_count": len(a.questions),
             "ends_at": ends if isinstance(ends, str) or ends is None else iso_ms(ends),
             "results_released": a.results_released, "totals": svc.totals(rows), "official": svc.official(rows),
@@ -525,13 +528,16 @@ def camera_exempt(aid: int, uid: int, body: ExemptIn, request: Request, user: Us
 @router.post("/api/assessments/{aid}/events/{eid}/review", summary="Mark one incident as reviewed or a false alarm")
 def review_event(aid: int, eid: int, body: ReviewIn, request: Request, user: User = Depends(require_staff_trainer),
                  db: Session = Depends(get_db)):
-    """The incident and every count stay as recorded; only the trainer's opinion is added."""
+    """The incident and every recorded count stay; the trainer's opinion is added. Only the number that is compared with
+    the overlay limit leaves out false alarms."""
     a = _managed(db, aid, user)
     ev = db.get(ProctorEvent, eid)
     if ev is None or ev.assessment_id != a.id:
         raise HTTPException(404, "Event not found.")
     ev.review = None if body.review == "open" else body.review
     ev.reviewed_by, ev.reviewed_at = (user.id, now_utc()) if ev.review else (None, None)
+    if ev.tallied and ev.category == "suspected":          # a false alarm no longer counts against the overlay limit
+        svc.recount_dismissed(db, svc.lock(db, ev.attempt_id))
     audit(db, user, "assessment.event_reviewed", f"Marked an event in “{a.title}” as {body.review}",
           entity_type="assessment", entity_id=a.id, details={"event_id": ev.id, "user_id": ev.user_id}, request=request)
     commit(db)

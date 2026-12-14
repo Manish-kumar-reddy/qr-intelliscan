@@ -9,6 +9,7 @@ import { useApi } from '../lib/hooks'
 import { cn, fmtPlainDate, fmtTime, pct, relativeTime, fmtDateTime, plural } from '../lib/utils'
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorState, PageHeader, Progress, Skeleton, StatCard } from '../components/ui/primitives'
 import { Legend, axisProps, useChartTheme } from '../components/charts'
+import { ActiveAssessments, JoinButton } from '../components/ActiveAssessments'
 import { AssessmentState, Checkpoints, DayStatus, RoomState } from '../components/status'
 import { QrImage } from '../components/Qr'
 
@@ -152,6 +153,7 @@ function EmployeeDashboard() {
     <>
       <PageHeader title={`${greeting()}, ${user.full_name.split(' ')[0]}`} description={user.employee ? `${user.employee.designation} · ${user.employee.department}` : 'Employee workspace'}
         actions={<Button icon={ScanLine} onClick={() => navigate('/attendance')}>Mark attendance</Button>} />
+      <ActiveAssessments className="mb-4" />
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader title="Today's attendance" description={today.data ? fmtPlainDate(today.data.date, { weekday: 'long', day: 'numeric', month: 'long' }) : ' '} icon={CalendarCheck}
@@ -332,7 +334,7 @@ function InternDashboard() {
                 <p className="mt-0.5 text-xs text-muted">{a.created_by} · {plural(a.question_count, 'question')}{a.ends_at && ` · closes ${fmtDateTime(a.ends_at)}`}</p>
                 <div className="mt-2 flex items-center gap-3"><Progress value={(100 * a.answered) / (a.question_count || 1)} className="max-w-[220px]" /><span className="text-xs tabular text-muted">{a.answered}/{a.question_count} answered</span></div>
               </div>
-              <div className="flex gap-2"><Button variant="secondary" onClick={() => navigate(`/assessments/${a.id}`)}>Progress</Button><Button icon={ScanLine} onClick={() => navigate('/scan')}>Scan</Button></div>
+              <div className="flex gap-2"><Button variant="secondary" onClick={() => navigate(`/assessments/${a.id}`)}>Progress</Button>{a.attempt && a.attempt.status !== 'in_progress' ? <Badge tone={a.attempt.status === 'terminated' ? 'red' : 'green'}>{a.attempt.status === 'terminated' ? 'Ended' : 'Submitted'}</Badge> : <JoinButton a={a} joined={!!a.attempt} />}</div>
             </div>
           ))}
         </CardBody>

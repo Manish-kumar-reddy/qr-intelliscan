@@ -52,7 +52,7 @@ on the backend; PostgreSQL 17 on Supabase.
 ₹0. Every service is on a free plan and no billing is enabled.
 
 **11. How big is the code base?**
-About 23,000 lines of Python in `backend/app`, 42 database tables, 312 API endpoints, about 30 pages, and a 524-test
+About 23,000 lines of Python in `backend/app`, 43 database tables, 313 API endpoints, about 30 pages, and a 552-test
 suite.
 
 **12. What did you build in the final release?**

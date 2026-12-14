@@ -60,10 +60,10 @@ export default function AssessmentDetail() {
           {can('open_live') && <Button icon={Radio} onClick={() => navigate(`/assessments/${id}/live`)}>Open live view</Button>}
           {can('run_again') && <Button icon={RefreshCw} onClick={() => setDialog('runAgain')} title="Same questions, new QR codes, new results">Run again</Button>}
           {can('monitor') && <Button variant={d.mode === 'mobile' && d.state !== 'ended' ? 'primary' : 'secondary'} icon={MonitorCheck} onClick={() => navigate(`/assessments/${id}/monitor`)}>{d.state === 'ended' ? 'Review' : 'Monitor live'}</Button>}
-          {d.mode !== 'mobile' && <Button variant="secondary" icon={Maximize2} onClick={() => setPresent(0)}>Present QR</Button>}
+          {d.mode !== 'mobile' && <Button variant="secondary" icon={Maximize2} onClick={() => (d.exam_settings?.qr_format === 'single' && d.exam_settings.presentation === 'scan_first' ? navigate(`/assessments/${id}/live`) : setPresent(0))}>Present QR</Button>}
           <Button variant="secondary" icon={d.results_released ? EyeOff : Eye} onClick={() => confirm({
             title: d.results_released ? 'Hide results from interns?' : 'Release results to interns?',
-            description: d.results_released ? 'Interns will no longer see scores or correct answers.' : d.mode === 'mobile' && !d.exam_settings.show_answers ? 'Participants will see their score. Correct answers stay hidden (exam settings).' : `Participants will see their score, the correct answers and explanations.${d.mode === 'mobile' ? '' : ' Rescans are no longer possible once results are released.'}`,
+            description: d.results_released ? 'Interns will no longer see scores or correct answers.' : d.exam_settings && d.exam_settings.show_answers === false ? 'Participants will see their score. Correct answers stay hidden (exam settings).' : `Participants will see their score, the correct answers and explanations.${d.mode === 'mobile' ? '' : ' Rescans are no longer possible once results are released.'}`,
             confirmLabel: d.results_released ? 'Hide results' : 'Release results', action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
           })}>{d.results_released ? 'Hide results' : 'Release results'}</Button>
           {can('close') && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Interns will no longer be able to submit answers. You can run it again later as a new session.', danger: true, confirmLabel: 'Close assessment', action: () => act('close', 'Assessment closed') })}>Close assessment</Button>}
@@ -194,7 +194,7 @@ function QuestionSheet({ a }) {
         <Card key={q.id} className="print-area break-inside-avoid">
           <CardBody>
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-faint">Question {i + 1} of {a.questions.length}
-              {a.delivery === 'live' && <span className="no-print inline-flex items-center gap-1 normal-case tracking-normal text-muted"><Timer className="size-3.5" />{fmtDuration(q.time_limit_s)} timer{q.phase !== 'pending' && ` · ${q.phase === 'running' ? 'running' : 'closed'}`}</span>}</p>
+              {a.delivery === 'live' && <span className="no-print inline-flex items-center gap-1 normal-case tracking-normal text-muted"><Timer className="size-3.5" />{fmtDuration(q.time_limit_s)} timer{q.phase !== 'pending' && ` · ${q.phase === 'running' ? 'running' : q.phase === 'scanning' ? 'scanning' : 'closed'}`}</span>}</p>
             <h3 className="mt-1 text-[17px] font-semibold">{q.text}</h3>
             {single && code(q) && <QrImage src={code(q).image} size={132} alt={`Code of question ${i + 1}`} className="mt-3" />}
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -319,6 +319,7 @@ function TimedPanel({ id, onPhase, openLive }) {
   const live = useServerPoll(`/api/assessments/${id}/live`, { interval: 2000 })
   const d = live.data
   const cur = d?.questions.find((q) => q.phase === 'running')
+  const scanning = d?.questions.find((q) => q.phase === 'scanning')
   const signature = d ? `${d.state}:${cur?.id ?? '-'}` : ''
   useEffect(() => { if (signature) onPhase?.() }, [signature]) // eslint-disable-line react-hooks/exhaustive-deps
   const remaining = useCountdown(cur?.closes_at, { onExpire: () => setTimeout(() => live.reload(), 300) })
@@ -349,7 +350,7 @@ function TimedPanel({ id, onPhase, openLive }) {
             <p className="mt-1 text-[14px] text-muted">
               {d.state === 'ended' ? `All questions finished${d.auto ? ' and the assessment closed automatically' : ''}. Release results when you are ready.`
                 : d.state === 'scheduled' ? `Question 1 opens automatically ${fmtDateTime(d.starts_at)}.`
-                : d.auto ? 'The next question opens automatically.' : 'Open the live session to start the next question.'}
+                : d.auto ? 'The next question opens automatically.' : scanning ? `Question ${scanning.number}: ${scanning.ready} of ${d.enrolled} have scanned. Reveal it in the live session.` : 'Open the live session to start the next question.'}
             </p>
           )}
         </div>

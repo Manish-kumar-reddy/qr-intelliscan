@@ -106,3 +106,14 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Cloud files: Supabase dashboard → Storage → the two buckets (download), or keep the local `uploads` folders.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
+
+## Going back from 2.4.2 to 2.4.1
+
+1. In Render, open each service → **Events** → the last 2.4.1 deployment → **Rollback**; or deploy the tag `production-2.4.1-20261214`.
+2. The database needs no restore: 2.4.2 only added one table and one column, which 2.4.1 ignores.
+3. 2.4.1 does not know the QR-Only scanner. If an assessment was created with it, run this once **before** going back:
+   ```sql
+   UPDATE assessments SET exam_settings = jsonb_set(exam_settings::jsonb, '{scanner}', '"privacy"')::json
+   WHERE exam_settings ->> 'scanner' = 'qr_only';
+   ```
+4. Restore a backup only if data was really damaged, because a restore loses everything entered since.

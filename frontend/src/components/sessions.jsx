@@ -1,11 +1,11 @@
 // Reusable assessment sessions (Run again, session history, participants) and authorised rescans.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, CheckCircle2, Clock3, Download, History, KeyRound, RefreshCw, Search, ShieldCheck, Users, X } from 'lucide-react'
+import { Check, CheckCircle2, Clock3, Download, History, KeyRound, RefreshCw, Search, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
-import { cn, fmtDateTime, fromLocalInput, pct, relativeTime } from '../lib/utils'
+import { cn, fmtDateTime, pct, relativeTime } from '../lib/utils'
 import { Badge, Button, Callout, EmptyState, Field, Input, Select, Skeleton, Tabs, Textarea } from './ui/primitives'
 import { Dialog } from './ui/dialog'
 import { AssessmentState } from './status'
@@ -36,47 +36,39 @@ export function AudienceDialog({ open, a, onClose, onSaved }) {
 }
 
 // --------------------------------------------------------------------------- run again
+/** Where a trainer continues after a new session was created. */
+export const newSessionPath = (r, now) => (r.mode === 'mobile' ? `/assessments/${r.id}/monitor` : r.delivery === 'live' && now ? `/assessments/${r.id}/live` : `/assessments/${r.id}`)
+const DELIVERY = { live: 'Trainer starts each question', timed: 'Questions follow each other automatically', self_paced: 'Self-paced, no timer' }
+
+/** First the choice: the same settings again, or change them first. Nothing is created before one of them is tapped. */
 export function RunAgainDialog({ open, a, onClose }) {
   const navigate = useNavigate()
-  const [label, setLabel] = useState('')
-  const [aud, setAud] = useState(() => toCustom(null))
-  const [delivery, setDelivery] = useState('live')
-  const [when, setWhen] = useState('now')
-  const [startsAt, setStartsAt] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) { setLabel(''); setAud(toCustom(a.audience)); setDelivery(a.delivery === 'self_paced' ? 'self_paced' : a.delivery); setWhen('now'); setStartsAt('') } }, [open, a])
+  const s = a.exam_settings || a          // the live session sends qr_format and presentation directly
   const run = async () => {
     setBusy(true)
     try {
-      const body = { label: label.trim() || null, audience: aud, delivery, starts_at: when === 'later' && startsAt ? fromLocalInput(startsAt) : null }
-      const r = await api(`/api/assessments/${a.id}/run-again`, { method: 'POST', body })
-      toast.success(`${sessionName(r)} created`, { description: 'Same questions, new QR codes. Earlier results are unchanged.' })
+      const r = await api(`/api/assessments/${a.id}/run-again`, { method: 'POST', body: {} })       // left out = as before
+      toast.success(`${sessionName(r)} created`, { description: 'Same questions and settings, new QR codes. Earlier results are unchanged.' })
       onClose()
-      navigate(r.mode === 'mobile' ? `/assessments/${r.id}/monitor` : r.delivery === 'live' && when === 'now' ? `/assessments/${r.id}/live` : `/assessments/${r.id}`)
+      navigate(newSessionPath(r, true))
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
+  const facts = [
+    ['Type', a.mode === 'mobile' ? 'Secure mobile assessment' : s.qr_format === 'single' ? `One QR code per question${s.presentation === 'scan_first' ? ', scan first and reveal later' : ''}` : 'One QR code per answer'],
+    a.mode === 'mobile' ? s.duration_min && ['Duration', `${s.duration_min} minutes`] : ['Delivery', DELIVERY[a.delivery]],
+    a.audience_summary && ['Participants', a.audience_summary],
+  ].filter(Boolean)
   return (
-    <Dialog open={open} onClose={onClose} title="Run again" icon={RefreshCw} size="lg"
-      description={`A new session of “${a.title}” with the same ${a.questions?.length || a.question_count || ''} questions, fresh QR codes and its own results. Session ${a.session_no || 1} stays exactly as it is.`}
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={busy} icon={RefreshCw} disabled={isEmptyAudience(aud) || (when === 'later' && !startsAt)} onClick={run}>Create session</Button></>}>
-      <div className="space-y-5">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Session name" hint="Optional, e.g. “Class B – Monday”"><Input value={label} maxLength={120} onChange={(e) => setLabel(e.target.value)} placeholder="Class B" /></Field>
-          {a.mode !== 'mobile' && <Field label="Delivery">
-            <Select value={delivery} onChange={(e) => setDelivery(e.target.value)}>
-              <option value="live">Live – trainer starts each question</option>
-              <option value="timed">Automatic – questions follow each other</option>
-              <option value="self_paced">Self-paced – answer any time while open</option>
-            </Select>
-          </Field>}
-        </div>
-        <Field label="Start">
-          <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={when} onChange={setWhen} items={[{ value: 'now', label: 'Now' }, { value: 'later', label: 'Schedule' }]} />
-            {when === 'later' && <Input type="datetime-local" className="w-auto" value={startsAt} onChange={(e) => setStartsAt(e.target.value)} />}
-          </div>
-        </Field>
-        <div><p className="mb-2 text-[13px] font-medium">Participants</p><AudiencePicker value={aud} onChange={setAud} /></div>
+    <Dialog open={open} onClose={() => !busy && onClose()} title="Run again" icon={RefreshCw}
+      description={`A new session of “${a.title}” with the same ${a.questions?.length || a.question_count || ''} questions, fresh QR codes and its own results. ${sessionName(a)} stays exactly as it is.`}
+      footer={<Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>}>
+      <div className="space-y-3">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-xl border border-line p-3 text-[13px]">{facts.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted">{k}</dt><dd className="font-medium">{v}</dd></div>)}</dl>
+        <Button size="lg" className="w-full" loading={busy} icon={RefreshCw} onClick={run} data-testid="run-previous">Run with Previous Settings</Button>
+        <p className="text-center text-xs text-muted">Starts now, for the same participants.</p>
+        <Button size="lg" variant="secondary" className="w-full" disabled={busy} icon={SlidersHorizontal} onClick={() => { onClose(); navigate(`/assessments/${a.id}/run-again`) }} data-testid="run-customize">Customize and Run Again</Button>
+        <p className="text-center text-xs text-muted">Change the type, scanner, timers, security, participants or start time first.</p>
       </div>
     </Dialog>
   )

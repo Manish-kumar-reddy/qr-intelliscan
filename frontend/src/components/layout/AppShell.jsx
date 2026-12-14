@@ -148,7 +148,7 @@ function RunningNow() {
   const { active } = useLive()
   const navigate = useNavigate()
   const { pathname, search } = useLocation()
-  const items = active.filter((a) => a.path !== pathname + search && pathname !== `/assessments/${a.id}` && pathname !== '/scan')
+  const items = active.filter((a) => a.path !== pathname + search && pathname !== `/assessments/${a.id}` && !['/scan', '/', '/assessments'].includes(pathname))      // those pages have a Join button themselves
   if (!items.length) return null
   return (
     <div className="mb-4 space-y-2" data-testid="running-now">
@@ -156,7 +156,7 @@ function RunningNow() {
         <div key={a.id} className="flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/70 px-4 py-2.5 dark:border-brand-400/20 dark:bg-brand-500/10">
           <span className="size-2 shrink-0 animate-pulse rounded-full bg-rose-500" />
           <p className="min-w-0 flex-1 truncate text-[13.5px] font-medium">“{a.title}” is live now</p>
-          <Button size="sm" onClick={() => navigate(a.path)}>{a.mode === 'mobile' ? 'Open exam' : 'Open scanner'}</Button>
+          <Button size="sm" onClick={() => navigate(a.path)}>{a.joined ? 'Continue' : 'Join Assessment'}</Button>
         </div>
       ))}
     </div>

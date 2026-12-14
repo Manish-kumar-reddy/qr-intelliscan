@@ -1,7 +1,9 @@
 # Secure mobile assessments and live monitoring
 
 How to create, run, monitor and review assessments in the two modes, and what the monitoring can and cannot show.
-Version 2.4.0 adds security levels, the assessment lock, the black screen, groups and optional live cameras.
+Version 2.4.0 adds security levels, the assessment lock, the black screen, groups and optional live cameras. Version 2.4.2
+adds limits for suspected overlays, joining after "Not now", Run again with other settings, the QR-Only scanner and
+"Scan first, reveal later".
 
 ## 1. The two modes
 
@@ -14,7 +16,7 @@ Version 2.4.0 adds security levels, the assessment lock, the black screen, group
 | Default for new assessments | Advanced level, hybrid, limit 3, black screen on | The same |
 | What the phone shows | Privacy scanner (default): only marks and the letters A, B, C… | Questions and answers |
 | Full screen | Required from Advanced up | Required from Advanced up |
-| Live camera of participants | Not available (the rear camera scans) | Optional |
+| Live camera of participants | Only with "Scan first, reveal later", between the scans | Optional |
 
 Assessments created earlier keep their own settings. Nothing is switched on for them afterwards.
 
@@ -66,7 +68,7 @@ Open **Groups & Batches** in the menu (administrators and trainers).
 
 | Level | What it adds |
 |---|---|
-| **Basic** | Records page switches and possible overlays. People can still use the rest of the website |
+| **Basic** | Records page switches and suspected overlays. People can still use the rest of the website |
 | **Advanced** (default) | Assigned people stay in the assessment. Other pages of the website are closed to them, on the server too, until they finish, leave or the assessment ends |
 | **Live AI proctoring** (mobile only) | Advanced, with the live front camera and a face check on the phone |
 
@@ -81,7 +83,7 @@ browser reports that the page was hidden, lost focus, became much smaller or lef
 |---|---|---|
 | Big screen | Question, all options and one large code | Question and one code beside each option |
 | Phone | Scan once, then choose a letter and confirm | Scan the code of the answer, then confirm |
-| Scanner | Always the privacy scanner | Privacy or normal scanner |
+| Scanner | Privacy, normal or QR-Only scanner | The same three |
 | Photo of the code | Works only while the question is open | Works while the question is open |
 | Printed question sheet | Not possible: a code is created when its question starts | Possible |
 
@@ -105,14 +107,49 @@ How an assessment with a single code runs:
   shows a separate code that works only for people whose rescan you approved.
 - Drafts and assessments created before this change keep multiple codes.
 
-**Scanner for QR Live** (your choice with multiple codes; a single code always uses the privacy scanner):
+**How a question is presented** (one code per question only):
 
-| | Privacy scanner (default for new assessments) | Normal scanner |
+| | Standard | Scan first, reveal later |
 |---|---|---|
-| Camera picture | Never shown, also not while it starts or restarts | Shown |
-| What the person sees | Black page, green marks where codes are, buttons with the letters | Picture of the big screen with buttons |
-| Question and answer texts on the phone | None, also not on the confirmation. The server does not send them while the assessment runs | Shown before confirming |
-| Circle to Search, Lens, screenshot | Can only read marks and letters | Can read the question and answers from the picture |
+| Big screen at first | Question, options and code together | Only the question number, the code and how many are ready |
+| When the time starts | At once | When you press **Reveal Question** |
+| After that | People scan and answer until the time ends | The code is gone; question, options and countdown appear |
+| Who can answer | Every assigned person who scans in time | Only people who scanned before the reveal |
+
+How "Scan first, reveal later" runs:
+
+1. Press **Open Scanning**. The screen shows the code and *ready / not yet / total*.
+2. Each person scans. The phone says "You are ready"; it knows neither the question nor its letters.
+3. Press **Reveal Question**. The countdown starts on the server, and the letters appear on the phones that are ready.
+4. People who did not scan in time read "Wait for the next question". You can give one person a rescan; then no new scan is
+   needed. **Cancel scanning** goes back without using up the question.
+
+- Until the reveal, the server sends the question to nobody, not even to the big screen. Reloading the page, calling the
+  API directly or an old code does not change that. The code stops working at the reveal.
+- It always runs trainer-paced, because you decide when to reveal.
+
+**Front camera after scanning** (optional, only with "Scan first, reveal later"): the rear camera is switched off after the
+scan, and the front camera runs while the person waits and answers. It has the rules of section 6: agreement first, live
+picture for you, face count on the phone, no recording.
+
+- A browser can normally use one camera at a time. Changing between them takes a moment and is not a violation.
+- If the front camera is refused, missing or used by another app, the phone says so and offers another try. The person can still
+  answer, and you see the state. **Allow without a camera** works here too.
+- All cameras stop when the assessment ends or the person leaves.
+- It cannot show what another phone, another camera app or another person does.
+
+**Scanner for QR Live** (your choice in both formats):
+
+| | Privacy scanner (default for new assessments) | QR-Only scanner | Normal scanner |
+|---|---|---|---|
+| Camera picture | Never shown, also not while it starts or restarts | Never shown | Shown |
+| What the person sees | Black page, green marks where codes are, buttons with the letters | Black page with the recognised codes only, drawn again from their content | Picture of the big screen with buttons |
+| Question and answer texts on the phone | None, also not on the confirmation. The server does not send them while the assessment runs | None | With one code per answer: shown before confirming. With one code per question: none |
+| Circle to Search, Lens, screenshot | Can only read marks and letters | Can only read codes and letters | Can read the question and answers from the picture |
+
+- The **QR-Only scanner** never shows a camera pixel. A code is drawn only after its content was read and checked; everything
+  else stays black, also while loading, after an error and after a restart. A drawn code is a real code: it can be photographed
+  from the phone, as from the big screen.
 
 - The privacy scanner **hides the content. It does not detect or block Circle to Search.**
 - Only answer codes of this assessment that are in view now, and that the server has checked, get a button. A mark
@@ -150,6 +187,44 @@ The phone's own Home, Back and recent-apps buttons stay usable: a website cannot
 submitted. In a QR assessment the confirmed answers stay, and you can press **Let them continue** in their details.
 You see who left and when, and it is in the audit log.
 
+### Suspected Circle to Search / External Overlay
+
+A page that loses the focus, or becomes much smaller, while it is still visible may be covered by something: a floating
+assistant, Circle to Search, a chat bubble, split screen. **It is a suspicion, never an identification.** A call, a
+permission question or the notification panel can cause the same signal. These events have their own rules and their own limit:
+
+| Setting | The person | You | At the limit |
+|---|---|---|---|
+| **Hybrid** (default for new assessments) | Warned, then a final warning | Alerted | You decide |
+| **Automatic (strict)** | Warned, then a final warning | Alerted | The attempt ends by itself; confirmed answers are kept |
+| **Manual** | Nothing until you act | Alerted | You decide |
+| **Review later** | Nothing | Nothing during the assessment | – |
+| **Off** | Nothing | Not recorded | – |
+
+- **Limit:** 3 by default. 1 of 3 is a warning, 2 of 3 the final warning, 3 of 3 the limit. The person sees the number on their
+  screen, you see it in the list, on the camera card and in the details.
+- **The server counts.** Refreshing, signing in again or another phone does not reset the number.
+- **One incident counts once**, however many signals it causes. Signals less than 1.5 s apart are one incident. If the page is
+  hidden afterwards, it is one page switch and no overlay.
+- **Ignore shorter than** (default 1 s): a short interruption is kept in the history and not counted. The content still turns black at
+  once. With strict rules the black screen cannot be switched off.
+- **False alarm:** mark the event in the person's history; it no longer counts against the limit. If it had already ended the
+  attempt, press **Let them continue**. Answers, clock, warnings and history stay as they were.
+- Assessments created before 2.4.2 keep "As before": warnings without a limit.
+
+### Joining after "Not now"
+- While an assessment runs, the person's Overview and the Assessments page show it with **Join Assessment**, also after
+  "Not now" and after a new sign-in. If several run at the same time, each has its own button.
+- You see the earlier choice, its reason and time, and when they really joined. A message tells you when it happens.
+- Joining late gives nothing back: the clock, questions that have ended, answers and warnings stay as they are. A person who has
+  finished, was ended or was disqualified cannot start again unless you allow it.
+
+### Run again
+**Run again** offers **Run with Previous Settings**, **Customize and Run Again** and **Cancel**. The second opens all settings,
+filled in from that session: type, format, presentation, scanner, timers, participants, start, security, camera and results.
+Questions, options, correct answers and explanations are kept; use **Duplicate** to change them. Each run is a separate session
+with new codes, timers, attempts and counters, and earlier runs are never changed. There is no limit to the number of runs.
+
 ### What happens when someone leaves the page
 
 | Setting | The person | You |
@@ -163,7 +238,7 @@ You see who left and when, and it is in the audit log.
 With a limit of 3: switch 1 gives a warning, switch 2 a final warning, and switch 3 submits the saved answers and
 locks the exam. The limit can be 1 to 50, or "Monitoring only".
 
-Other events have **their own counters** and never add to the page switches: possible overlay (lost focus or a much
+Other events have **their own counters** and never add to the page switches: suspected overlay (lost focus or a much
 smaller page), several faces, no face, camera covered, camera stopped, blocked page, connection. With "Also count loss of
 focus" a lost focus also counts as a switch.
 
@@ -208,6 +283,7 @@ by itself.
    tab or phone can be used at a time.
 5. The questions turn black when you leave the page and come back when you return. The Back button keeps you in the
    assessment. If you must stop, press **Leave** (**Emergency exit** in the QR scanner).
+   If you chose "Not now", press **Join Assessment** on the Overview while it is still running.
 6. Press **Submit**. If the time ends first, your saved answers are submitted for you.
 
 ## 4. What the browser can and cannot do
@@ -238,6 +314,9 @@ by itself.
 
 **Consequence for the secure mobile exam:** its questions must be readable on the phone, so a website cannot keep them from
 Circle to Search. The choices are QR Live with the privacy scanner, or an Android app (section 7).
+
+**Detection is indirect and depends on the phone.** The website never learns that it was Circle to Search. It only notices that the
+page lost the focus or became smaller, and some phones report neither. A count of 0 does not prove that nothing was used.
 
 **The black screen hides content after the event, not before.** Circle to Search takes its picture when it opens, so a
 question may already be in that picture. The same applies to the first moment of any overlay. The measured delay in desktop
@@ -291,7 +370,12 @@ The on-screen keyboard, zooming, turning the phone, the browser's own permission
 | Switch, overlay and split-screen detection, heartbeat | `frontend/src/lib/proctor.js` |
 | Black screen, full-screen start and resume page | `frontend/src/lib/blackout.js`, `frontend/src/lib/proctor.js` |
 | Single QR: codes, big screen, phone | `backend/app/services/question_codes.py`, `frontend/src/components/SingleQrStage.jsx`, `frontend/src/components/SingleAnswer.jsx`, `frontend/src/lib/singleQr.js` |
-| Scanner, privacy scanner | `frontend/src/components/LensScanner.jsx`, `frontend/src/lib/scanGuide.js`; `POST /api/assessments/scan/identify` |
+| Scanner: normal, privacy, QR-Only | `frontend/src/components/LensScanner.jsx`, `frontend/src/lib/scanGuide.js`, `frontend/src/lib/qrPath.js`; `POST /api/assessments/scan/identify` |
+| Suspected overlays: rules and limit | `overlay()` in `exam_settings.py`, `_overlay()` in `attempts.py` |
+| Scan first, reveal later | `live_start()`, `live_reveal()`, `_note_scan()`, `scan_status()` in `backend/app/routers/assessments.py`; `frontend/src/components/SingleAnswer.jsx` |
+| Front camera after scanning | `frontend/src/components/ExamCamera.jsx`, `frontend/src/lib/camera.js` |
+| Join Assessment | `frontend/src/components/ActiveAssessments.jsx` |
+| Run again with other settings | `frontend/src/pages/RunAgain.jsx`, `run_again()` in `backend/app/routers/sessions.py` |
 | Temporary event panel for phone tests | `frontend/src/lib/diagnostics.js` |
 | Monitoring of QR assessments above the pages | `frontend/src/lib/qrSession.jsx` |
 | Groups, participants | `backend/app/routers/groups.py`, `backend/app/services/audience.py`, `frontend/src/pages/Groups.jsx`, `frontend/src/components/Audience.jsx` |
@@ -397,7 +481,7 @@ answer can differ. For each row note: black screen yes/no, event on the dashboar
 | 20 | **Circle to Search** (hold the Home button or the bar) | Unknown: note what happens. A question may be visible in the search | |
 | 21 | **Gemini or ChatGPT as a floating window or bubble**, then type into it | Unknown: expected only when the window takes the focus | |
 | 22 | The same window open but not touched for 20 s | Probably nothing: note it | |
-| 23 | Split screen with another app | Black with "Continue at this size", 1 possible overlay | |
+| 23 | Split screen with another app | Black with "Continue at this size", 1 suspected overlay | |
 | 24 | Screenshot with the buttons; with three fingers | Buttons: nothing is recorded. Three fingers: briefly black | |
 | 25 | Pull down the notification shade for 2 s | Note it: some phones report a lost focus | |
 | 26 | Open the keyboard in "Leave → Reason"; turn the phone | No event | |
@@ -452,3 +536,21 @@ on the phone, sends nothing and contains no question texts. **Build without this
 | 56 | Circle to Search while the letters are shown | Only letters can be read | |
 | 57 | Switch off the network, confirm, switch it on, confirm again | "Not sent yet", the letter stays, one answer | |
 | 58 | 10 or more phones scan at the same time | Everybody gets the letters; the response count is right | |
+
+### Additional checks for 2.4.2 (not yet performed on real phones)
+
+The automatic tests used Chrome on a computer with simulated cameras. These rows need real phones.
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 59 | Circle to Search in a mobile exam and in QR Live, strict, limit 3 | Device-dependent: black and 1 of 3, or nothing. Note the phone | |
+| 60 | Floating assistant: open it, type, close it, three times | 1, 2, 3 of 3 only on phones that report it; the third ends the attempt | |
+| 61 | Notification panel under 1 s, volume panel, keyboard, turning the phone | Not counted. If counted, raise "Ignore shorter than" | |
+| 62 | Incoming call | Note whether it counts; mark it as a false alarm, then "Let them continue" | |
+| 63 | "Not now", then Join Assessment on the Overview | Opens; trainer sees the reason and both times | |
+| 64 | QR-Only scanner from the first and the last row | Only codes on black; note how steady they are | |
+| 65 | QR-Only: lock and unlock the phone, open the camera app and return | No camera picture at any moment | |
+| 66 | Scan first: 10 or more phones | Ready count is right; letters appear on all ready phones at the reveal | |
+| 67 | Front camera after scanning: rear to front and back over 3 questions | Changes by itself, no violation; note how long it takes | |
+| 68 | Refuse the front camera; have it used by another app | Clear message and another try; answering still works | |
+| 69 | An inexpensive Android phone: QR-Only, then front camera for 20 minutes | Scanning stays usable; note heat and battery | |

@@ -66,8 +66,8 @@ export function noteNavigation(path) {
 
 /** Incidents of one attempt. Framework-free so it keeps working while React is unmounting. */
 class Monitor {
-  constructor({ attemptId, tab, key, fullscreen, blackout, send, leave }) {
-    Object.assign(this, { attemptId, tab, key, fullscreen, blackout, send, leave })
+  constructor({ attemptId, tab, key, fullscreen, blackout, graceMs = 0, send, leave }) {
+    Object.assign(this, { attemptId, tab, key, fullscreen, blackout, graceMs, send, leave })
     this.store = `qris-events-${attemptId}`
     this.queue = read(localStorage, this.store, [])
     this.current = null                              // the open absence (page hidden, left, lost focus, full screen)
@@ -213,6 +213,12 @@ class Monitor {
     } else this.current = { uid: uid(), kind, start }
     this.keep(this.current)
     this.beacon([this.current])
+    if (kind === 'focus_lost') this.askAgain(this.current)
+  }
+
+  /** The server counts a suspected overlay only after the trainer's grace time. Still covered then: tell it at once. */
+  askAgain(e) {
+    if (this.graceMs) setTimeout(() => { if (live === this && (this.current === e || this.side.get(e.kind) === e)) this.send() }, Math.max(0, e.start + this.graceMs + 200 - Date.now()))
   }
 
   back(tapped = false) {
@@ -243,6 +249,7 @@ class Monitor {
     this.side.set(kind, x)
     this.keep(x)
     this.send()
+    if (kind === 'viewport_reduced') this.askAgain(x)
   }
 
   close(kind) {
@@ -360,7 +367,7 @@ export function useProctor(aid, { strict = false } = {}) {
       mon.current?.stop()
       const full = r.settings.fullscreen && fullscreenSupported()
       mon.current = r.attempt.status === 'in_progress' && !r.complete && (r.settings.monitored || r.settings.blackout || full)
-        ? new Monitor({ blackout: r.settings.blackout, attemptId: r.attempt.id, tab: tab.current, key: r.report_key, fullscreen: full, send: () => beatRef.current(),
+        ? new Monitor({ blackout: r.settings.blackout, graceMs: (r.settings.overlay?.grace_s || 0) * 1000, attemptId: r.attempt.id, tab: tab.current, key: r.report_key, fullscreen: full, send: () => beatRef.current(),
           leave: async () => { await flush.current?.(); const x = await timedApi(`/api/exam/${aid}/leave`, { method: 'POST', body: { reason: null } }); leaveFullscreen(); apply(x) } }) : null
       if (r.settings.fullscreen && !full) mon.current?.note('fullscreen_unavailable')       // iPhones: everything else still applies
       setExam(r)

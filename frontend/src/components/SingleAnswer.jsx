@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, Hourglass, KeyRound, Lock, ScanLine, TimerOff, XCircle } from 'lucide-react'
+import { CheckCircle2, EyeOff, Hourglass, KeyRound, Lock, ScanLine, TimerOff, XCircle } from 'lucide-react'
 import { cn, fmtTime } from '../lib/utils'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { useLive } from '../lib/live'
-import { screenFor, stillOpen } from '../lib/singleQr'
+import { revealed, screenFor, stillOpen } from '../lib/singleQr'
+import { useExamCamera } from '../lib/camera'
+import { useQrSession } from '../lib/qrSession'
+import { CameraStrip, ScanCameraConsent } from './ExamCamera'
 import { CountdownRing } from './timer'
 import { QrScanner } from './QrScanner'
 import { RequestRescanDialog } from './sessions'
@@ -17,8 +20,10 @@ const DONE_MS = 3000
  *   scanner  ->  letters  ->  confirm  ->  waiting screen  ->  scanner again when the next question starts.
  * Scanning only opens the question. One answer is sent, after a letter was chosen and confirmed. The server decides
  * what is open; this page asks it on every change, and every few seconds in case a message was lost.
+ * "Scan first, reveal later":  scanner  ->  ready (nothing about the question)  ->  the trainer reveals  ->  letters.
+ * The rear camera stops with the scanner. With front-camera proctoring the front camera runs at all other times.
  */
-export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onAnswered, onLeave, onResults }) {
+export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'privacy', onKnown, onAnswered, onLeave, onResults }) {
   const { subscribe, connected } = useLive()
   const st = useServerPoll(aid ? `/api/assessments/scan/status?assessment_id=${aid}` : null, { interval: connected ? 10000 : 3000 })
   const { reload, setData } = st
@@ -28,6 +33,7 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
   const [note, setNote] = useState(null)                       // what happened to the question before
   const [asking, setAsking] = useState(null)
   const busy = useRef(false)
+  const { p } = useQrSession()
 
   useEffect(() => subscribe((m) => { if (['question', 'attempt', 'assessment_started'].includes(m.type) || m.type?.startsWith('rescan')) reload() }), [subscribe, reload])
   const soon = useCallback(() => { setTimeout(reload, 300 + Math.random() * 600) }, [reload])       // not every phone at once
@@ -42,10 +48,18 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
     try {
       const q = await timedApi('/api/assessments/scan/question', { method: 'POST', body: { payload, assessment_id: aid ? Number(aid) : null } })
       onKnown(String(q.assessment.id))
-      if (q.answer_pass) setView({ phase: 'choose', q, channel })
+      if (q.ready) {                                           // "scan first": known, the letters follow after the reveal
+        if (navigator.vibrate) navigator.vibrate([40, 60, 40])
+        setData((d) => d && d.current?.id === q.question.id ? { ...d, current: { ...d.current, ready: true } } : d)
+        setView({ phase: 'idle' })
+        reload()
+      } else if (q.answer_pass) setView({ phase: 'choose', q, channel })
       else { setView({ phase: 'error', title: `Question ${q.question.number} already answered`, message: `You answered ${q.already_answered.letter}. Answers cannot be changed.` }); reload() }
-    } catch (e) { setView({ phase: 'error', title: 'Not opened', message: e.message }); reload() } finally { busy.current = false }
-  }, [aid, onKnown, reload])
+    } catch (e) {
+      if (e.data?.reason === 'camera_consent') { setAskCamera(true); setView({ phase: 'idle' }) } else setView({ phase: 'error', title: 'Not opened', message: e.message })
+      reload()
+    } finally { busy.current = false }
+  }, [aid, onKnown, reload, setData])
   useEffect(() => { if (first) open(first.payload, first.channel) }, [first]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = async () => {
@@ -53,10 +67,10 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
     busy.current = true
     setView((v) => ({ ...v, phase: 'submitting' }))
     try {
-      const r = await timedApi('/api/assessments/scan/answer', { method: 'POST', body: { answer_pass: view.q.answer_pass, letter, channel: view.channel } })
+      const r = await timedApi('/api/assessments/scan/answer', { method: 'POST', body: { answer_pass: q.answer_pass, letter, channel: view.channel } })
       if (navigator.vibrate) navigator.vibrate([40, 60, 40])
       // Known at once, without waiting for the next state from the server.
-      setData((d) => d && { ...d, rescan: null, answered: r.progress.answered, current: d.current && { ...d.current, answered: d.current.answered || d.current.id === r.question_id },
+      setData((d) => d && { ...d, rescan: null, answer: null, answered: r.progress.answered, current: d.current && { ...d.current, answered: d.current.answered || d.current.id === r.question_id },
         last_answer: { question_id: r.question_id, number: r.question_number, letter: r.option.letter, submitted_at: r.submitted_at } })
       setView({ phase: 'done', r })
       onAnswered(r)
@@ -74,6 +88,13 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
   const missed = (n) => { setLetter(null); setView({ phase: 'idle' }); setNote(`Time is up for question ${n}. Nothing was submitted.`); soon() }
   // The trainer ended the question, or the next one runs: leave the old letters.
   const gone = view.phase === 'choose' && !stillOpen(view.q, s)
+  const screen = screenFor(s, aid)
+  // After the reveal the server sends the permission to answer with the state. The newest one is always used.
+  const given = screen === 'answer' ? revealed(s) : null
+  const fresh = view.fixed && given?.question.id === view.q?.question.id ? given : view.q
+  // The trainer may add or take away time while the letters are on the screen.
+  const q = fresh?.timing && !fresh.rescan && s?.current?.id === fresh.question.id && s.current.closes_at ? { ...fresh, timing: { ...fresh.timing, closes_at: s.current.closes_at, duration_s: s.current.duration_s } } : fresh
+  useEffect(() => { if (view.phase === 'idle' && given) { setLetter(null); setNote(null); setView({ phase: 'choose', q: given, channel: 'camera', fixed: true }) } }, [view.phase, !given, given?.question.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (gone) missed(view.q.question.number) }, [gone]) // eslint-disable-line react-hooks/exhaustive-deps
   const timed = !!s?.timed
   useEffect(() => {
@@ -81,21 +102,44 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
     const t = setTimeout(back, view.phase === 'error' ? ERR_MS : timed ? 0 : DONE_MS)        // with a timer the waiting screen says it
     return () => clearTimeout(t)
   }, [view.phase, timed])
-  const screen = screenFor(s, aid)
+
+  // ---- front camera after scanning (optional, "scan first" only)
+  const exam = p && Number(aid) === p.aid ? p.exam : null
+  const cfg = exam?.settings?.camera || null
+  const filmed = !!cfg && !exam.camera_exempt && p.running && !exam.complete
+  const agreed = !!exam?.attempt?.camera_agreed
+  const [askCamera, setAskCamera] = useState(false)            // the server asked for it before this page knew
+  const [joining, setJoining] = useState(false)
+  const scanning = view.phase === 'opening' || (['idle', 'error'].includes(view.phase) && ['scan', 'loading'].includes(screen))
+  const settling = s?.presentation === 'scan_first' && !exam && !p?.error           // first know whether a camera notice is needed
+  const consent = filmed && !agreed && (scanning || askCamera) && !['opening', 'error'].includes(view.phase) && screen !== 'loading'
+  const filming = filmed && agreed && !scanning && !['before', 'ended', 'finished'].includes(screen)
+  const cam = useExamCamera({ aid: Number(aid), on: filming, cfg, report: filming ? p.report : null, onStatus: p?.setCamera })
+  useEffect(() => { if (filmed && agreed && scanning) p.setCamera({ state: 'scanning', faces: null }) }, [filmed, agreed, scanning]) // eslint-disable-line react-hooks/exhaustive-deps
+  const agree = async () => {
+    setJoining(true)
+    const r = await p.join({ cameraConsent: true })
+    setJoining(false)
+    if (r) setAskCamera(false)
+  }
   useEffect(() => { if (screen === 'scan' && s?.current) setNote(null) }, [screen, s?.current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const exit = locked && <div className="mt-5 text-center"><button type="button" className="text-[13px] font-medium text-muted underline underline-offset-2" onClick={onLeave} data-testid="leave-assessment">Emergency exit</button></div>
   let body
-  if (view.phase === 'opening' || (view.phase === 'idle' && screen === 'loading')) body = st.error && !s ? <Info icon={XCircle} tone="red" title="Not loaded" text={st.error.message} action={<Button onClick={reload}>Try again</Button>} /> : <Busy text={view.phase === 'opening' ? 'Opening the question…' : 'One moment…'} />
-  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={view} letter={letter} setLetter={setLetter} submit={submit} back={back} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
+  if (consent) body = <ScanCameraConsent camera={cfg} busy={joining} error={p.error?.message} onAgree={agree} />
+  else if (view.phase === 'opening' || (view.phase === 'idle' && (screen === 'loading' || (settling && screen === 'scan')))) body = st.error && !s ? <Info icon={XCircle} tone="red" title="Not loaded" text={st.error.message} action={<Button onClick={reload}>Try again</Button>} /> : <Busy text={view.phase === 'opening' ? 'Opening the question…' : 'One moment…'} />
+  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={{ ...view, q }} letter={letter} setLetter={setLetter} submit={submit} back={back} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
   else if (view.phase === 'error') body = <Info icon={XCircle} tone="red" title={view.title} text={view.message} action={<Button icon={ScanLine} onClick={back}>Continue</Button>} />
   else if (view.phase === 'done') body = <Info icon={CheckCircle2} tone="green" title={view.r.replaced ? 'Answer replaced' : 'Answer submitted'} text={`Question ${view.r.question_number}: ${view.r.option.letter}. This answer is final.`} extra={<Done s={view.r.progress} />}
     action={timed || view.r.progress.answered >= view.r.progress.total ? null : <Button icon={ScanLine} onClick={back}>Next question</Button>} />
+  else if (screen === 'answer') body = <Busy text="One moment…" />
+  else if (screen === 'ready') body = <div data-testid="ready"><Info icon={CheckCircle2} tone="green" title={`Question ${s.current.number}: you are ready`} text="Your scan is recorded. Keep this page open. The letters appear here as soon as your trainer reveals the question on the big screen." extra={<Done s={s} />} /></div>
+  else if (screen === 'missed') body = <div data-testid="missed"><Info icon={EyeOff} tone="amber" title={`Question ${s.current.number} was not scanned in time`} text="Scanning ended when the question was revealed, so you cannot answer it. Please wait: the scanner opens by itself for the next question." extra={<Done s={s} />} /></div>
   else if (screen === 'scan') {
     return (
       <Card><CardBody>
-        <QrScanner key={`${locked}-${s?.current?.id || 'free'}`} autoStart locked={locked} privacy single cameraOnly={cameraOnly} assessmentId={aid} intent="answer" title="Scan the question"
-          bar={<>{s?.rescan ? <Chip>Rescan of question {s.rescan.question} allowed</Chip> : s?.current && <Chip><Left s={s} /></Chip>}{bar}</>}
+        <QrScanner key={`${locked}-${s?.current?.id || 'free'}`} autoStart locked={locked} privacy={scanner !== 'normal'} qrOnly={scanner === 'qr_only'} single cameraOnly={cameraOnly} assessmentId={aid} intent="answer" title="Scan the question"
+          bar={<>{s?.rescan ? <Chip>Rescan of question {s.rescan.question} allowed</Chip> : s?.current && <Chip>{s.current.phase === 'scanning' ? `Question ${s.current.number}` : <Left s={s} />}</Chip>}{bar}</>}
           onResult={(v) => open(v, 'camera')} hint="Point the camera at the QR code on the big screen. Scanning does not submit anything; you choose your answer afterwards." />
         {exit}
       </CardBody></Card>
@@ -103,7 +147,7 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, onKnown, onA
   } else body = <Waiting s={s} screen={screen} note={note} onRescan={setAsking} onResults={onResults} />
   return (
     <>
-      <Card data-testid="single-answer" data-screen={view.phase === 'idle' ? screen : view.phase}><CardBody>{body}{exit}</CardBody></Card>
+      <Card data-testid="single-answer" data-screen={view.phase === 'idle' ? screen : view.phase}><CardBody>{filming && <CameraStrip cam={cam} />}{body}{exit}</CardBody></Card>
       <RequestRescanDialog open={!!asking} question={asking} onClose={() => setAsking(null)} onDone={reload} />
     </>
   )
@@ -156,7 +200,7 @@ function Letters({ view, letter, setLetter, submit, back, onExpire }) {
       {problem && <Callout tone="amber" title={problem} />}
       <Button size="lg" className="w-full" icon={CheckCircle2} disabled={!letter || over} loading={sending} onClick={submit} data-testid="confirm-letter">{letter ? `Confirm answer ${letter}` : 'Choose a letter'}</Button>
       <p className="flex items-center justify-center gap-1.5 text-center text-[12.5px] text-muted"><Lock className="size-3.5" />A confirmed answer is final.</p>
-      {!sending && <div className="text-center"><button type="button" className="text-[13px] font-medium text-muted underline underline-offset-2" onClick={back}>Scan again</button></div>}
+      {!sending && !view.fixed && <div className="text-center"><button type="button" className="text-[13px] font-medium text-muted underline underline-offset-2" onClick={back}>Scan again</button></div>}
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardBody, EmptyState, ErrorState, PageHeader, Prog
 import { DataTable } from '../components/ui/table'
 import { AssessmentState } from '../components/status'
 import { SessionBadge } from '../components/sessions'
+import { JoinButton } from '../components/ActiveAssessments'
 
 const MODE = { pdf: { label: 'From PDF', tone: 'sky' }, manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI-assisted', tone: 'violet' }, ai_generated: { label: 'AI-generated', tone: 'brand' } }
 
@@ -77,6 +78,7 @@ function InternList() {
                     <div className="mt-4 flex items-center gap-3"><Progress value={(100 * a.answered) / (a.question_count || 1)} /><span className="shrink-0 text-xs tabular text-muted">{a.answered}/{a.question_count}</span></div>
                     <div className="mt-3 flex items-center justify-between text-xs text-muted">
                       <span>{a.state === 'scheduled' ? `Starts ${fmtDateTime(a.starts_at)}` : a.ends_at ? `Ends ${fmtDateTime(a.ends_at)}` : 'No end time'}</span>
+                      {a.state === 'active' && (!a.attempt || a.attempt.status === 'in_progress') && !(a.mode !== 'mobile' && a.question_count > 0 && a.answered >= a.question_count) && <JoinButton a={a} joined={!!a.attempt} size="sm" />}
                       {a.results_released && <Badge tone="green"><Trophy className="size-3" />Results</Badge>}
                     </div>
                   </CardBody>

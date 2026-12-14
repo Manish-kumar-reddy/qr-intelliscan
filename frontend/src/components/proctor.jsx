@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import { toast } from 'sonner'
-import { AlertTriangle, LogOut, MonitorSmartphone, OctagonAlert, Smartphone, SmartphoneNfc, Wifi, WifiOff } from 'lucide-react'
+import { AlertTriangle, Layers, LogOut, MonitorSmartphone, OctagonAlert, Smartphone, SmartphoneNfc, Wifi, WifiOff } from 'lucide-react'
 import { useLive } from '../lib/live'
 import { api } from '../lib/api'
 import { leaveFullscreen, noteNavigation } from '../lib/proctor'
@@ -43,11 +43,13 @@ export function WarningOverlay({ exam, onSeen }) {
   if (!w || exam.attempt?.status !== 'in_progress') return null
   const limit = exam.settings?.limit
   const final = w.kind === 'final_warning'
+  const over = exam.settings?.overlay
   return (
     <Overlay testid="exam-warning" tone={final ? 'red' : 'amber'} icon={final ? OctagonAlert : AlertTriangle} title={final ? 'Final warning' : w.by_trainer ? 'Message from your trainer' : 'Warning'}
       actions={<Button size="lg" onClick={() => onSeen(w.id)} autoFocus>I understand</Button>}>
       <p>{w.message}</p>
-      {!w.by_trainer && limit && /page/i.test(w.message) && exam.attempt.switches > 0 && <p className="mt-2 font-medium text-fg">Page switches: {exam.attempt.switches} of {limit}</p>}
+      {!w.by_trainer && w.about === 'overlay' && over?.limit && <p className="mt-2 font-medium text-fg" data-testid="warning-count">Suspected overlays: {exam.attempt.overlays} of {over.limit}</p>}
+      {!w.by_trainer && limit && w.about === 'switch' && exam.attempt.switches > 0 && <p className="mt-2 font-medium text-fg">Page switches: {exam.attempt.switches} of {limit}</p>}
     </Overlay>
   )
 }
@@ -116,21 +118,28 @@ export function LeaveDialog({ open, onClose, aid, mode, started, before, onLeft 
   )
 }
 
+/** How many suspected overlays were recorded, with the limit: 0/3, 1/3 … Always visible when there is a limit. */
+export function OverlayBadge({ exam }) {
+  const o = exam?.settings?.overlay
+  const n = exam?.attempt?.overlays || 0
+  if (!o || (!o.limit && !n)) return null
+  return <Badge tone={o.limit && n >= o.limit ? 'red' : n ? 'amber' : 'gray'}><span className="inline-flex items-center gap-1" title="Suspected Circle to Search / External Overlay" data-testid="overlay-count"><Layers className="size-3" />Overlays {o.limit ? `${n}/${o.limit}` : n}</span></Badge>
+}
+
 /** Status of a monitored QR assessment (the monitoring itself runs in lib/qrSession.jsx, above the pages). */
 export function QrProctor({ compact }) {
   const { p } = useQrSession()
   const wake = useWakeLock(!!p?.running)
   if (!p?.exam) return p?.error && p.error.data?.reason !== 'other_assessment' ? null : p?.error ? <Callout tone="amber" icon={AlertTriangle} className="mb-4" title="Another assessment is running">{p.error.message}</Callout> : null
   const { attempt: att, settings } = p.exam
-  const overlays = att.counters?.overlay || 0
   return (
     <>
       {p.running && <div className="mb-3 flex flex-wrap items-center gap-1.5" data-testid="qr-proctor">
         <WakeBadge status={wake} /><NetBadge online={p.online} />
         {settings.monitored && <Badge tone={att.switches ? 'amber' : 'gray'}><SmartphoneNfc className="size-3" /><span data-testid="qr-switches">{att.switches ? `${att.switches}${settings.limit ? ` of ${settings.limit}` : ''} page switch${att.switches === 1 && !settings.limit ? '' : 'es'}` : 'Monitored: stay on this page'}</span></Badge>}
-        {overlays > 0 && <Badge tone="amber">{overlays} possible overlay{overlays === 1 ? '' : 's'}</Badge>}
+        <OverlayBadge exam={p.exam} />
       </div>}
-      {att?.status === 'terminated' && !compact && <Callout tone="red" icon={OctagonAlert} className="mb-4" title="Your assessment was ended">{att.end_note || att.end_label}. Answers you confirmed earlier are saved; no more are accepted.</Callout>}
+      {att?.status === 'terminated' && !compact && <Callout tone="red" icon={OctagonAlert} className="mb-4" title="Your assessment was ended">{String(att.end_note || att.end_label || '').replace(/\.$/, '')}. Answers you confirmed earlier are saved; no more are accepted.</Callout>}
       {att?.end_reason === 'left_early' && !compact && <Callout tone="amber" icon={LogOut} className="mb-4" title="You left this assessment">Answers you confirmed earlier are saved. Only your trainer can let you back in.</Callout>}
       <WarningOverlay exam={p.exam} onSeen={p.seen} />
     </>

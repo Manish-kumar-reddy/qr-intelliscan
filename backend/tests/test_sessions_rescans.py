@@ -149,7 +149,7 @@ def test_run_again_creates_an_independent_session(client, trainer, pupils, freez
     assert [x["session_no"] for x in hist["sessions"]] == [1, 2]
     assert hist["sessions"][0]["submissions"] == 1 and hist["sessions"][1]["audience_summary"] == "Class: Class B"
     # The same intern may take a later session of the same assessment.
-    s3 = client.post(f"/api/assessments/{s2['id']}/run-again", headers=trainer, json={}).json()
+    s3 = client.post(f"/api/assessments/{s2['id']}/run-again", headers=trainer, json={"audience": {"mode": "all"}}).json()
     assert s3["session_no"] == 3
     assert scan(client, pupils[0]["h"], s3["questions"][0]["options"][0]).status_code == 200
     # Session-specific CSV export.

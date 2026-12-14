@@ -25,6 +25,13 @@ class SecurityIn(BaseModel):
     mode: Literal["off", "automatic", "manual", "review", "hybrid"] = "hybrid"
     limit: int | None = Field(3, ge=1, le=50, description="Counted page switches allowed; null = monitoring only")
     count_focus_loss: bool = False
+    # Suspected Circle to Search / external overlay: own rules, because a browser can only suspect it (the page lost the
+    # focus or shrank while it stayed visible). None = stored before 2.4.2: warns and alerts like `mode`, never ends.
+    # automatic (strict): warning, final warning, then the attempt ends.   hybrid: the same warnings, the trainer decides.
+    # manual: only the trainer is told.   review: recorded only.   off: not recorded.
+    overlay_mode: Literal["off", "automatic", "manual", "review", "hybrid"] | None = None
+    overlay_limit: int | None = Field(None, ge=1, le=50, description="Suspected overlays allowed; null = no limit")
+    overlay_grace_s: int = Field(0, ge=0, le=10, description="Shorter interruptions are not counted (a notification)")
     # Black screen: the page covers questions, answers and QR codes itself the moment it notices an interruption.
     # It can only react to what the browser reports; a screenshot or an overlay that is never reported is not stopped.
     blackout: bool = False
@@ -58,10 +65,17 @@ class ExamSettingsIn(BaseModel):
     auto_open: bool = True
     # What the participant's own scanner shows in a QR assessment. privacy: never the camera picture, the question or
     # the answer texts, only the letters of the codes it found. Stored settings without it keep the camera picture.
-    scanner: Literal["normal", "privacy"] = "normal"
-    # QR assessments. single: one code per question on the big screen, the letter is chosen on the phone (always with the
-    # privacy scanner). multiple: one code beside every answer. Stored settings without it are "multiple", as they ran.
+    # qr_only: like privacy, and the codes themselves are drawn again from their confirmed content on a black page.
+    scanner: Literal["normal", "privacy", "qr_only"] = "normal"
+    # QR assessments. single: one code per question on the big screen, the letter is chosen on the phone. multiple: one
+    # code beside every answer. Stored settings without it are "multiple", as they ran.
     qr_format: Literal["single", "multiple"] = "multiple"
+    # One code per question only. standard: question, answers and code are shown together. scan_first: first only the
+    # number and the code (people scan, the time does not run), then the trainer reveals the question without the code.
+    # None = stored before 2.4.2: standard, always with the privacy scanner.
+    presentation: Literal["standard", "scan_first"] | None = None
+    # scan_first only: the front camera (with consent, same rules as `camera`) while waiting and answering.
+    front_camera: bool = False
     show_score: Literal["released", "immediate"] = "released"
     show_answers: bool = True                # include correct answers once the trainer releases the results
     security: SecurityIn = Field(default_factory=SecurityIn)
@@ -71,6 +85,9 @@ class ExamSettingsIn(BaseModel):
     def _negative(self):
         if self.negative_marks > self.marks:
             raise ValueError("Negative marks cannot be more than the marks for a correct answer.")
+        if self.qr_format == "single" and (
+                "scanner" not in self.model_fields_set or (self.presentation is None and self.scanner == "normal")):
+            self.scanner = "privacy"
         return self
 
 
@@ -84,8 +101,13 @@ def of(a) -> dict:
     s = ExamSettingsIn.model_validate(a.exam_settings).model_dump()
     if s["security"]["level"] in ("advanced", "proctored"):
         s["fullscreen"] = True                   # required at these levels (browsers without it are let in and noted)
-    if s["qr_format"] == "single":
-        s["scanner"] = "privacy"
+    if s["qr_format"] != "single":
+        s["presentation"] = "standard"
+    s["presentation"] = s["presentation"] or "standard"
+    if s["presentation"] != "scan_first":
+        s["front_camera"] = False
+    if overlay(s["security"])["ends"]:
+        s["security"]["blackout"] = True         # an attempt is never ended for something that stayed readable
     return s
 
 
@@ -102,18 +124,35 @@ def warns(sec: dict) -> bool:
     return sec["mode"] in ("automatic", "hybrid")
 
 
+def overlay(sec: dict) -> dict:
+    """The rules for suspected overlays: {"mode", "limit", "ends", "warns", "alerts"}."""
+    mode = "off" if sec["mode"] == "off" else sec.get("overlay_mode") or sec["mode"]
+    limit = sec.get("overlay_limit") if sec.get("overlay_mode") and mode not in ("off", "review") else None
+    return {"mode": mode, "limit": limit, "ends": mode == "automatic" and limit is not None,
+            "warns": mode in ("automatic", "hybrid"), "alerts": mode in ("automatic", "hybrid", "manual")}
+
+
 def locks(a) -> bool:
     """The assigned person stays inside the assessment until it is finished."""
     return bool(a.exam_settings) and of(a)["security"]["level"] in ("advanced", "proctored")
 
 
 def camera_on(a) -> bool:
-    return a.mode == "mobile" and bool(a.exam_settings) and of(a)["security"]["level"] == "proctored"
+    """The front camera is part of this assessment: the whole mobile exam, or the time after each scan (scan_first)."""
+    if not a.exam_settings:
+        return False
+    return of(a)["security"]["level"] == "proctored" if a.mode == "mobile" else of(a)["front_camera"]
 
 
 def private(a) -> bool:
     """Question and answer texts stay off the phone while this QR assessment runs (they are on the big screen)."""
-    return (a.mode or "qr") == "qr" and bool(a.exam_settings) and of(a)["scanner"] == "privacy"
+    return (a.mode or "qr") == "qr" and bool(a.exam_settings) and (
+        of(a)["scanner"] != "normal" or of(a)["qr_format"] == "single")
+
+
+def scanner(a) -> str:
+    """What the participant's scanner shows: normal | privacy | qr_only."""
+    return of(a)["scanner"] if (a.mode or "qr") == "qr" and a.exam_settings else "normal"
 
 
 def single(a) -> bool:
@@ -121,13 +160,20 @@ def single(a) -> bool:
     return (a.mode or "qr") == "qr" and bool(a.exam_settings) and of(a)["qr_format"] == "single"
 
 
+def scan_first(a) -> bool:
+    """Scanning and answering are two phases; the trainer reveals the question in between."""
+    return single(a) and of(a)["presentation"] == "scan_first"
+
+
 def public(a) -> dict:
     """What a participant may know (no trainer-only information in here)."""
     s = of(a)
     sec = s["security"]
+    over = overlay(sec)
     return {k: s[k] for k in ("duration_min", "pass_pct", "marks", "negative_marks", "allow_revisit", "block_copy",
                               "fullscreen", "mobile_only", "show_score")} | {
         "monitored": sec["mode"] != "off", "limit": sec["limit"] if enforces(sec) else None,
         "count_focus_loss": sec["count_focus_loss"], "level": sec["level"], "blackout": sec["blackout"], "locked": locks(a),
-        "scanner": "privacy" if private(a) else "normal",
+        "overlay": {"limit": over["limit"], "ends": over["ends"], "grace_s": sec["overlay_grace_s"]} if over["mode"] not in ("off", "review") else None,
+        "scanner": scanner(a), "presentation": s["presentation"],
         "qr_format": "single" if single(a) else "multiple", "camera": s["camera"] if camera_on(a) else None}

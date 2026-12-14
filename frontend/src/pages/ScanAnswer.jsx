@@ -42,8 +42,9 @@ export default function ScanAnswer() {
   const locked = lock?.mode === 'qr'
   const att = session?.exam?.attempt
   // Until it is certain that the trainer chose the normal scanner, the camera picture is not shown.
-  const rule = session?.exam?.settings?.scanner || (lock ? lock.scanner || 'privacy' : null)
-  const privacy = rule ? rule === 'privacy' : !loaded || (!!session && !session.error) || active.some((x) => x.mode === 'qr' && x.scanner === 'privacy')
+  const rule = session?.exam?.settings?.scanner || (lock ? lock.scanner || 'privacy' : active.find((x) => x.mode === 'qr' && x.id === Number(aid))?.scanner) || null
+  const scanner = rule || (!loaded || (!!session && !session.error) || active.some((x) => x.mode === 'qr' && x.scanner !== 'normal') ? 'privacy' : 'normal')
+  const privacy = scanner !== 'normal'
   // One code per question: known from the assessment, from the opened link, or from the first code that was scanned.
   const [scanned, setScanned] = useState(null)
   const format = session?.exam?.settings?.qr_format || lock?.qr_format || active.find((x) => x.id === Number(aid))?.qr_format
@@ -90,7 +91,7 @@ export default function ScanAnswer() {
   }, [auto, state.phase]) // eslint-disable-line react-hooks/exhaustive-deps
   const bar = locked && (
     <div className="flex flex-wrap items-center justify-center gap-2" data-lens-ui>
-      {att && <span className="rounded-full bg-black/55 px-3 py-1.5 text-[12px] font-medium" data-testid="lens-switches">{session.online ? '' : 'Offline · '}{session.exam.settings.monitored ? `Monitored · ${att.switches}${session.exam.settings.limit ? ` of ${session.exam.settings.limit}` : ''} switches` : 'Assessment'}</span>}
+      {att && <span className="rounded-full bg-black/55 px-3 py-1.5 text-[12px] font-medium" data-testid="lens-switches">{session.online ? '' : 'Offline · '}{session.exam.settings.monitored ? `Monitored · ${att.switches}${session.exam.settings.limit ? ` of ${session.exam.settings.limit}` : ''} switches${session.exam.settings.overlay?.limit ? ` · overlays ${att.overlays}/${session.exam.settings.overlay.limit}` : ''}` : 'Assessment'}</span>}
       <button type="button" onClick={() => setLeaving(true)} data-testid="leave-assessment" className="rounded-full bg-black/55 px-3 py-1.5 text-[12px] font-semibold ring-1 ring-white/25">Emergency exit</button>
     </div>
   )
@@ -104,13 +105,13 @@ export default function ScanAnswer() {
       ) : complete ? (
         <Card><CardBody><Result icon={CheckCircle2} tone="green" title="All questions answered" text="Your confirmed answers are saved and final." primary={<Button icon={ClipboardList} onClick={() => navigate(`/assessments/${aid}`)}>View my answers</Button>} secondary={<Button variant="secondary" icon={ScanLine} onClick={() => setMore(true)}>Open the scanner</Button>} /></CardBody></Card>
       ) : single ? (
-        <SingleAnswer aid={aid || (locked ? String(lock.id) : null)} first={first} locked={locked} bar={bar} cameraOnly={!!session?.exam?.settings?.fullscreen} onKnown={known} onLeave={() => setLeaving(true)} onResults={() => navigate(`/assessments/${aid || lock?.id}`)}
+        <SingleAnswer aid={aid || (locked ? String(lock.id) : null)} first={first} locked={locked} bar={bar} cameraOnly={!!session?.exam?.settings?.fullscreen} scanner={scanner} onKnown={known} onLeave={() => setLeaving(true)} onResults={() => navigate(`/assessments/${aid || lock?.id}`)}
           onAnswered={(r) => { if (r.progress.answered >= r.progress.total) { refresh(); session?.beat() } }} />
       ) : <Card>
         <CardBody>
           <AnimatePresence mode="wait">
             <motion.div key={state.phase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              {state.phase === 'scan' && <QrScanner key={locked ? 'locked' : 'free'} single={privacy && active.some((x) => x.qr_format === 'single')} autoStart locked={locked} privacy={privacy} cameraOnly={!!session?.exam?.settings?.fullscreen} assessmentId={aid || (locked ? lock.id : null)} bar={bar} intent="answer" title={privacy ? 'Choose your answer' : 'Tap the QR of your answer'} onResult={(v) => (classify(v).kind === 'question' ? setScanned({ payload: v, channel: 'camera' }) : preview(v, 'camera'))} hint="The camera highlights every answer QR it sees. Tap the one beside your chosen answer; you confirm before anything is submitted." />}
+              {state.phase === 'scan' && <QrScanner key={locked ? 'locked' : 'free'} single={privacy && active.some((x) => x.qr_format === 'single')} autoStart locked={locked} privacy={privacy} qrOnly={scanner === 'qr_only'} cameraOnly={!!session?.exam?.settings?.fullscreen} assessmentId={aid || (locked ? lock.id : null)} bar={bar} intent="answer" title={privacy ? 'Choose your answer' : 'Tap the QR of your answer'} onResult={(v) => (classify(v).kind === 'question' ? setScanned({ payload: v, channel: 'camera' }) : preview(v, 'camera'))} hint="The camera highlights every answer QR it sees. Tap the one beside your chosen answer; you confirm before anything is submitted." />}
               {(state.phase === 'loading' || state.phase === 'submitting') && <div className="flex flex-col items-center gap-3 py-16"><Spinner className="size-7" /><p className="text-sm text-muted">{state.phase === 'loading' ? 'Checking the QR code…' : 'Submitting your answer…'}</p></div>}
               {state.phase === 'confirm' && (
                 <div className="space-y-5">

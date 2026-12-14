@@ -16,6 +16,7 @@ const Company = lazy(() => import('./pages/Company'))
 const Employees = lazy(() => import('./pages/Employees'))
 const Attendance = lazy(() => import('./pages/Attendance'))
 const Assessments = lazy(() => import('./pages/Assessments'))
+const RunAgain = lazy(() => import('./pages/RunAgain'))
 const AssessmentEditor = lazy(() => import('./pages/AssessmentEditor'))
 const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'))
 const LiveSession = lazy(() => import('./pages/LiveSession'))
@@ -125,6 +126,7 @@ export default function App() {
                   <Route path="assessments/rescans" element={<RequireAuth roles={['admin', 'trainer']}><Rescans /></RequireAuth>} />
                   <Route path="assessments/new" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
                   <Route path="assessments/:id/edit" element={<RequireAuth roles={['admin', 'trainer']}><AssessmentEditor /></RequireAuth>} />
+                  <Route path="assessments/:id/run-again" element={<RequireAuth roles={['admin', 'trainer']}><RunAgain /></RequireAuth>} />
                   <Route path="assessments/:id/live" element={<RequireAuth roles={['admin', 'trainer']}><LiveSession /></RequireAuth>} />
                   <Route path="assessments/:id/monitor" element={<RequireAuth roles={['admin', 'trainer']}><Monitor /></RequireAuth>} />
                   <Route path="assessments/:id" element={<RoleSwitch map={{ intern: InternAssessment, employee: InternAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />

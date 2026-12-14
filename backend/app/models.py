@@ -248,6 +248,8 @@ class Question(Base):
     time_limit_s: Mapped[int] = mapped_column(Integer, default=30, server_default="30")
     opened_at: Mapped[datetime | None] = mapped_column(DateTime)
     closes_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # "Scan first, reveal later": when scanning started. opened_at is then the moment the question was revealed.
+    scan_opened_at: Mapped[datetime | None] = mapped_column(DateTime)
     # Imported question papers: key = answer read from the paper, ai_unverified = suggested by AI (a trainer must
     # confirm it before publishing), missing = no answer yet, verified = confirmed by a trainer. NULL = not imported.
     answer_check: Mapped[str | None] = mapped_column(String(16))
@@ -370,10 +372,23 @@ class AssessmentParticipant(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     via: Mapped[list | None] = mapped_column(JSON)                     # ["Group: Python A", "Selected"]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    # Emergency exit before starting: the person may use the rest of the website again and can still start later.
+    # "Not now" / emergency exit before starting: the person may use the rest of the website again and can still start
+    # later. Kept when they do, so the trainer sees the reason beside the time they really joined.
     released_at: Mapped[datetime | None] = mapped_column(DateTime)
     release_reason: Mapped[str | None] = mapped_column(String(300))
     camera_exempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
+class QuestionScan(Base):
+    """"Scan first, reveal later": this person scanned the question's code in time and may answer once it is revealed."""
+    __tablename__ = "question_scans"
+    __table_args__ = (UniqueConstraint("question_id", "user_id", name="uq_question_scan"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    question_id: Mapped[int] = mapped_column(ForeignKey("questions.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    scanned_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class AssessmentAttempt(Base):
@@ -488,7 +503,7 @@ class ProctorAction(Base):
     attempt_id: Mapped[int] = mapped_column(ForeignKey("assessment_attempts.id", ondelete="CASCADE"), index=True)
     assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    # warning | final_warning | terminated | approved | flagged | disqualified | restored
+    # warning | final_warning | terminated | approved | flagged | disqualified | restored | readmitted | joined_late
     kind: Mapped[str] = mapped_column(String(20))
     reason: Mapped[str | None] = mapped_column(String(500))
     event_id: Mapped[int | None] = mapped_column(ForeignKey("proctor_events.id", ondelete="SET NULL"))

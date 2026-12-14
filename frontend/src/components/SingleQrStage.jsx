@@ -25,11 +25,45 @@ function QuestionCode({ src, size, locked }) {
 }
 
 /**
+ * "Scan first, reveal later", phase 1: the number, the code and how many people are ready. No question, no answers (the
+ * server does not send them before the reveal).
+ */
+export function ScanStage({ code, number, total, ready = 0, enrolled = 0, waiting = false }) {
+  const box = useRef(null)
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const el = box.current
+    const measure = () => setSize({ w: el.clientWidth, h: el.clientHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const wide = size.w >= 700
+  const qr = Math.round(Math.max(160, Math.min(size.w * (wide ? 0.5 : 0.8), size.h - (wide ? 8 : 190), 820)))
+  const left = Math.max(0, enrolled - ready)
+  return (
+    <div ref={box} className={cn('flex size-full min-h-[320px] items-center justify-center gap-6 overflow-hidden', wide ? 'flex-row' : 'flex-col')} data-testid="scan-stage" data-waiting={waiting}>
+      <div className={cn('min-w-0 text-center', wide && 'flex-1')}>
+        <p className="font-semibold tracking-tight" style={{ fontSize: wide ? Math.max(30, Math.min(92, (size.w - qr - 40) * 0.17)) : 34, lineHeight: 1.05 }}>Question {number}</p>
+        <p className="mt-1 text-[15px] text-muted">of {total}</p>
+        <p className={cn('mx-auto mt-4 max-w-md font-medium', wide ? 'text-[20px]' : 'text-[14px]')}>{waiting ? 'The question stays hidden until it is revealed. First everybody scans the code.' : 'Scan the code now. The question appears when your trainer reveals it.'}</p>
+        {!waiting && <dl className="mx-auto mt-5 grid max-w-sm grid-cols-3 gap-2 text-center" aria-live="polite">
+          {[['Ready', ready, 'text-emerald-600 dark:text-emerald-400'], ['Pending', left, left ? 'text-amber-600 dark:text-amber-400' : ''], ['Total', enrolled, '']].map(([k, v, c]) => <div key={k} className="rounded-xl border border-line px-2 py-2"><dt className="text-xs text-muted">{k}</dt><dd className={cn('text-2xl font-semibold tabular', c)} data-testid={`scan-${k.toLowerCase()}`}>{v}</dd></div>)}
+        </dl>}
+      </div>
+      <QuestionCode src={waiting ? null : code?.image} size={qr} locked={waiting ? 'The code appears when scanning opens' : null} />
+    </div>
+  )
+}
+
+/**
  * Big screen for "one QR code per question": question and answers on the left, as large as they fit, the code and the
  * countdown on the right. The same data and states as QrArena.
  *   code  { url, image } | null      the same from the question's start to its end
+ *   noCode                           "scan first", phase 2: scanning is over, so the place of the code goes to the text
  */
-export function SingleQrStage({ code, options, renderTimer, eyebrow, question, instructions, footer, locked, reveal, showCounts, responses = 0, className }) {
+export function SingleQrStage({ code, options, renderTimer, eyebrow, question, instructions, footer, locked, reveal, showCounts, responses = 0, noCode = false, className }) {
   const box = useRef(null)
   const text = useRef(null)
   const inner = useRef(null)
@@ -102,8 +136,8 @@ export function SingleQrStage({ code, options, renderTimer, eyebrow, question, i
       </div>
       <div className={cn('flex shrink-0 items-center justify-center gap-3', wide ? 'flex-col' : 'flex-row')}>
         {renderTimer?.(timer)}
-        <div className="flex flex-col items-center gap-2"><QuestionCode src={locked ? null : code?.image} size={qr} locked={locked} />
-          {instructions && <p className="text-center text-[14px] font-medium text-muted" style={{ maxWidth: qr }}>{instructions}</p>}</div>
+        {noCode ? instructions && <p className="max-w-[220px] text-center text-[14px] font-medium text-muted">{instructions}</p> : <div className="flex flex-col items-center gap-2"><QuestionCode src={locked ? null : code?.image} size={qr} locked={locked} />
+          {instructions && <p className="text-center text-[14px] font-medium text-muted" style={{ maxWidth: qr }}>{instructions}</p>}</div>}
       </div>
     </div>
   )

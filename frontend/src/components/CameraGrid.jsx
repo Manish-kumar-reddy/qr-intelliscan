@@ -11,9 +11,10 @@ import { Badge, Button, Callout, EmptyState, Progress } from './ui/primitives'
 import { Dialog } from './ui/dialog'
 
 export const MAX_LIVE = 9
-export const COUNTER_LABEL = { overlay: 'Possible overlay', multi_face: 'Several faces', no_face: 'No face', obstructed: 'Camera covered', camera: 'Camera stopped', navigation: 'Blocked page', network: 'Connection' }
+export const OVERLAY_LABEL = 'Suspected Circle to Search / External Overlay'
+export const COUNTER_LABEL = { overlay: 'Suspected overlay', multi_face: 'Several faces', no_face: 'No face', obstructed: 'Camera covered', camera: 'Camera stopped', navigation: 'Blocked page', network: 'Connection' }
 const RING = { green: 'border-emerald-500', yellow: 'border-amber-400', red: 'border-rose-600', grey: 'border-navy-300 dark:border-navy-600' }
-const CAM = { starting: ['gray', 'Camera starting'], live: ['green', 'Camera on'], interrupted: ['amber', 'Camera stopped'], denied: ['red', 'Camera blocked'], unavailable: ['red', 'No camera'] }
+const CAM = { scanning: ['sky', 'Scanning with the rear camera'], starting: ['gray', 'Camera starting'], live: ['green', 'Camera on'], interrupted: ['amber', 'Camera stopped'], denied: ['red', 'Camera blocked'], unavailable: ['red', 'No camera'] }
 const isWriting = (p) => ['writing', 'away', 'disconnected'].includes(p.status)
 const faceText = (p) => (p.camera?.faces == null ? null : p.camera.faces === 0 ? 'No face' : p.camera.faces === 1 ? '1 face' : `${p.camera.faces} faces`)
 
@@ -94,7 +95,7 @@ function GridCard({ register, aid, p, on, labels, pinned, onPin, onOpen, onBig, 
   const box = useRef(null)
   useEffect(() => register(p.user_id, box.current), [register, p.user_id])
   const writing = isWriting(p)
-  const idle = !writing ? labels[p.status] : p.camera?.exempt ? 'Allowed without a camera' : paused ? 'Paused' : 'Not connected'
+  const idle = !writing ? labels[p.status] : p.camera?.exempt ? 'Allowed without a camera' : p.camera?.state === 'scanning' ? 'Scanning (rear camera in use)' : paused ? 'Paused' : 'Not connected'
   const faces = faceText(p)
   const cam = p.camera?.state && CAM[p.camera.state]
   return (
@@ -112,7 +113,7 @@ function GridCard({ register, aid, p, on, labels, pinned, onPin, onOpen, onBig, 
         <span className="block truncate text-muted">{p.code} · {p.online ? 'online' : 'offline'}</span>
         <span className="flex flex-wrap gap-1"><Badge tone={{ green: 'green', yellow: 'amber', red: 'red', grey: 'gray' }[p.colour]}>{labels[p.status]}</Badge>{cam && <Badge tone={cam[0]}>{cam[1]}</Badge>}{faces && <Badge tone={p.camera.faces === 1 ? 'green' : 'amber'}>{faces}</Badge>}</span>
         <Progress value={p.progress_pct} />
-        <span className="block text-muted">{p.answered}/{p.total} answered · {p.switches}{limit ? `/${limit}` : ''} switches · {p.camera_warnings} camera · {p.warnings} warnings</span>
+        <span className="block text-muted">{p.answered}/{p.total} answered · {p.switches}{limit ? `/${limit}` : ''} switches · {p.overlay.count}{p.overlay.limit ? `/${p.overlay.limit}` : ''} overlays · {p.camera_warnings} camera · {p.warnings} warnings</span>
       </button>
       {writing && p.attempt_id && <div className="flex gap-1 border-t border-line p-1.5"><Button size="sm" variant="ghost" icon={MessageSquareWarning} onClick={() => onAct('warn', p)}>Warn</Button><Button size="sm" variant="ghost" icon={OctagonX} className="text-rose-600" onClick={() => onAct('terminate', p)}>End</Button></div>}
     </div>

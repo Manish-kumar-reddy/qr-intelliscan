@@ -10,7 +10,7 @@ import { enterFullscreen, fullscreenSupported, leaveFullscreen, useProctor } fro
 import { timedApi, useCountdown } from '../lib/serverClock'
 import { useWakeLock } from '../lib/wakeLock'
 import { cn, fmtDateTime, plural } from '../lib/utils'
-import { LeaveDialog, NetBadge, OtherTab, useAttemptPush, useBackGuard, WakeBadge, WarningOverlay } from '../components/proctor'
+import { LeaveDialog, NetBadge, OtherTab, OverlayBadge, useAttemptPush, useBackGuard, WakeBadge, WarningOverlay } from '../components/proctor'
 import { CameraCheck, CameraLost, CameraPreview } from '../components/ExamCamera'
 import { BrandLogo } from '../components/Brand'
 import { Avatar, Badge, Button, Callout, Card, CardBody, ErrorState, Progress, Skeleton } from '../components/ui/primitives'
@@ -40,7 +40,9 @@ function Exam({ id }) {
   const resumed = useRef(false)
   useEffect(() => { if (started && !resumed.current) { resumed.current = true; join() } }, [started, join])
 
-  const { lock, refresh } = useLive()
+  const { lock, refresh, subscribe } = useLive()
+  // The trainer let this person continue after an overlay limit: join again, so that monitoring starts again as well.
+  useEffect(() => subscribe((m) => { if (m.type === 'attempt' && m.assessment_id === Number(id) && m.what === 'readmitted') join().then(() => refresh()) }), [subscribe, id, join, refresh])
   const [agreed, setAgreed] = useState(false)
   const settings = p.exam?.settings || intro.data?.settings
   const filmed = !!settings?.camera && !(p.exam?.camera_exempt ?? intro.data?.camera_exempt)
@@ -66,7 +68,7 @@ function Exam({ id }) {
   if (!intro.data || (started && !p.exam && !p.error)) return <Frame><Skeleton className="h-80" /></Frame>
   const attempt = p.exam?.attempt || intro.data.attempt
   if (attempt && attempt.status !== 'in_progress') return <Frame><Finished exam={{ ...intro.data, attempt }} onBack={back} /></Frame>
-  if (!p.exam?.questions) return <Frame><Intro d={intro.data} error={p.error} onStart={start} onBack={locked ? () => setLeaving(true) : back} cam={filmed ? cam : null} agreed={agreed} onAgree={setAgreed} />
+  if (!p.exam?.questions) return <Frame><Intro d={intro.data} error={p.error} onStart={start} onBack={intro.data.state === 'active' ? () => setLeaving(true) : back} cam={filmed ? cam : null} agreed={agreed} onAgree={setAgreed} />
     <LeaveDialog open={leaving} onClose={() => setLeaving(false)} aid={id} mode="mobile" onLeft={async () => { await refresh(); navigate('/assessments', { replace: true }) }} /></Frame>
   return <Paper key={p.exam.attempt.id} id={id} p={p} wake={wake} cam={filmed ? cam : null} />
 }
@@ -93,7 +95,7 @@ function Intro({ d, error, onStart, onBack, cam, agreed, onAgree }) {
         <ul className="space-y-2.5">{rules.map(([Icon, text]) => <li key={text} className="flex gap-3 text-[13.5px]"><Icon className="mt-0.5 size-4 shrink-0 text-muted" />{text}</li>)}</ul>
         {s.monitored && (
           <Callout tone="amber" icon={Eye} title="This exam is monitored">
-            Stay on this page. It is recorded when the page is hidden or left (for example another tab or app, or a locked screen), with the time and duration. What you open elsewhere cannot be seen. {s.limit ? `After ${plural(s.limit, 'page switch', 'page switches')} the exam is submitted and locked automatically.` : 'Your trainer can see these records.'} Turn on “Do not disturb” and answer calls later.
+            Stay on this page. It is recorded when the page is hidden or left (for example another tab or app, or a locked screen), with the time and duration. What you open elsewhere cannot be seen. {s.limit ? `After ${plural(s.limit, 'page switch', 'page switches')} the exam is submitted and locked automatically.` : 'Your trainer can see these records.'}{s.overlay?.limit ? ` A suspected overlay over this page (for example Circle to Search) is counted separately: ${s.overlay.ends ? `at ${s.overlay.limit} the exam ends automatically` : `at ${s.overlay.limit} your trainer decides`}.` : ''} Turn on “Do not disturb” and answer calls later.
           </Callout>
         )}
         {s.blackout && <p className="text-[12.5px] text-muted">The questions turn black at once when this page is left, loses focus or becomes much smaller, and come back when you return.</p>}
@@ -237,7 +239,7 @@ function Paper({ id, p, wake, cam }) {
           </div>
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
             <NetBadge online={p.online} /><WakeBadge status={wake} />
-            {settings.monitored && <Badge tone={exam.attempt.switches ? 'amber' : 'gray'}><span className="inline-flex items-center gap-1" data-testid="switch-count"><ShieldCheck className="size-3" />{settings.limit ? `Switches ${exam.attempt.switches}/${settings.limit}` : `Switches ${exam.attempt.switches}`}</span></Badge>}
+            {settings.monitored && <Badge tone={exam.attempt.switches ? 'amber' : 'gray'}><span className="inline-flex items-center gap-1" data-testid="switch-count"><ShieldCheck className="size-3" />{settings.limit ? `Switches ${exam.attempt.switches}/${settings.limit}` : `Switches ${exam.attempt.switches}`}</span></Badge>}<OverlayBadge exam={exam} />
             {cam && <Badge tone={camWarnings ? 'amber' : 'gray'}><span data-testid="camera-count">Camera {camWarnings}{settings.camera?.max_warnings ? `/${settings.camera.max_warnings}` : ''}</span></Badge>}
             {exam.attempt.warnings > 0 && <Badge tone="amber">{plural(exam.attempt.warnings, 'warning')}</Badge>}
             <button type="button" onClick={() => setLeaving(true)} data-testid="leave-assessment" className="ml-auto shrink-0 text-[12px] font-medium text-muted underline underline-offset-2">Leave</button>

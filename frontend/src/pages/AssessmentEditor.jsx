@@ -9,7 +9,7 @@ import { answerKey, cn, toLocalInput, plural } from '../lib/utils'
 import { fmtDuration } from '../lib/serverClock'
 import { DurationButton } from '../components/timer'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Progress, Select, Skeleton, Tabs, Textarea } from '../components/ui/primitives'
-import { defaultSettings, ExamSettings, ModePicker } from '../components/ExamSettings'
+import { defaultSettings, ExamSettings, ModePicker, settingsProblem } from '../components/ExamSettings'
 import { PdfPanel } from '../components/PdfPanel'
 import { AudiencePicker, isEmptyAudience, toCustom } from '../components/Audience'
 import { useConfirm } from '../components/ui/dialog'
@@ -34,6 +34,8 @@ export default function AssessmentEditor() {
   const [kind, setKind] = useState(params.get('type') === 'mobile' ? 'mobile' : 'qr')       // qr | mobile
   const [settings, setSettings] = useState(() => defaultSettings(params.get('type') === 'mobile' ? 'mobile' : 'qr'))
   const [audience, setAudience] = useState(() => toCustom({ mode: params.get('type') === 'mobile' ? 'everyone' : 'all' }))
+  const scanFirst = kind === 'qr' && settings.qr_format === 'single' && settings.presentation === 'scan_first'     // the trainer reveals each question
+  const delivery = kind === 'mobile' ? 'self_paced' : scanFirst ? 'live' : meta.delivery
   const [chosen, setChosen] = useState(!!id)               // false while the suggested participants are untouched
   const [onlyOpen, setOnlyOpen] = useState(false)
   const changeKind = (k) => { if (k === kind) return; setKind(k); setSettings((s) => ({ ...s, security: defaultSettings(k).security })); if (!chosen) setAudience(toCustom({ mode: k === 'mobile' ? 'everyone' : 'all' })) }
@@ -60,12 +62,8 @@ export default function AssessmentEditor() {
 
   const problems = (publish) => {
     if (isEmptyAudience(audience)) return 'Choose who can take this assessment.'
-    if (kind === 'mobile') {
-      if (!(settings.duration_min >= 1 && settings.duration_min <= 600)) return 'The duration must be between 1 and 600 minutes.'
-      if (!(settings.pass_pct >= 0 && settings.pass_pct <= 100) || settings.pass_pct === '') return 'The pass mark must be between 0 and 100%.'
-      if (!(settings.marks > 0)) return 'Marks per question must be more than 0.'
-      if (settings.negative_marks === '' || settings.negative_marks < 0 || settings.negative_marks > settings.marks) return 'Marks taken off cannot be more than the marks for a question.'
-    }
+    const wrong = settingsProblem(kind, settings)
+    if (wrong) return wrong
     if (publish) { const i = questions.findIndex(unverified); if (i >= 0) return `Question ${i + 1}: ${questions[i].answer_check === 'missing' ? 'mark the correct answer' : 'verify the answer suggested by AI'} first.` }
     if (meta.title.trim().length < 3) return 'Give the assessment a title (at least 3 characters).'
     if (!questions.length) return 'Add at least one question.'
@@ -88,10 +86,10 @@ export default function AssessmentEditor() {
       setSaving('publish')
       try { const r = await api('/api/assessment-audience/preview', { method: 'POST', body: { ...audience, assessment_id: Number(id) || null } }); if (!r.count) { toast.error('Nobody is selected', { description: 'The chosen groups have no active members.' }); return } who = `${plural(r.count, 'person is', 'people are')} assigned (${plural(r.employees, 'employee')}, ${plural(r.interns, 'intern')}). ` } catch (e) { toast.error(e.message); return } finally { setSaving(null) }
     }
-    if (publish && !(await confirm({ title: 'Publish assessment?', description: who + (kind === 'mobile' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, the exam opens for the people you chose${settings.auto_open ? ' (those signed in are taken to it)' : ''}. Each person has ${settings.duration_min} minutes. Questions cannot be edited after publishing.` : meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Participants will be able to scan answers once it starts. Questions cannot be edited after publishing.'), confirmLabel: 'Publish' }))) return
+    if (publish && !(await confirm({ title: 'Publish assessment?', description: who + (kind === 'mobile' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, the exam opens for the people you chose${settings.auto_open ? ' (those signed in are taken to it)' : ''}. Each person has ${settings.duration_min} minutes. Questions cannot be edited after publishing.` : delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Participants will be able to scan answers once it starts. Questions cannot be edited after publishing.'), confirmLabel: 'Publish' }))) return
     setSaving(publish ? 'publish' : 'save')
     const creation_mode = questions.some((q) => q.source?.startsWith('pdf_')) ? 'pdf' : questions.some((q) => q.source === 'ai_generated') ? 'ai_generated' : questions.some((q) => q.source === 'ai_assisted') ? 'ai_assisted' : 'manual'
-    const body = { ...meta, mode: kind, exam_settings: settings, audience, delivery: kind === 'mobile' ? 'self_paced' : meta.delivery, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
+    const body = { ...meta, mode: kind, exam_settings: settings, audience, delivery, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
       questions: questions.map(({ meta: _m, evidence: _e, difficulty: _d, kind: _k, ...q }) => ({ ...q, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, text: q.text.trim(), explanation: q.explanation?.trim() || null, options: q.options.map((o) => ({ text: o.text.trim(), is_correct: o.is_correct })) })) }
     try {
       const a = id ? await api(`/api/assessments/${id}`, { method: 'PUT', body }) : await api('/api/assessments', { method: 'POST', body })
@@ -119,7 +117,7 @@ export default function AssessmentEditor() {
               <Field label="Difficulty">{(i) => <Select id={i} value={meta.difficulty} onChange={(e) => setMeta({ ...meta, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed</option></Select>}</Field>
               <Field label="Starts (IST)" hint="Leave blank to start on publish">{(i) => <Input id={i} type="datetime-local" value={meta.starts_at} onChange={(e) => setMeta({ ...meta, starts_at: e.target.value })} />}</Field>
               <Field label="Ends (IST)" hint="Leave blank to close manually">{(i) => <Input id={i} type="datetime-local" value={meta.ends_at} onChange={(e) => setMeta({ ...meta, ends_at: e.target.value })} />}</Field>
-              {kind === 'qr' && <Field label="Delivery" hint={{ timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[meta.delivery]}>{(i) => <Select id={i} value={meta.delivery} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>}
+              {kind === 'qr' && <Field label="Delivery" hint={scanFirst ? 'Scan first, reveal later: you open the scanning of each question and reveal it from the live session.' : { timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[delivery]}>{(i) => <Select id={i} value={delivery} disabled={scanFirst} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>}
               {kind === 'qr' && <Field label="Timer for every question" hint="Each question can still have its own duration below.">{() => (
                 <div className="flex items-center gap-2">
                   <DurationButton size="md" value={lastSeconds} title="Timer for every question" tooltip="Set the same countdown for every question" onChange={applyAll} disabled={!questions.length} />
