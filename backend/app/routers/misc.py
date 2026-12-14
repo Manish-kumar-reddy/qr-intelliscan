@@ -397,8 +397,8 @@ def resolve(body: ResolveIn, user: User = Depends(get_current_user), db: Session
                     "question": o.question.position + 1,
                     "label": f"{o.question.assessment.title} · Q{o.question.position + 1}"}
     if kind == "q":
-        code = question_codes.read_code(token, now_utc())
-        q = db.get(Question, code[0]) if code else None
+        code = question_codes.read_code(token)
+        q = db.get(Question, code) if code else None
         if q:
             return {"type": "question", "path": f"/q/{token}", "question": q.position + 1,
                     "label": f"{q.assessment.title} · Q{q.position + 1}"}

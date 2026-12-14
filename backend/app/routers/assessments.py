@@ -448,10 +448,20 @@ def option_code(a: Assessment, o: AnswerOption, request: Request | None) -> dict
             "qr_image": f"/api/public/qr/a/{o.qr_token}.png"}
 
 
+def question_run(a: Assessment, q: Question, at: datetime) -> tuple[datetime | None, bool]:
+    """(when this question was started, whether it is over). Only stored times: nothing that changes while it is open."""
+    state = state_of(a, at)
+    if a.delivery in TIMED_MODES:
+        return q.opened_at, state == "ended" or question_phase(q, at) == "ended"
+    return (a.published_at if state in ("active", "ended") else None), state == "ended"
+
+
 def question_code(a: Assessment, q: Question, request: Request | None, at: datetime) -> dict | None:
-    if not xs.single(a) or a.status == "draft":
+    """The one code of a question: none before it starts, the same until it ends, then only the one for rescans."""
+    started, over = question_run(a, q, at)
+    if not xs.single(a) or a.status == "draft" or started is None:
         return None
-    token = codes.code_for(q.id, at)
+    token = codes.code_for(q.id, started, over)
     return {"url": qr_url("q", token, request), "image": f"/api/public/qr/q/{token}.png"}
 
 
@@ -1025,25 +1035,27 @@ class AnswerIn(BaseModel):
     channel: Literal["camera", "link", "scanner", "upload"] = "camera"
 
 
-def _question_from_code(db: Session, payload: str, at: datetime, aid: int | None) -> Question:
-    found = codes.read_code(extract_token(payload), at)
-    q = db.get(Question, found[0]) if found else None
+def _context_from_code(db: Session, payload: str, user: User, at: datetime, aid: int | None):
+    """_question_context for a scanned code. Assignment and time are checked first, so the person learns the real reason."""
+    token = extract_token(payload)
+    found = codes.read_code(token)
+    q = db.get(Question, found) if found else None
     if q is None or not xs.single(q.assessment):
         raise HTTPException(404, {"reason": "unknown_code", "message": "This is not the QR code of a question."})
     if aid is not None and q.assessment_id != aid:
         raise HTTPException(409, {"reason": "other_assessment", "message": "This code belongs to another assessment."})
-    if not found[1]:
+    ctx = _question_context(db, q, user, at)
+    if not codes.is_current(token, q.id, *question_run(q.assessment, q, at)):
         raise HTTPException(409, {"reason": "code_expired", "message": "This code has expired. Scan the code that is "
                                   "on the big screen now."})
-    return q
+    return ctx
 
 
 def _identify_question(db: Session, body: IdentifyIn, user: User) -> dict:
     """The scanner asks before it stops: says why a code cannot be used, so the person knows where to point."""
     at = now_utc()
     try:
-        q, a, existing, grant = _question_context(db, _question_from_code(db, body.payload, at, body.assessment_id),
-                                                  user, at)
+        q, a, existing, grant = _context_from_code(db, body.payload, user, at, body.assessment_id)
         if existing and grant is None:
             raise HTTPException(409, f"You already answered question {q.position + 1}.")
     except HTTPException as exc:
@@ -1057,14 +1069,14 @@ def _identify_question(db: Session, body: IdentifyIn, user: User) -> dict:
 @router.post("/scan/question", summary="Open a scanned question: the letters to choose from, never any text")
 def open_question(body: IdentifyIn, user: User = Depends(require_participant), db: Session = Depends(get_db)):
     at = now_utc()
-    q, a, existing, grant = _question_context(db, _question_from_code(db, body.payload, at, body.assessment_id), user, at)
+    q, a, existing, grant = _context_from_code(db, body.payload, user, at, body.assessment_id)
     db.commit()
     closed = existing is not None and grant is None
     return {"server_now": iso_ms(at), "delivery": a.delivery, "timing": _timing(q, a, grant, at),
             "assessment": {"id": a.id, "title": a.title, "session_label": a.session_label},
             "question": {"id": q.id, "number": q.position + 1, "total": len(a.questions)},
             "letters": [o.letter for o in q.options],
-            "answer_pass": None if closed else codes.pass_for(user.id, q.id, q.opened_at, at),
+            "answer_pass": None if closed else codes.pass_for(user.id, q.id, question_run(a, q, at)[0], at),
             "already_answered": {"letter": existing.option.letter, "submitted_at": iso_utc(existing.submitted_at)}
             if existing else None,
             "rescan": {"id": grant.id, "window_until": iso_utc(grant.window_until)} if grant is not None else None}
@@ -1079,7 +1091,7 @@ def answer_question(body: AnswerIn, request: Request, user: User = Depends(requi
     if q is None or not xs.single(q.assessment):
         raise HTTPException(409, {"reason": "scan_again", "message": "Please scan the question's QR code again."})
     q, a, existing, grant = _question_context(db, q, user, at)
-    if not codes.pass_is_current(found[1], found[2], q.opened_at, a.delivery in TIMED_MODES, at):
+    if not codes.pass_is_current(found[1], found[2], question_run(a, q, at)[0], a.delivery in TIMED_MODES, at):
         raise HTTPException(409, {"reason": "scan_again", "message": "Too much time has passed since you scanned. "
                                   "Please scan the question's QR code again."})
     o = next((o for o in q.options if o.letter == body.letter.upper()), None)

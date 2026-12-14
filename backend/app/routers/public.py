@@ -13,7 +13,7 @@ from ..services import branding, question_codes
 from ..services.company import branding_dict, company_dict, get_company, is_verified, public_company, public_email
 from ..services.qr import make_png
 from ..services.uploads import upload_url
-from ..utils import get_setting, now_utc, public_base_url, qr_url
+from ..utils import get_setting, public_base_url, qr_url
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
 
@@ -83,10 +83,10 @@ def public_employee(token: str, db: Session = Depends(get_db)):
 @router.get("/qr/{kind}/{token}.png", summary="QR image for an employee (e), intern (s), room (r), answer option (a) or question (q)")
 def qr_image(kind: str, token: str, request: Request, size: int = 10, db: Session = Depends(get_db)):
     if kind == "q":                          # signed, not stored
-        if question_codes.read_code(token, now_utc()) is None:
+        if question_codes.read_code(token) is None:
             raise HTTPException(404, "QR code not found.")
         return Response(make_png(qr_url(kind, token, request), box_size=size, level="M"), media_type="image/png",
-                        headers={"Cache-Control": "private, max-age=90"})
+                        headers={"Cache-Control": "private, max-age=3600"})
     model = {"e": Employee, "s": InternProfile, "r": MeetingRoom, "a": AnswerOption}.get(kind)
     if not model:
         raise HTTPException(404, "Unknown QR type.")

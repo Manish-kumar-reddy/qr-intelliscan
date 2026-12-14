@@ -19,7 +19,7 @@ shown here; it will still be correct even if the line has moved.
 | `backend/app/utils.py` | Time zones, audit log, settings store, QR URL building and parsing |
 | `backend/app/routers/` | One file per area; each function is one HTTP endpoint |
 | `backend/app/services/` | Business logic used by the routers (attendance, rooms, AI, distractors, sessions, …) |
-| `backend/tests/` | pytest suite (518 tests, run on SQLite and on PostgreSQL) |
+| `backend/tests/` | pytest suite (524 tests, run on SQLite and on PostgreSQL) |
 | `frontend/src/App.jsx` | All page routes and role guards |
 | `frontend/src/pages/` | One file per screen |
 | `frontend/src/components/` | Reusable parts: Lens QR scanner (attendance / assessment / general modes), timers, dialogs, session/rescan UI, layout |
@@ -78,10 +78,10 @@ downloads a page's code only when it is opened.
 | Every visible QR is found, outlined and given a pill | [detection loop](../frontend/src/components/LensScanner.jsx#L430), [`grab`](../frontend/src/components/LensScanner.jsx#L284), [`detectCanvas`](../frontend/src/components/LensScanner.jsx#L304), [`ingest`](../frontend/src/components/LensScanner.jsx#L227), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L118) |
 | Pills read "Select Answer A/B/C/D" (letter only, never correctness) | [`resolveOnce`](../frontend/src/components/LensScanner.jsx#L50) → `POST /api/assessments/scan/identify` for answers, `POST /api/qr/resolve` for other codes → [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33) |
 | Intern taps one pill; nothing happens on detection alone | [`choose`](../frontend/src/components/LensScanner.jsx#L581) |
-| Preview (no write) | [ScanAnswer.jsx `preview`](../frontend/src/pages/ScanAnswer.jsx#L26) → `GET /api/assessments/scan/preview` → [`scan_preview`](../backend/app/routers/assessments.py#L943) |
-| Shared checks: token, participant, session, time, duplicate, rescan | [`_scan_context`](../backend/app/routers/assessments.py#L857), [`_assert_open`](../backend/app/routers/assessments.py#L818), [`_usable_grant`](../backend/app/routers/assessments.py#L847), [`_duplicate_error`](../backend/app/routers/assessments.py#L907) |
+| Preview (no write) | [ScanAnswer.jsx `preview`](../frontend/src/pages/ScanAnswer.jsx#L26) → `GET /api/assessments/scan/preview` → [`scan_preview`](../backend/app/routers/assessments.py#L953) |
+| Shared checks: token, participant, session, time, duplicate, rescan | [`_scan_context`](../backend/app/routers/assessments.py#L867), [`_assert_open`](../backend/app/routers/assessments.py#L828), [`_usable_grant`](../backend/app/routers/assessments.py#L857), [`_duplicate_error`](../backend/app/routers/assessments.py#L917) |
 | Confirm screen with countdown | [`ConfirmTimed`](../frontend/src/pages/ScanAnswer.jsx#L177) |
-| Confirm → submit (all checks run again) | [ScanAnswer.jsx `submit`](../frontend/src/pages/ScanAnswer.jsx#L36) → `POST /api/assessments/scan` → [`submit`](../backend/app/routers/assessments.py#L963) |
+| Confirm → submit (all checks run again) | [ScanAnswer.jsx `submit`](../frontend/src/pages/ScanAnswer.jsx#L36) → `POST /api/assessments/scan` → [`submit`](../backend/app/routers/assessments.py#L973) |
 | Tables | `answer_options` (token lookup), `questions`, `assessments`, `submissions`, `rescan_grants`, `activity_logs` |
 
 ## Flow 2b: The Lens scanner in detail (used by every camera scan)
@@ -125,10 +125,10 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 | Step | Where |
 |---|---|
 | Lifecycle buttons (Run live / Resume live / Run again / Close) | server decides in [`actions_for`](../backend/app/routers/assessments.py#L385); shown by [AssessmentDetail.jsx](../frontend/src/pages/AssessmentDetail.jsx#L26) |
-| Live page polls the server state (every 1 s while a question runs, otherwise every 3 s) | [LiveSession.jsx](../frontend/src/pages/LiveSession.jsx#L27) → [serverClock.js `useServerPoll`](../frontend/src/lib/serverClock.js#L39) → `GET …/live` → [`live_state`](../backend/app/routers/assessments.py#L1276) / [`live_out`](../backend/app/routers/assessments.py#L1241) |
-| Start question | [LiveSession.jsx `start`](../frontend/src/pages/LiveSession.jsx#L97) → [`live_start`](../backend/app/routers/assessments.py#L1337) |
-| −15 s / +15 s / +1 min | [timer.jsx `AdjustTime`](../frontend/src/components/timer.jsx#L246) → [`live_adjust`](../backend/app/routers/assessments.py#L1392) |
-| End now (confirmation dialog) | [LiveSession.jsx `stop`](../frontend/src/pages/LiveSession.jsx#L98) → [`live_stop`](../backend/app/routers/assessments.py#L1376) |
+| Live page polls the server state (every 1 s while a question runs, otherwise every 3 s) | [LiveSession.jsx](../frontend/src/pages/LiveSession.jsx#L27) → [serverClock.js `useServerPoll`](../frontend/src/lib/serverClock.js#L39) → `GET …/live` → [`live_state`](../backend/app/routers/assessments.py#L1288) / [`live_out`](../backend/app/routers/assessments.py#L1253) |
+| Start question | [LiveSession.jsx `start`](../frontend/src/pages/LiveSession.jsx#L97) → [`live_start`](../backend/app/routers/assessments.py#L1349) |
+| −15 s / +15 s / +1 min | [timer.jsx `AdjustTime`](../frontend/src/components/timer.jsx#L246) → [`live_adjust`](../backend/app/routers/assessments.py#L1404) |
+| End now (confirmation dialog) | [LiveSession.jsx `stop`](../frontend/src/pages/LiveSession.jsx#L98) → [`live_stop`](../backend/app/routers/assessments.py#L1388) |
 | Countdown display corrected to server time | [`useCountdown`](../frontend/src/lib/serverClock.js#L70), [`noteServerTime`](../frontend/src/lib/serverClock.js#L14) |
 | Auto-advance and auto-close when the last question ends | [`advance`](../backend/app/routers/assessments.py#L209), [`_close_finished_live`](../backend/app/routers/assessments.py#L251), background ticker [`_timed_ticker`](../backend/app/main.py#L127) → [`advance_due`](../backend/app/routers/assessments.py#L319) |
 | Tables | `assessments`, `questions` (`opened_at`, `closes_at`) |
@@ -140,7 +140,7 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 | Dialog: label, delivery, now/schedule, participants | [sessions.jsx `RunAgainDialog`](../frontend/src/components/sessions.jsx#L86), [`AudiencePicker`](../frontend/src/components/Audience.jsx#L29) |
 | Request | `POST /api/assessments/{id}/run-again` → [sessions.py `run_again`](../backend/app/routers/sessions.py#L68) |
 | Copy questions and options with new tokens; next session number | [`copy_assessment`](../backend/app/services/assessment_sessions.py#L145) |
-| Old session's QR codes rejected | [`_assert_open`](../backend/app/routers/assessments.py#L818) (`reason: old_session`) |
+| Old session's QR codes rejected | [`_assert_open`](../backend/app/routers/assessments.py#L828) (`reason: old_session`) |
 | Who may answer | [`normalise_audience`](../backend/app/services/assessment_sessions.py#L37), [`assert_participant`](../backend/app/services/assessment_sessions.py#L102) |
 | Session history and CSV per session | [`SessionsDialog`](../frontend/src/components/sessions.jsx#L86) → [sessions.py `sessions`](../backend/app/routers/sessions.py#L100) |
 | Tables | `assessments` (`series_id`, `session_no`, `session_label`, `audience`), `questions`, `answer_options` |
@@ -154,7 +154,7 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 | Trainer sees requests; approves or rejects | [Rescans.jsx](../frontend/src/pages/Rescans.jsx#L7), [`RescanManager`](../frontend/src/components/sessions.jsx#L123), [`DecideDialog`](../frontend/src/components/sessions.jsx#L155) → [`decide`](../backend/app/routers/sessions.py#L334) |
 | Direct grant by staff | [`GrantRescanDialog`](../frontend/src/components/sessions.jsx#L188) → [`grant`](../backend/app/routers/sessions.py#L360) |
 | Individual time window | [`window_for`](../backend/app/services/assessment_sessions.py#L226), [`grant_window_valid`](../backend/app/services/assessment_sessions.py#L185) |
-| Intern scans again; grant used once, atomically | [`submit`](../backend/app/routers/assessments.py#L963) → [`consume`](../backend/app/services/assessment_sessions.py#L208); original kept by [`snapshot_original`](../backend/app/services/assessment_sessions.py#L220) |
+| Intern scans again; grant used once, atomically | [`submit`](../backend/app/routers/assessments.py#L973) → [`consume`](../backend/app/services/assessment_sessions.py#L208); original kept by [`snapshot_original`](../backend/app/services/assessment_sessions.py#L220) |
 | Expiry (window passed, results released) | [`refresh`](../backend/app/services/assessment_sessions.py#L195) |
 | Tables | `rescan_grants`, `submissions`, `activity_logs` |
 
@@ -162,7 +162,7 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 
 | Step | Where |
 |---|---|
-| Trainer types question and answer, clicks AI | [AssessmentEditor.jsx `AssistPanel`](../frontend/src/pages/AssessmentEditor.jsx#L178) → [`ai_distractors`](../backend/app/routers/assessments.py#L1438) |
+| Trainer types question and answer, clicks AI | [AssessmentEditor.jsx `AssistPanel`](../frontend/src/pages/AssessmentEditor.jsx#L178) → [`ai_distractors`](../backend/app/routers/assessments.py#L1450) |
 | Simple arithmetic is computed locally (no AI) | [distractors.py `simple_arithmetic`](../backend/app/services/distractors.py#L468), [`numeric_near_misses`](../backend/app/services/distractors.py#L403) |
 | Classify question type; filter equivalent or duplicate options | [`classify`](../backend/app/services/distractors.py#L176), [`Candidates`](../backend/app/services/distractors.py#L292) |
 | Call Gemini with model fallback and bounded retries | [ai.py `generate_structured`](../backend/app/services/ai.py#L587), [`gemini_chain`](../backend/app/services/ai.py#L253), [`cool_down`](../backend/app/services/ai.py#L224) |
@@ -257,16 +257,16 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [32](../frontend/src/pages/AssessmentDetail.jsx#L32) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:587](../backend/app/routers/assessments.py#L587) |
-| [33](../frontend/src/pages/AssessmentDetail.jsx#L33) | `GET /api/assessments/${id}/results` | `results()` — [assessments.py:779](../backend/app/routers/assessments.py#L779) |
+| [32](../frontend/src/pages/AssessmentDetail.jsx#L32) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:597](../backend/app/routers/assessments.py#L597) |
+| [33](../frontend/src/pages/AssessmentDetail.jsx#L33) | `GET /api/assessments/${id}/results` | `results()` — [assessments.py:789](../backend/app/routers/assessments.py#L789) |
 | [46](../frontend/src/pages/AssessmentDetail.jsx#L46) | `POST /api/assessments/${id}/duplicate` | `duplicate()` — [sessions.py:108](../backend/app/routers/sessions.py#L108) |
 | [49](../frontend/src/pages/AssessmentDetail.jsx#L49) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
-| [82](../frontend/src/pages/AssessmentDetail.jsx#L82) | `GET /api/assessments/${id}/results.csv` | `results_csv()` — [assessments.py:786](../backend/app/routers/assessments.py#L786) |
-| [86](../frontend/src/pages/AssessmentDetail.jsx#L86) | `DELETE /api/assessments/${id}` | `delete()` — [assessments.py:699](../backend/app/routers/assessments.py#L699) |
-| [185](../frontend/src/pages/AssessmentDetail.jsx#L185) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1276](../backend/app/routers/assessments.py#L1276) |
-| [220](../frontend/src/pages/AssessmentDetail.jsx#L220) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1276](../backend/app/routers/assessments.py#L1276) |
-| [302](../frontend/src/pages/AssessmentDetail.jsx#L302) | `PATCH /api/assessments/${a.id}/schedule` | `schedule()` — [assessments.py:612](../backend/app/routers/assessments.py#L612) |
-| [319](../frontend/src/pages/AssessmentDetail.jsx#L319) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1276](../backend/app/routers/assessments.py#L1276) |
+| [82](../frontend/src/pages/AssessmentDetail.jsx#L82) | `GET /api/assessments/${id}/results.csv` | `results_csv()` — [assessments.py:796](../backend/app/routers/assessments.py#L796) |
+| [86](../frontend/src/pages/AssessmentDetail.jsx#L86) | `DELETE /api/assessments/${id}` | `delete()` — [assessments.py:709](../backend/app/routers/assessments.py#L709) |
+| [185](../frontend/src/pages/AssessmentDetail.jsx#L185) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1288](../backend/app/routers/assessments.py#L1288) |
+| [220](../frontend/src/pages/AssessmentDetail.jsx#L220) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1288](../backend/app/routers/assessments.py#L1288) |
+| [302](../frontend/src/pages/AssessmentDetail.jsx#L302) | `PATCH /api/assessments/${a.id}/schedule` | `schedule()` — [assessments.py:622](../backend/app/routers/assessments.py#L622) |
+| [319](../frontend/src/pages/AssessmentDetail.jsx#L319) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1288](../backend/app/routers/assessments.py#L1288) |
 | [329](../frontend/src/pages/AssessmentDetail.jsx#L329) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
 
 #### [AssessmentEditor.jsx](../frontend/src/pages/AssessmentEditor.jsx) — `AssessmentEditor`
@@ -274,29 +274,29 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | Line | Request | Backend function |
 |---:|---|---|
 | [31](../frontend/src/pages/AssessmentEditor.jsx#L31) | `GET /api/ai/status` | `get_ai_status()` — [misc.py:207](../backend/app/routers/misc.py#L207) |
-| [46](../frontend/src/pages/AssessmentEditor.jsx#L46) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:587](../backend/app/routers/assessments.py#L587) |
+| [46](../frontend/src/pages/AssessmentEditor.jsx#L46) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:597](../backend/app/routers/assessments.py#L597) |
 | [89](../frontend/src/pages/AssessmentEditor.jsx#L89) | `POST /api/assessment-audience/preview` | `audience_preview()` — [sessions.py:157](../backend/app/routers/sessions.py#L157) |
-| [97](../frontend/src/pages/AssessmentEditor.jsx#L97) | `PUT /api/assessments/${id}` | `update()` — [assessments.py:594](../backend/app/routers/assessments.py#L594) |
-| [97](../frontend/src/pages/AssessmentEditor.jsx#L97) | `PUT /api/assessments` | `list_assessments()` — [assessments.py:481](../backend/app/routers/assessments.py#L481) |
-| [98](../frontend/src/pages/AssessmentEditor.jsx#L98) | `POST /api/assessments/${a.id}/publish` | `publish()` — [assessments.py:636](../backend/app/routers/assessments.py#L636) |
-| [236](../frontend/src/pages/AssessmentEditor.jsx#L236) | `POST /api/assessments/ai/distractors` | `ai_distractors()` — [assessments.py:1438](../backend/app/routers/assessments.py#L1438) |
-| [298](../frontend/src/pages/AssessmentEditor.jsx#L298) | `GET /api/assessments/ai/generate/jobs/${job.id}` | `ai_generate_job_status()` — [assessments.py:1575](../backend/app/routers/assessments.py#L1575) |
-| [322](../frontend/src/pages/AssessmentEditor.jsx#L322) | `POST /api/assessments/ai/generate/jobs` | `ai_generate_job()` — [assessments.py:1523](../backend/app/routers/assessments.py#L1523) |
-| [326](../frontend/src/pages/AssessmentEditor.jsx#L326) | `POST /api/assessments/ai/generate/jobs/${job.id}/cancel` | `ai_generate_job_cancel()` — [assessments.py:1583](../backend/app/routers/assessments.py#L1583) |
+| [97](../frontend/src/pages/AssessmentEditor.jsx#L97) | `PUT /api/assessments/${id}` | `update()` — [assessments.py:604](../backend/app/routers/assessments.py#L604) |
+| [97](../frontend/src/pages/AssessmentEditor.jsx#L97) | `PUT /api/assessments` | `list_assessments()` — [assessments.py:491](../backend/app/routers/assessments.py#L491) |
+| [98](../frontend/src/pages/AssessmentEditor.jsx#L98) | `POST /api/assessments/${a.id}/publish` | `publish()` — [assessments.py:646](../backend/app/routers/assessments.py#L646) |
+| [236](../frontend/src/pages/AssessmentEditor.jsx#L236) | `POST /api/assessments/ai/distractors` | `ai_distractors()` — [assessments.py:1450](../backend/app/routers/assessments.py#L1450) |
+| [298](../frontend/src/pages/AssessmentEditor.jsx#L298) | `GET /api/assessments/ai/generate/jobs/${job.id}` | `ai_generate_job_status()` — [assessments.py:1587](../backend/app/routers/assessments.py#L1587) |
+| [322](../frontend/src/pages/AssessmentEditor.jsx#L322) | `POST /api/assessments/ai/generate/jobs` | `ai_generate_job()` — [assessments.py:1535](../backend/app/routers/assessments.py#L1535) |
+| [326](../frontend/src/pages/AssessmentEditor.jsx#L326) | `POST /api/assessments/ai/generate/jobs/${job.id}/cancel` | `ai_generate_job_cancel()` — [assessments.py:1595](../backend/app/routers/assessments.py#L1595) |
 
 #### [AssessmentResults.jsx](../frontend/src/pages/AssessmentResults.jsx) — `AssessmentResults`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [11](../frontend/src/pages/AssessmentResults.jsx#L11) | `GET /api/assessments/my-results` | `my_results()` — [assessments.py:524](../backend/app/routers/assessments.py#L524) |
+| [11](../frontend/src/pages/AssessmentResults.jsx#L11) | `GET /api/assessments/my-results` | `my_results()` — [assessments.py:534](../backend/app/routers/assessments.py#L534) |
 
 #### [Assessments.jsx](../frontend/src/pages/Assessments.jsx) — `Assessments`
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [21](../frontend/src/pages/Assessments.jsx#L21) | `GET /api/assessments` | `list_assessments()` — [assessments.py:481](../backend/app/routers/assessments.py#L481) |
+| [21](../frontend/src/pages/Assessments.jsx#L21) | `GET /api/assessments` | `list_assessments()` — [assessments.py:491](../backend/app/routers/assessments.py#L491) |
 | [22](../frontend/src/pages/Assessments.jsx#L22) | `GET /api/rescans/summary` | `rescan_summary()` — [sessions.py:421](../backend/app/routers/sessions.py#L421) |
-| [55](../frontend/src/pages/Assessments.jsx#L55) | `GET /api/assessments` | `list_assessments()` — [assessments.py:481](../backend/app/routers/assessments.py#L481) |
+| [55](../frontend/src/pages/Assessments.jsx#L55) | `GET /api/assessments` | `list_assessments()` — [assessments.py:491](../backend/app/routers/assessments.py#L491) |
 
 #### [Attendance.jsx](../frontend/src/pages/Attendance.jsx) — `Attendance`
 
@@ -376,7 +376,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [147](../frontend/src/pages/Dashboard.jsx#L147) | `GET /api/rooms` | `list_rooms()` — [rooms.py:77](../backend/app/routers/rooms.py#L77) |
 | [148](../frontend/src/pages/Dashboard.jsx#L148) | `GET /api/employees/me` | `my_employee()` — [employees.py:170](../backend/app/routers/employees.py#L170) |
 | [209](../frontend/src/pages/Dashboard.jsx#L209) | `GET /api/dashboard/trainer` | `trainer_dashboard()` — [misc.py:144](../backend/app/routers/misc.py#L144) |
-| [309](../frontend/src/pages/Dashboard.jsx#L309) | `GET /api/assessments` | `list_assessments()` — [assessments.py:481](../backend/app/routers/assessments.py#L481) |
+| [309](../frontend/src/pages/Dashboard.jsx#L309) | `GET /api/assessments` | `list_assessments()` — [assessments.py:491](../backend/app/routers/assessments.py#L491) |
 
 #### [EmployeeImport.jsx](../frontend/src/pages/EmployeeImport.jsx) — `EmployeeImport`
 
@@ -476,7 +476,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [19](../frontend/src/pages/InternAssessment.jsx#L19) | `GET /api/assessments/${id}/me` | `my_assessment()` — [assessments.py:1124](../backend/app/routers/assessments.py#L1124) |
+| [19](../frontend/src/pages/InternAssessment.jsx#L19) | `GET /api/assessments/${id}/me` | `my_assessment()` — [assessments.py:1136](../backend/app/routers/assessments.py#L1136) |
 
 #### [InternAttendance.jsx](../frontend/src/pages/InternAttendance.jsx) — `InternAttendance`
 
@@ -511,7 +511,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [28](../frontend/src/pages/LiveSession.jsx#L28) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1276](../backend/app/routers/assessments.py#L1276) |
+| [28](../frontend/src/pages/LiveSession.jsx#L28) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1288](../backend/app/routers/assessments.py#L1288) |
 | [52](../frontend/src/pages/LiveSession.jsx#L52) | `GET /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
 
 #### [Monitor.jsx](../frontend/src/pages/Monitor.jsx) — `Monitor`
@@ -520,7 +520,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 |---:|---|---|
 | [32](../frontend/src/pages/Monitor.jsx#L32) | `GET /api/assessments/${id}/report.${fmt}` | `report_file()` — [exam.py:572](../backend/app/routers/exam.py#L572) |
 | [43](../frontend/src/pages/Monitor.jsx#L43) | `GET /api/assessments/${id}/monitor` | `monitor()` — [exam.py:419](../backend/app/routers/exam.py#L419) |
-| [77](../frontend/src/pages/Monitor.jsx#L77) | `POST /api/assessments/${id}/close` | `close()` — [assessments.py:660](../backend/app/routers/assessments.py#L660) |
+| [77](../frontend/src/pages/Monitor.jsx#L77) | `POST /api/assessments/${id}/close` | `close()` — [assessments.py:670](../backend/app/routers/assessments.py#L670) |
 | [78](../frontend/src/pages/Monitor.jsx#L78) | `POST /api/assessments/${id}/announce` | `announce()` — [exam.py:452](../backend/app/routers/exam.py#L452) |
 | [152](../frontend/src/pages/Monitor.jsx#L152) | `GET /api/assessments/${aid}/monitor/${uid}` | `monitor_person()` — [exam.py:434](../backend/app/routers/exam.py#L434) |
 | [156](../frontend/src/pages/Monitor.jsx#L156) | `POST /api/assessments/${aid}/people/${uid}/decision` | `decision()` — [exam.py:542](../backend/app/routers/exam.py#L542) |
@@ -557,10 +557,10 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [33](../frontend/src/pages/Reports.jsx#L33) | `GET /api/assessments` | `list_assessments()` — [assessments.py:481](../backend/app/routers/assessments.py#L481) |
+| [33](../frontend/src/pages/Reports.jsx#L33) | `GET /api/assessments` | `list_assessments()` — [assessments.py:491](../backend/app/routers/assessments.py#L491) |
 | [35](../frontend/src/pages/Reports.jsx#L35) | `GET /api/rooms/bookings` | `bookings()` — [rooms.py:115](../backend/app/routers/rooms.py#L115) |
 | [43](../frontend/src/pages/Reports.jsx#L43) | `GET /api/attendance/export.csv?start=${start}&end=${end}` | `export_csv()` — [attendance.py:331](../backend/app/routers/attendance.py#L331) |
-| [51](../frontend/src/pages/Reports.jsx#L51) | `GET /api/assessments/${aid}/results.csv` | `results_csv()` — [assessments.py:786](../backend/app/routers/assessments.py#L786) |
+| [51](../frontend/src/pages/Reports.jsx#L51) | `GET /api/assessments/${aid}/results.csv` | `results_csv()` — [assessments.py:796](../backend/app/routers/assessments.py#L796) |
 | [69](../frontend/src/pages/Reports.jsx#L69) | `GET /api/activity` | `activity()` — [misc.py:46](../backend/app/routers/misc.py#L46) |
 
 #### [RoomDetail.jsx](../frontend/src/pages/RoomDetail.jsx) — `RoomDetail`
@@ -599,8 +599,8 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [63](../frontend/src/pages/ScanAnswer.jsx#L63) | `GET /api/assessments/scan/preview` | `scan_preview()` — [assessments.py:943](../backend/app/routers/assessments.py#L943) |
-| [75](../frontend/src/pages/ScanAnswer.jsx#L75) | `POST /api/assessments/scan` | `submit()` — [assessments.py:963](../backend/app/routers/assessments.py#L963) |
+| [63](../frontend/src/pages/ScanAnswer.jsx#L63) | `GET /api/assessments/scan/preview` | `scan_preview()` — [assessments.py:953](../backend/app/routers/assessments.py#L953) |
+| [75](../frontend/src/pages/ScanAnswer.jsx#L75) | `POST /api/assessments/scan` | `submit()` — [assessments.py:973](../backend/app/routers/assessments.py#L973) |
 
 #### [Settings.jsx](../frontend/src/pages/Settings.jsx) — `SettingsPage`
 
@@ -728,7 +728,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | Line | Request | Backend function |
 |---:|---|---|
 | [51](../frontend/src/components/LensScanner.jsx#L51) | `POST /api/qr/resolve` | `resolve()` — [misc.py:375](../backend/app/routers/misc.py#L375) |
-| [60](../frontend/src/components/LensScanner.jsx#L60) | `POST /api/assessments/scan/identify` | `identify()` — [assessments.py:922](../backend/app/routers/assessments.py#L922) |
+| [60](../frontend/src/components/LensScanner.jsx#L60) | `POST /api/assessments/scan/identify` | `identify()` — [assessments.py:932](../backend/app/routers/assessments.py#L932) |
 
 #### [OnboardingDelivery.jsx](../frontend/src/components/OnboardingDelivery.jsx)
 
@@ -747,9 +747,9 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [43](../frontend/src/components/PdfPanel.jsx#L43) | `POST /api/assessments/ai/pdf/jobs` | `ai_pdf_job()` — [assessments.py:1542](../backend/app/routers/assessments.py#L1542) |
-| [48](../frontend/src/components/PdfPanel.jsx#L48) | `GET /api/assessments/ai/generate/jobs/${j.id}` | `ai_generate_job_status()` — [assessments.py:1575](../backend/app/routers/assessments.py#L1575) |
-| [57](../frontend/src/components/PdfPanel.jsx#L57) | `POST /api/assessments/ai/generate/jobs/${job.id}/cancel` | `ai_generate_job_cancel()` — [assessments.py:1583](../backend/app/routers/assessments.py#L1583) |
+| [43](../frontend/src/components/PdfPanel.jsx#L43) | `POST /api/assessments/ai/pdf/jobs` | `ai_pdf_job()` — [assessments.py:1554](../backend/app/routers/assessments.py#L1554) |
+| [48](../frontend/src/components/PdfPanel.jsx#L48) | `GET /api/assessments/ai/generate/jobs/${j.id}` | `ai_generate_job_status()` — [assessments.py:1587](../backend/app/routers/assessments.py#L1587) |
+| [57](../frontend/src/components/PdfPanel.jsx#L57) | `POST /api/assessments/ai/generate/jobs/${job.id}/cancel` | `ai_generate_job_cancel()` — [assessments.py:1595](../backend/app/routers/assessments.py#L1595) |
 
 #### [ProposalReview.jsx](../frontend/src/components/ProposalReview.jsx)
 
@@ -769,9 +769,9 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [23](../frontend/src/components/SingleAnswer.jsx#L23) | `GET /api/assessments/scan/status?assessment_id=${aid}` | `scan_status()` — [assessments.py:1092](../backend/app/routers/assessments.py#L1092) |
-| [43](../frontend/src/components/SingleAnswer.jsx#L43) | `POST /api/assessments/scan/question` | `open_question()` — [assessments.py:1058](../backend/app/routers/assessments.py#L1058) |
-| [56](../frontend/src/components/SingleAnswer.jsx#L56) | `POST /api/assessments/scan/answer` | `answer_question()` — [assessments.py:1074](../backend/app/routers/assessments.py#L1074) |
+| [23](../frontend/src/components/SingleAnswer.jsx#L23) | `GET /api/assessments/scan/status?assessment_id=${aid}` | `scan_status()` — [assessments.py:1104](../backend/app/routers/assessments.py#L1104) |
+| [43](../frontend/src/components/SingleAnswer.jsx#L43) | `POST /api/assessments/scan/question` | `open_question()` — [assessments.py:1070](../backend/app/routers/assessments.py#L1070) |
+| [56](../frontend/src/components/SingleAnswer.jsx#L56) | `POST /api/assessments/scan/answer` | `answer_question()` — [assessments.py:1086](../backend/app/routers/assessments.py#L1086) |
 
 #### [bulk.jsx](../frontend/src/components/bulk.jsx)
 
@@ -811,7 +811,7 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 | [28](../frontend/src/components/sessions.jsx#L28) | `PATCH /api/assessments/${a.id}/audience` | `set_audience()` — [sessions.py:140](../backend/app/routers/sessions.py#L140) |
 | [52](../frontend/src/components/sessions.jsx#L52) | `POST /api/assessments/${a.id}/run-again` | `run_again()` — [sessions.py:85](../backend/app/routers/sessions.py#L85) |
 | [88](../frontend/src/components/sessions.jsx#L88) | `GET /api/assessments/${a.id}/sessions` | `sessions()` — [sessions.py:120](../backend/app/routers/sessions.py#L120) |
-| [102](../frontend/src/components/sessions.jsx#L102) | `GET /api/assessments/${x.id}/results.csv` | `results_csv()` — [assessments.py:786](../backend/app/routers/assessments.py#L786) |
+| [102](../frontend/src/components/sessions.jsx#L102) | `GET /api/assessments/${x.id}/results.csv` | `results_csv()` — [assessments.py:796](../backend/app/routers/assessments.py#L796) |
 | [125](../frontend/src/components/sessions.jsx#L125) | `GET /api/rescans` | `list_rescans()` — [sessions.py:254](../backend/app/routers/sessions.py#L254) |
 | [145](../frontend/src/components/sessions.jsx#L145) | `POST /api/rescans/${g.id}/cancel` | `cancel()` — [sessions.py:400](../backend/app/routers/sessions.py#L400) |
 | [165](../frontend/src/components/sessions.jsx#L165) | `POST /api/rescans/${g.id}/decide` | `decide()` — [sessions.py:334](../backend/app/routers/sessions.py#L334) |

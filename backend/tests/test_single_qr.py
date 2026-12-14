@@ -21,7 +21,8 @@ def live(client, trainer, aid):
 
 
 def code(client, trainer, aid, n=0):
-    return live(client, trainer, aid)["questions"][n]["code"]["url"]
+    c = live(client, trainer, aid)["questions"][n]["code"]
+    return c and c["url"]
 
 
 def open_q(client, h, payload, aid=None):
@@ -97,23 +98,106 @@ def test_two_to_ten_options(client, trainer, employee, n):
 
 
 # --------------------------------------------------------------------------- what is refused
-def test_code_expires_and_rotates(client, trainer, employee, freeze):
+@pytest.mark.parametrize("seconds", [30, 900, 3600])
+def test_one_fixed_code_until_the_question_ends(client, trainer, employee, intern, freeze, seconds):
+    from datetime import datetime, timedelta
+    t0 = datetime(2026, 12, 14, 9, 0, 0, 123456)
+    at = lambda s: freeze((t0 + timedelta(seconds=s)).isoformat(sep=" "))      # noqa: E731
+    at(0)
+    aid = single(client, trainer, [uid(client, employee), uid(client, intern)])
+    delivery(client, trainer, aid)
+    assert code(client, trainer, aid, 0) is None                                          # nothing before the start
+    start(client, trainer, aid, 0, seconds)
+    first = code(client, trainer, aid, 0)
+    assert first and code(client, trainer, aid, 1) is None
+    for s in {1, 29, seconds // 2, seconds - 1}:                                          # polling, refreshing
+        at(s)
+        assert code(client, trainer, aid, 0) == first
+        p = open_q(client, employee, first, aid)
+        assert p.status_code == 200, (s, p.text)
+    assert confirm(client, employee, p.json()["answer_pass"], "A").status_code == 200
+    assert code(client, trainer, aid, 0) == first and open_q(client, intern, first).status_code == 200    # an answer arrived
+    at(seconds)
+    late = open_q(client, intern, first)
+    assert late.status_code == 409 and late.json()["reason"] == "time_up"                   # dead in the same second
+    assert "Time is up for question 1" in ident(client, intern, first, aid)["message"]
+    start(client, trainer, aid, 1, seconds)
+    second = code(client, trainer, aid, 1)
+    assert second not in (None, first) and open_q(client, intern, first).json()["reason"] == "time_up"
+    assert open_q(client, intern, second).json()["question"]["number"] == 2
+
+
+def test_timer_changes_keep_the_code(client, trainer, employee, freeze):
     freeze("2026-12-14 09:00:00")
     aid = single(client, trainer, [uid(client, employee)])
-    old = code(client, trainer, aid)
-    freeze("2026-12-14 09:00:31")
+    delivery(client, trainer, aid)
+    start(client, trainer, aid, 0, 30)
+    first = code(client, trainer, aid)
+    adjust = lambda **b: client.post(f"/api/assessments/{aid}/live/adjust", headers=trainer, json=b)      # noqa: E731
+    for body in ({"add_seconds": 600}, {"add_seconds": -60}, {"remaining_s": 300}):
+        r = adjust(**body)
+        assert r.status_code == 200 and r.json()["questions"][0]["code"]["url"] == first, body
+    freeze("2026-12-14 09:04:59")                                                         # far beyond the first 30 s
+    assert code(client, trainer, aid) == first
+    p = open_q(client, employee, first).json()["answer_pass"]
+    assert adjust(remaining_s=1).status_code == 200                                       # shortened: the deadline counts
+    freeze("2026-12-14 09:05:00")
+    assert open_q(client, employee, first).json()["reason"] == "time_up"
+    assert confirm(client, employee, p).json()["reason"] == "time_up"
+    assert adjust(add_seconds=60).status_code == 409                                      # an ended question stays ended
+
+
+def test_stopping_kills_the_code_at_once_and_a_restart_makes_another(client, trainer, employee, freeze):
+    freeze("2026-12-14 09:00:00.000100")
+    aid = single(client, trainer, [uid(client, employee)])
+    delivery(client, trainer, aid)
+    q = start(client, trainer, aid, 0, 3600)["questions"][0]
+    first = code(client, trainer, aid)
+    p = open_q(client, employee, first).json()["answer_pass"]
+    assert client.post(f"/api/assessments/{aid}/live/stop", headers=trainer).status_code == 200
+    assert open_q(client, employee, first).json()["reason"] == "time_up"
+    sheet = code(client, trainer, aid)                                                    # only for approved rescans
+    assert sheet != first and open_q(client, employee, sheet).json()["reason"] == "time_up"
+    assert client.post(f"/api/assessments/{aid}/live/reset", headers=trainer, json={"question_id": q["id"]}).status_code == 200
+    assert code(client, trainer, aid) is None and open_q(client, employee, first).json()["reason"] == "not_started"
+    freeze("2026-12-14 09:00:00.000900")                                                  # again within the same second
+    start(client, trainer, aid, 0, 3600)
     new = code(client, trainer, aid)
-    assert new != old
-    freeze("2026-12-14 09:01:29")
-    assert open_q(client, employee, old).status_code == 200
-    freeze("2026-12-14 09:01:30")
-    r = open_q(client, employee, old)
-    assert r.status_code == 409 and r.json()["reason"] == "code_expired"
-    assert ident(client, employee, old, aid) == {"type": "question", "valid": False,
-                                                 "message": "This code has expired. Scan the code that is on the big screen now."}
-    assert open_q(client, employee, new).status_code == 200
-    freeze("2026-12-14 08:58:00")                                                        # a code "from the future"
-    assert open_q(client, employee, new).status_code == 409
+    assert new not in (first, sheet)
+    for old in (first, sheet):
+        r = open_q(client, employee, old)
+        assert r.status_code == 409 and r.json()["reason"] == "code_expired"
+        assert ident(client, employee, old, aid)["message"] == "This code has expired. Scan the code that is on the big screen now."
+    assert confirm(client, employee, p).json()["reason"] == "scan_again"                  # the old pass is dead too
+    assert confirm(client, employee, open_q(client, employee, new).json()["answer_pass"], "B").status_code == 200
+
+
+def test_rescan_after_the_end_needs_the_sheets_code(client, trainer, employee, intern, freeze):
+    freeze("2026-12-14 09:00:00")
+    aid = single(client, trainer, [uid(client, employee), uid(client, intern)])
+    delivery(client, trainer, aid)
+    q = start(client, trainer, aid, 0, 60)["questions"][0]
+    first = code(client, trainer, aid)
+    confirm(client, employee, open_q(client, employee, first).json()["answer_pass"], "A")
+    client.post(f"/api/assessments/{aid}/live/stop", headers=trainer)
+    rid = client.post("/api/rescans", headers=employee, json={"question_id": q["id"], "reason": "Tapped the wrong letter"}).json()["id"]
+    assert client.post(f"/api/rescans/{rid}/decide", headers=trainer, json={"approve": True}).status_code == 200
+    assert open_q(client, employee, first).json()["reason"] == "code_expired"             # dead for everybody
+    sheet = code(client, trainer, aid)
+    assert open_q(client, intern, sheet).json()["reason"] == "time_up"                    # no permission
+    assert confirm(client, employee, open_q(client, employee, sheet).json()["answer_pass"], "C").json()["replaced"] is True
+
+
+def test_self_paced_code_is_fixed_and_dies_with_the_assessment(client, trainer, employee, freeze):
+    freeze("2026-12-14 09:00:00")
+    aid = single(client, trainer, [uid(client, employee)])
+    codes = [code(client, trainer, aid, n) for n in range(3)]
+    assert len(set(codes)) == 3
+    freeze("2026-12-14 11:00:00")
+    assert [code(client, trainer, aid, n) for n in range(3)] == codes and open_q(client, employee, codes[2]).status_code == 200
+    client.post(f"/api/assessments/{aid}/close", headers=trainer)
+    assert open_q(client, employee, codes[2]).status_code == 409
+    assert code(client, trainer, aid, 2) != codes[2]
 
 
 def test_forged_and_foreign_codes(client, trainer, employee, intern):
@@ -145,20 +229,19 @@ def test_only_the_running_question(client, trainer, employee, freeze):
     e = uid(client, employee)
     aid = single(client, trainer, [e])
     delivery(client, trainer, aid)
-    r = open_q(client, employee, code(client, trainer, aid, 0))
-    assert r.status_code == 409 and r.json()["reason"] == "not_started"
+    assert code(client, trainer, aid, 0) is None
     start(client, trainer, aid, 0, 20)
     first = code(client, trainer, aid, 0)
     p = open_q(client, employee, first).json()
     assert p["timing"]["phase"] == "running" and status(client, employee, aid)["current"]["number"] == 1
-    assert open_q(client, employee, code(client, trainer, aid, 1)).json()["reason"] == "not_started"
+    assert code(client, trainer, aid, 1) is None
     freeze("2026-12-14 10:00:25")                                                         # time is over
     assert confirm(client, employee, p["answer_pass"]).json()["reason"] == "time_up"
-    assert open_q(client, employee, first).json()["reason"] == "time_up"                   # genuine, not expired, but over
+    assert open_q(client, employee, first).json()["reason"] == "time_up"                   # genuine, but over
     start(client, trainer, aid, 1, 60)
     assert confirm(client, employee, p["answer_pass"]).json()["reason"] == "time_up"       # previous pass
     p2 = open_q(client, employee, code(client, trainer, aid, 1)).json()
-    freeze("2026-12-14 10:01:20")                                                         # longer than the code lives
+    freeze("2026-12-14 10:01:20")                                                         # still the same question
     assert confirm(client, employee, p2["answer_pass"], "C").status_code == 200
     s = status(client, employee, aid)
     assert s["current"]["answered"] and s["last_answer"]["letter"] == "C" and s["last_answer"]["number"] == 2
@@ -198,7 +281,10 @@ def test_automatic_progression_moves_the_phone(client, trainer, employee, freeze
     assert client.post(f"/api/assessments/{aid}/publish", headers=trainer).status_code == 200
     s = status(client, employee, aid)
     assert s["auto"] and s["current"]["number"] == 1 and s["next"] == {"number": 2, "opens_at": s["current"]["closes_at"]}
+    first = code(client, trainer, aid, 0)
+    assert code(client, trainer, aid, 1) is None
     freeze("2026-12-14 13:00:31")
+    assert open_q(client, employee, first).json()["reason"] == "time_up" and code(client, trainer, aid, 1) != first
     s = status(client, employee, aid)
     assert s["current"]["number"] == 2 and not s["current"]["answered"] and body["question_count"] == s["total"]
     freeze("2026-12-14 13:02:00")
@@ -213,10 +299,9 @@ def test_answer_codes_and_question_codes_do_not_mix(client, trainer, employee):
     from app.database import SessionLocal
     from app.models import Assessment
     from app.services.question_codes import code_for
-    from app.utils import now_utc
     with SessionLocal() as db:
         hidden = db.get(Assessment, one).questions[0].options[0].qr_token
-        forged = code_for(db.get(Assessment, many).questions[0].id, now_utc())
+        forged = code_for(db.get(Assessment, many).questions[0].id, db.get(Assessment, many).published_at)
     r = client.post("/api/assessments/scan", headers=employee, json={"qr_payload": hidden})
     assert r.status_code == 409 and r.json()["reason"] == "single_qr"
     assert ident(client, employee, f"http://x/a/{hidden}") == {"type": "answer", "valid": False}

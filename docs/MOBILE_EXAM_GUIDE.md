@@ -82,8 +82,8 @@ browser reports that the page was hidden, lost focus, became much smaller or lef
 | Big screen | Question, all options and one large code | Question and one code beside each option |
 | Phone | Scan once, then choose a letter and confirm | Scan the code of the answer, then confirm |
 | Scanner | Always the privacy scanner | Privacy or normal scanner |
-| Photo of the code | Useless after 60 to 90 seconds | Works while the question is open |
-| Printed question sheet | Not possible, because the codes change | Possible |
+| Photo of the code | Works only while the question is open | Works while the question is open |
+| Printed question sheet | Not possible: a code is created when its question starts | Possible |
 
 How an assessment with a single code runs:
 
@@ -93,14 +93,16 @@ How an assessment with a single code runs:
 3. The person chooses a letter. It can be changed until **Confirm answer**. Nothing is sent before that.
 4. The first confirmed answer is final. The phone waits and opens the scanner by itself for the next question.
 
-- The code on the big screen changes every 30 seconds and stays valid for 60 to 90 seconds. Whoever has scanned in time can
-  take the rest of the question's time to answer (30 minutes for a question without a timer).
-- Codes of an earlier question, expired codes and codes of other assessments are refused, and the phone says why. The server
-  checks person, assessment, running question, time and earlier answers at the scan and again at the confirmation.
-- **A code still proves only that somebody saw the screen a moment ago.** A picture sent to someone at once can be used
-  for that short time, but only by a person who is assigned and signed in.
-- An approved rescan opens the scanner for that question again. The big screen must show its code: use the **question sheet**
-  if the question is no longer on.
+- **One fixed code (since 2.4.1).** The code is created when the question starts and stays the same until it ends, for 30 seconds
+  or for an hour. Reloading the page, changing the timer and new answers do not change it. The next question has another code.
+- The code stops working the moment the question ends. If you reset a question and start it again, it gets a new code and the
+  old one stays dead. Questions without a timer have one code from publishing until the assessment ends.
+- The server checks sign-in, assignment, running question, deadline and earlier answers at the scan and again at the
+  confirmation. Codes of other questions and assessments are refused, and the phone says why.
+- **While the question is open, a photo of the code works too**, also for somebody who is not in the room, but only for a person who is
+  assigned and signed in, and only once. A short timer is the best protection against passing it on.
+- An approved rescan opens the scanner for that question again. If the question has ended, open the **question sheet**: it
+  shows a separate code that works only for people whose rescan you approved.
 - Drafts and assessments created before this change keep multiple codes.
 
 **Scanner for QR Live** (your choice with multiple codes; a single code always uses the privacy scanner):
@@ -446,7 +448,7 @@ on the phone, sends nothing and contains no question texts. **Build without this
 | 52 | The same with a dim projector, from the side and with lights on | Letters, or a hint that helps | |
 | 53 | Choose a letter, change it, confirm | One answer, then the waiting screen | |
 | 54 | Trainer starts the next question | Scanner opens by itself, without a touch | |
-| 55 | Photograph the code, scan the photo after 2 minutes | Refused as expired | |
+| 55 | Photograph the code, scan the photo after the question has ended | Refused: time is up | |
 | 56 | Circle to Search while the letters are shown | Only letters can be read | |
 | 57 | Switch off the network, confirm, switch it on, confirm again | "Not sent yet", the letter stays, one answer | |
 | 58 | 10 or more phones scan at the same time | Everybody gets the letters; the response count is right | |

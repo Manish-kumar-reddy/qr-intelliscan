@@ -1,30 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { WifiOff } from 'lucide-react'
 import { assetUrl } from '../lib/api'
 import { cn, pct } from '../lib/utils'
 import { fitFont } from '../lib/fitFont'
 
-const STALE_MS = 80000            // the server accepts a code for 60 to 90 seconds
-
-/** The question's code. It changes every 30 seconds: the next picture is loaded first, so the screen never flashes. */
-function LiveCode({ src, size, locked }) {
-  const [shown, setShown] = useState(null)
-  const [stale, setStale] = useState(false)
+/** The question's code: one picture from its start to its end. It is loaded again only when the server names another code. */
+function QuestionCode({ src, size, locked }) {
+  const [shown, setShown] = useState(null)            // { src, url } once loaded
   useEffect(() => {
     if (!src) { setShown(null); return undefined }
     let alive = true
     const img = new Image()
     img.crossOrigin = 'anonymous'
-    img.onload = () => alive && setShown(img.src)
+    img.onload = () => alive && setShown({ src, url: img.src })
     img.src = assetUrl(src)
-    setStale(false)
-    const t = setTimeout(() => setStale(true), STALE_MS)      // no new code arrived: this one is not accepted any more
-    return () => { alive = false; clearTimeout(t) }
+    return () => { alive = false }
   }, [src])
+  const ready = !locked && shown?.src === src && !!src      // never the previous question's code
   return (
-    <div className="relative shrink-0 overflow-hidden rounded-2xl bg-white ring-1 ring-line" style={{ width: size, height: size, padding: Math.round(size * 0.045) }} data-testid="question-code" data-ready={!!shown && !locked && !stale}>
-      {shown && !locked && <img src={shown} alt="QR code of this question" crossOrigin="anonymous" className="size-full object-contain [image-rendering:pixelated]" draggable={false} />}
-      {(locked || stale) && <div className="absolute inset-0 grid place-items-center bg-surface p-4 text-center"><span className="text-[15px] font-medium text-muted">{locked || <><WifiOff className="mx-auto mb-2 size-6" />No connection. The code has expired.</>}</span></div>}
+    <div className="relative shrink-0 overflow-hidden rounded-2xl bg-white ring-1 ring-line" style={{ width: size, height: size, padding: Math.round(size * 0.045) }} data-testid="question-code" data-ready={ready}>
+      {ready && <img src={shown.url} alt="QR code of this question" crossOrigin="anonymous" className="size-full object-contain [image-rendering:pixelated]" draggable={false} />}
+      {locked && <div className="absolute inset-0 grid place-items-center bg-surface p-4 text-center"><span className="text-[15px] font-medium text-muted">{locked}</span></div>}
     </div>
   )
 }
@@ -32,7 +27,7 @@ function LiveCode({ src, size, locked }) {
 /**
  * Big screen for "one QR code per question": question and answers on the left, as large as they fit, the code and the
  * countdown on the right. The same data and states as QrArena.
- *   code  { url, image } | null      changes every 30 s with the polled state
+ *   code  { url, image } | null      the same from the question's start to its end
  */
 export function SingleQrStage({ code, options, renderTimer, eyebrow, question, instructions, footer, locked, reveal, showCounts, responses = 0, className }) {
   const box = useRef(null)
@@ -63,7 +58,11 @@ export function SingleQrStage({ code, options, renderTimer, eyebrow, question, i
     const area = text.current
     if (!el || !area || !size.w) return undefined
     const fit = () => {
-      const fits = (px, c) => { el.style.fontSize = `${px}px`; el.style.setProperty('--cols', c); return el.scrollHeight <= area.clientHeight && el.scrollWidth <= area.clientWidth + 1 }
+      const fits = (px, c) => { el.style.fontSize = `${px}px`; el.style.setProperty('--cols', c); return el.scrollHeight <= area.clientHeight && el.scrollWidth <= area.clientWidth + 1 && (px <= 24 || whole()) }
+      // Large letters must not cut a word or a number in two ("42" as "4" above "2"). A very long word (a web
+      // address) may be cut from 24 px down, so that it does not make everything else tiny.
+      const texts = [...el.querySelectorAll('h2, [data-answer-text]')]
+      const whole = () => { for (const x of texts) x.style.overflowWrap = 'normal'; const ok = texts.every((x) => x.scrollWidth <= x.clientWidth + 1); for (const x of texts) x.style.overflowWrap = ''; return ok }
       const one = fitFont((px) => fits(px, 1), 14, 54)
       const two = wide && options.length > 3 ? fitFont((px) => fits(px, 2), 14, 54) : 0
       const best = two > one * 1.12 ? { px: two, c: 2 } : { px: one, c: 1 }
@@ -103,7 +102,7 @@ export function SingleQrStage({ code, options, renderTimer, eyebrow, question, i
       </div>
       <div className={cn('flex shrink-0 items-center justify-center gap-3', wide ? 'flex-col' : 'flex-row')}>
         {renderTimer?.(timer)}
-        <div className="flex flex-col items-center gap-2"><LiveCode src={locked ? null : code?.image} size={qr} locked={locked} />
+        <div className="flex flex-col items-center gap-2"><QuestionCode src={locked ? null : code?.image} size={qr} locked={locked} />
           {instructions && <p className="text-center text-[14px] font-medium text-muted" style={{ maxWidth: qr }}>{instructions}</p>}</div>
       </div>
     </div>

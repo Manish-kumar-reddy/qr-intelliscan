@@ -43,7 +43,7 @@ const SCANNERS = [
   { value: 'normal', icon: ScanLine, title: 'Normal scanner', text: 'Shows the live camera picture. Circle to Search and screenshots can read the big screen from it.' },
 ]
 const FORMATS = [
-  { value: 'single', icon: QrCode, title: 'Single QR per question (recommended)', text: 'One large code for each question. After scanning it, people choose A, B, C… on their phone. The code changes every 30 seconds.' },
+  { value: 'single', icon: QrCode, title: 'Single QR per question (recommended)', text: 'One large code for each question. After scanning it, people choose A, B, C… on their phone. The code stays the same until the question ends.' },
   { value: 'multiple', icon: Grid2x2, title: 'Multiple QR per question', text: 'One code beside every answer. People scan the code of their answer. These codes can be printed.' },
 ]
 const PRESET = ['1', '2', '3', '5']

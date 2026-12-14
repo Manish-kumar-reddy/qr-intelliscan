@@ -186,7 +186,7 @@ function QuestionSheet({ a }) {
   const code = (q) => live.data?.questions.find((x) => x.id === q.id)?.code
   return (
     <div className="space-y-4">
-      {single ? <Callout tone="brand" icon={ScanLine} className="no-print" data-testid="single-sheet">Each question has one QR code that changes every 30 seconds, so it cannot be printed. {a.status === 'draft' ? 'The codes appear here after publishing.' : 'Use these codes for an authorised rescan of an earlier question.'} For the class, use the live session or “Present QR”.</Callout>
+      {single ? <Callout tone="brand" icon={ScanLine} className="no-print" data-testid="single-sheet">Each question has one QR code. It is created when the question starts and stops working when it ends, so it cannot be printed in advance. {a.status === 'draft' ? 'The codes appear here once the questions have started.' : 'Ended questions show a separate code here, only for rescans you have approved.'} For the class, use the live session or “Present QR”.</Callout>
         : <Callout tone="brand" icon={ScanLine} className="no-print">Display or print this sheet. Interns sign in and scan the QR next to their chosen option. QR codes contain only a random token — never the correct answer.</Callout>}
       {!single && <div className="no-print flex justify-end"><Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print sheet</Button></div>}
       <PrintBrand title={a.title} />
