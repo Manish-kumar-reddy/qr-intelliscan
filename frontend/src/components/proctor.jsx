@@ -1,13 +1,17 @@
 // Shared pieces of monitored screens (mobile exam and QR scanner).
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
-import { AlertTriangle, MonitorSmartphone, OctagonAlert, Smartphone, SmartphoneNfc, Wifi, WifiOff } from 'lucide-react'
+import { toast } from 'sonner'
+import { AlertTriangle, LogOut, MonitorSmartphone, OctagonAlert, Smartphone, SmartphoneNfc, Wifi, WifiOff } from 'lucide-react'
 import { useLive } from '../lib/live'
-import { useProctor } from '../lib/proctor'
+import { api } from '../lib/api'
+import { leaveFullscreen, noteNavigation } from '../lib/proctor'
+import { useQrSession } from '../lib/qrSession'
 import { useWakeLock } from '../lib/wakeLock'
 import { cn } from '../lib/utils'
-import { Badge, Button, Callout } from './ui/primitives'
+import { Dialog } from './ui/dialog'
+import { Badge, Button, Callout, Field, Textarea } from './ui/primitives'
 
 const WAKE = {
   on: { tone: 'green', label: 'Screen stays on', title: 'The screen will not turn off by itself while this page is open. You can still lock it yourself.' },
@@ -43,7 +47,7 @@ export function WarningOverlay({ exam, onSeen }) {
     <Overlay testid="exam-warning" tone={final ? 'red' : 'amber'} icon={final ? OctagonAlert : AlertTriangle} title={final ? 'Final warning' : w.by_trainer ? 'Message from your trainer' : 'Warning'}
       actions={<Button size="lg" onClick={() => onSeen(w.id)} autoFocus>I understand</Button>}>
       <p>{w.message}</p>
-      {!w.by_trainer && limit && <p className="mt-2 font-medium text-fg">Page switches: {exam.attempt.switches} of {limit}</p>}
+      {!w.by_trainer && limit && /page/i.test(w.message) && exam.attempt.switches > 0 && <p className="mt-2 font-medium text-fg">Page switches: {exam.attempt.switches} of {limit}</p>}
     </Overlay>
   )
 }
@@ -60,22 +64,74 @@ export function useAttemptPush(aid, beat) {
   useEffect(() => subscribe((m) => { if (m.type === 'attempt' && m.assessment_id === Number(aid)) beat() }), [subscribe, aid, beat])
 }
 
-/** Monitoring of a QR assessment while its scanner (or answer page) is open: no answers pass through here. */
-export function QrProctor({ aid, compact }) {
-  const p = useProctor(aid)
-  useAttemptPush(aid, p.beat)
-  const wake = useWakeLock(p.running)
-  const { join } = p
-  useEffect(() => { join() }, [join])
-  if (!p.exam) return null
-  const att = p.exam.attempt
+/**
+ * Keeps the Back button inside the assessment. A browser may skip history entries that were added without a tap, so the
+ * entry is added again at the first tap. The system's Home and power buttons cannot be handled by a website.
+ */
+export function useBackGuard(on, message = 'Use “Emergency exit” if you have to stop.') {
+  const text = useRef(message)
+  text.current = message
+  useEffect(() => {
+    if (!on) return undefined
+    let tapped = false
+    const arm = () => window.history.pushState({ ...window.history.state, qrisGuard: true }, '')
+    const pop = () => { arm(); tapped = false; noteNavigation('/back'); toast.info('Please stay in your assessment', { id: 'nav-blocked', description: text.current }) }
+    const tap = () => { if (!tapped) { tapped = true; arm() } }
+    arm()
+    window.addEventListener('popstate', pop)
+    document.addEventListener('pointerup', tap, true)
+    return () => { window.removeEventListener('popstate', pop); document.removeEventListener('pointerup', tap, true) }
+  }, [on])
+}
+
+/** Emergency exit: asked twice, recorded, and everything (camera, screen lock, navigation) is released afterwards. */
+export function LeaveDialog({ open, onClose, aid, mode, started, before, onLeft }) {
+  const [reason, setReason] = useState('')
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { if (open) { setReason(''); setSure(false) } }, [open])
+  const leave = async () => {
+    setBusy(true)
+    try {
+      await before?.()
+      const r = await api(`/api/exam/${aid}/leave`, { method: 'POST', body: { reason: reason.trim() || null } })
+      leaveFullscreen()
+      toast.success(r.left === 'left' ? 'You left the assessment' : 'You can open it again from Assessments while it runs')
+      onClose()
+      await onLeft?.(r)
+    } catch (e) { toast.error('Not left yet', { description: e.status === 0 ? 'You are offline. Try again when you are connected.' : e.message }) } finally { setBusy(false) }
+  }
+  const text = !started ? 'You have not started yet. The website opens again, and you can still start while the assessment is running.'
+    : mode === 'mobile' ? 'Your saved answers are submitted now. You cannot continue this assessment afterwards.'
+      : 'Your confirmed answers are kept, but you cannot scan any more. Only your trainer can let you back in.'
+  return (
+    <Dialog open={open} onClose={() => !busy && onClose()} title="Leave the assessment?" icon={LogOut} size="sm" top
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Stay</Button><Button variant="danger" loading={busy} disabled={started && !sure} onClick={leave} data-testid="confirm-leave">{started && mode === 'mobile' ? 'Submit and leave' : 'Leave'}</Button></>}>
+      <div className="space-y-4">
+        <Callout tone="amber" icon={AlertTriangle}>{text} Your trainer sees that you left, and when.</Callout>
+        <Field label="Reason (optional)">{(i) => <Textarea id={i} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: feeling unwell" />}</Field>
+        {started && <label className="flex items-start gap-2.5 text-[13.5px]"><input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={sure} onChange={(e) => setSure(e.target.checked)} data-testid="leave-sure" />I understand and want to leave now.</label>}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Status of a monitored QR assessment (the monitoring itself runs in lib/qrSession.jsx, above the pages). */
+export function QrProctor({ compact }) {
+  const { p } = useQrSession()
+  const wake = useWakeLock(!!p?.running)
+  if (!p?.exam) return p?.error && p.error.data?.reason !== 'other_assessment' ? null : p?.error ? <Callout tone="amber" icon={AlertTriangle} className="mb-4" title="Another assessment is running">{p.error.message}</Callout> : null
+  const { attempt: att, settings } = p.exam
+  const overlays = att.counters?.overlay || 0
   return (
     <>
       {p.running && <div className="mb-3 flex flex-wrap items-center gap-1.5" data-testid="qr-proctor">
         <WakeBadge status={wake} /><NetBadge online={p.online} />
-        {p.exam.settings.monitored && <Badge tone={att.switches ? 'amber' : 'gray'}><SmartphoneNfc className="size-3" />{att.switches ? `${att.switches} page switch${att.switches === 1 ? '' : 'es'}` : 'Monitored: stay on this page'}</Badge>}
+        {settings.monitored && <Badge tone={att.switches ? 'amber' : 'gray'}><SmartphoneNfc className="size-3" /><span data-testid="qr-switches">{att.switches ? `${att.switches}${settings.limit ? ` of ${settings.limit}` : ''} page switch${att.switches === 1 && !settings.limit ? '' : 'es'}` : 'Monitored: stay on this page'}</span></Badge>}
+        {overlays > 0 && <Badge tone="amber">{overlays} possible overlay{overlays === 1 ? '' : 's'}</Badge>}
       </div>}
       {att?.status === 'terminated' && !compact && <Callout tone="red" icon={OctagonAlert} className="mb-4" title="Your assessment was ended">{att.end_note || att.end_label}. Answers you confirmed earlier are saved; no more are accepted.</Callout>}
+      {att?.end_reason === 'left_early' && !compact && <Callout tone="amber" icon={LogOut} className="mb-4" title="You left this assessment">Answers you confirmed earlier are saved. Only your trainer can let you back in.</Callout>}
       <WarningOverlay exam={p.exam} onSeen={p.seen} />
     </>
   )

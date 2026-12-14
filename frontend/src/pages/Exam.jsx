@@ -3,13 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, ArrowRight, Bookmark, CheckCircle2, Clock3, Eye, Grid3X3, ListChecks, Lock, Maximize, OctagonAlert, Send, ShieldCheck, Timer, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '../lib/auth'
-import { useBusyScreen } from '../lib/live'
+import { useExamCamera } from '../lib/camera'
+import { useBusyScreen, useLive } from '../lib/live'
 import { useApi } from '../lib/hooks'
-import { enterFullscreen, fullscreenSupported, inFullscreen, leaveFullscreen, useProctor } from '../lib/proctor'
+import { enterFullscreen, fullscreenSupported, leaveFullscreen, useProctor } from '../lib/proctor'
 import { timedApi, useCountdown } from '../lib/serverClock'
 import { useWakeLock } from '../lib/wakeLock'
 import { cn, fmtDateTime, plural } from '../lib/utils'
-import { NetBadge, OtherTab, Overlay, useAttemptPush, WakeBadge, WarningOverlay } from '../components/proctor'
+import { LeaveDialog, NetBadge, OtherTab, useAttemptPush, useBackGuard, WakeBadge, WarningOverlay } from '../components/proctor'
+import { CameraCheck, CameraLost, CameraPreview } from '../components/ExamCamera'
 import { BrandLogo } from '../components/Brand'
 import { Avatar, Badge, Button, Callout, Card, CardBody, ErrorState, Progress, Skeleton } from '../components/ui/primitives'
 import { useConfirm } from '../components/ui/dialog'
@@ -38,11 +40,25 @@ function Exam({ id }) {
   const resumed = useRef(false)
   useEffect(() => { if (started && !resumed.current) { resumed.current = true; join() } }, [started, join])
 
+  const { lock, refresh } = useLive()
+  const [agreed, setAgreed] = useState(false)
+  const settings = p.exam?.settings || intro.data?.settings
+  const filmed = !!settings?.camera && !(p.exam?.camera_exempt ?? intro.data?.camera_exempt)
+  const checking = filmed && agreed && !p.exam?.attempt && intro.data?.state === 'active'
+  // The camera opened for the check stays on when the exam begins, and stops with it.
+  const cam = useExamCamera({ aid: Number(id), on: filmed && (checking || p.running), cfg: settings?.camera, report: p.running ? p.report : null, onStatus: p.setCamera })
+
   const start = async () => {
     const full = intro.data.settings.fullscreen && fullscreenSupported()
     if (full) await enterFullscreen()
-    if (!(await join()) && full) leaveFullscreen()
+    if (await join({ cameraConsent: agreed })) refresh()
+    else if (full) leaveFullscreen()
   }
+  const locked = lock?.id === Number(id)
+  useBackGuard(locked || p.running, 'Use “Submit” to finish, or “Leave” if you have to stop.')
+  const over = !!p.exam?.attempt && p.exam.attempt.status !== 'in_progress'
+  useEffect(() => { if (over) refresh() }, [over, refresh])
+  const [leaving, setLeaving] = useState(false)
   const back = () => navigate(`/assessments/${id}`)
   const status = (p.exam?.attempt || intro.data?.attempt)?.status
   useBusyScreen(intro.data?.state === 'active' && (!status || status === 'in_progress'))
@@ -50,15 +66,16 @@ function Exam({ id }) {
   if (!intro.data || (started && !p.exam && !p.error)) return <Frame><Skeleton className="h-80" /></Frame>
   const attempt = p.exam?.attempt || intro.data.attempt
   if (attempt && attempt.status !== 'in_progress') return <Frame><Finished exam={{ ...intro.data, attempt }} onBack={back} /></Frame>
-  if (!p.exam?.questions) return <Frame><Intro d={intro.data} error={p.error} onStart={start} onBack={back} /></Frame>
-  return <Paper key={p.exam.attempt.id} id={id} p={p} wake={wake} />
+  if (!p.exam?.questions) return <Frame><Intro d={intro.data} error={p.error} onStart={start} onBack={locked ? () => setLeaving(true) : back} cam={filmed ? cam : null} agreed={agreed} onAgree={setAgreed} />
+    <LeaveDialog open={leaving} onClose={() => setLeaving(false)} aid={id} mode="mobile" onLeft={async () => { await refresh(); navigate('/assessments', { replace: true }) }} /></Frame>
+  return <Paper key={p.exam.attempt.id} id={id} p={p} wake={wake} cam={filmed ? cam : null} />
 }
 
 const Frame = ({ children }) => (
   <div className="min-h-dvh bg-canvas px-4 py-6"><div className="mx-auto max-w-lg"><BrandLogo className="mx-auto mb-5 h-8" />{children}</div></div>
 )
 
-function Intro({ d, error, onStart, onBack }) {
+function Intro({ d, error, onStart, onBack, cam, agreed, onAgree }) {
   const [busy, setBusy] = useState(false)
   const s = d.settings
   const go = async () => { setBusy(true); await onStart(); setBusy(false) }
@@ -67,7 +84,7 @@ function Intro({ d, error, onStart, onBack }) {
     [ListChecks, `${plural(d.question_count, 'question')}, ${s.marks} mark${s.marks === 1 ? '' : 's'} each${s.negative_marks ? `, ${s.negative_marks} taken off for a wrong answer` : ', no negative marking'}. Pass mark ${s.pass_pct}%.`],
     [CheckCircle2, 'Answers are saved as you choose them. You have one attempt.'],
     ...(s.allow_revisit ? [] : [[Lock, 'You cannot go back: an answer is final when you press Next.']]),
-    ...(s.fullscreen && fullscreenSupported() ? [[Maximize, 'The exam runs in full screen.']] : []),
+    ...(s.fullscreen && fullscreenSupported() ? [[Maximize, 'The exam runs in full screen. Leaving full screen hides the questions and is recorded.']] : []),
   ]
   return (
     <Card>
@@ -79,11 +96,13 @@ function Intro({ d, error, onStart, onBack }) {
             Stay on this page. It is recorded when the page is hidden or left (for example another tab or app, or a locked screen), with the time and duration. What you open elsewhere cannot be seen. {s.limit ? `After ${plural(s.limit, 'page switch', 'page switches')} the exam is submitted and locked automatically.` : 'Your trainer can see these records.'} Turn on “Do not disturb” and answer calls later.
           </Callout>
         )}
+        {s.blackout && <p className="text-[12.5px] text-muted">The questions turn black at once when this page is left, loses focus or becomes much smaller, and come back when you return.</p>}
+        {cam && d.state === 'active' && <CameraCheck settings={s} cam={cam} agreed={agreed} onAgree={onAgree} />}
         {error && <Callout tone="red" icon={AlertTriangle} title="Not started">{error.message}</Callout>}
         {d.state === 'scheduled' && <Callout icon={Clock3}>Opens {fmtDateTime(d.starts_at)}.</Callout>}
         {d.state === 'ended' && <Callout tone="red" icon={Lock}>This assessment has ended.</Callout>}
         <div className="flex flex-col gap-2">
-          <Button size="lg" loading={busy} disabled={d.state !== 'active'} onClick={go} data-testid="start-exam">Start exam</Button>
+          <Button size="lg" loading={busy} disabled={d.state !== 'active' || (cam && cam.state !== 'live')} onClick={go} data-testid="start-exam">Start exam</Button>
           <Button variant="ghost" onClick={onBack}>Not now</Button>
         </div>
       </CardBody>
@@ -99,7 +118,7 @@ function Finished({ exam, onBack }) {
     <Card>
       <CardBody className="py-10 text-center" data-testid="exam-finished" data-status={a.status} data-reason={a.end_reason}>
         <div className={cn('mx-auto grid size-16 place-items-center rounded-full', locked ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/15' : 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15')}>{locked ? <OctagonAlert className="size-8" /> : <CheckCircle2 className="size-8" />}</div>
-        <h1 className="mt-4 text-xl font-semibold">{locked ? 'Your exam was ended' : a.end_reason === 'submitted' ? 'Exam submitted' : a.end_reason === 'time_up' ? 'Time is up' : 'The exam has ended'}</h1>
+        <h1 className="mt-4 text-xl font-semibold">{locked ? 'Your exam was ended' : a.end_reason === 'submitted' ? 'Exam submitted' : a.end_reason === 'left_early' ? 'You left the exam' : a.end_reason === 'time_up' ? 'Time is up' : 'The exam has ended'}</h1>
         <p className="mx-auto mt-2 max-w-sm text-[13.5px] text-muted">{locked ? `${a.end_note || a.end_label || ''} ` : ''}Your saved answers were submitted. {locked ? 'The exam is locked and cannot be continued. Speak to your trainer if you think this is a mistake.' : exam.settings?.show_score === 'immediate' ? 'Your score is on the assessment page.' : 'Results appear after your trainer releases them.'}</p>
         <Button className="mt-6" onClick={onBack}>{locked ? 'Close' : 'View assessment'}</Button>
       </CardBody>
@@ -115,7 +134,7 @@ const Clock = memo(function Clock({ deadline, onExpire }) {
   return <span role="timer" aria-label={`Time left ${text}`} data-testid="exam-clock" className={cn('tabular rounded-lg px-2.5 py-1 text-[15px] font-semibold', s <= 60 ? 'bg-rose-600 text-white' : s <= 300 ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' : 'bg-subtle')}>{text}</span>
 })
 
-function Paper({ id, p, wake }) {
+function Paper({ id, p, wake, cam }) {
   const { user } = useAuth()
   const confirm = useConfirm()
   const { exam, apply, failed, setOnline, tab, beat } = p
@@ -134,7 +153,9 @@ function Paper({ id, p, wake }) {
   const [palette, setPalette] = useState(false)
   const [sync, setSync] = useState('saved')              // saved | saving | waiting
   const [submitting, setSubmitting] = useState(false)
-  const [full, setFull] = useState(inFullscreen())
+  const [leaving, setLeaving] = useState(false)
+  const counts = exam.attempt.counters || {}
+  const camWarnings = (counts.multi_face || 0) + (counts.no_face || 0) + (counts.obstructed || 0) + (counts.camera || 0)
   const sending = useRef(false)
   const timer = useRef(null)
   const q = questions[pos]
@@ -165,6 +186,7 @@ function Paper({ id, p, wake }) {
   }, [id, tab, key, apply, failed, setOnline])
   const flushRef = useRef(flush)
   flushRef.current = flush
+  p.flush.current = flush                                   // also before an emergency exit from the full-screen page
   useEffect(() => {
     flushRef.current()                                    // answers kept on this phone while it was offline
     const on = () => flushRef.current()
@@ -189,17 +211,6 @@ function Paper({ id, p, wake }) {
     window.scrollTo(0, 0)
   }
 
-  // Full screen and the Back button
-  useEffect(() => {
-    const f = () => setFull(inFullscreen())
-    document.addEventListener('fullscreenchange', f)
-    document.addEventListener('webkitfullscreenchange', f)
-    window.history.pushState({ exam: true }, '')
-    const pop = () => { window.history.pushState({ exam: true }, ''); toast.info('Use “Submit” to finish the exam.') }
-    window.addEventListener('popstate', pop)
-    return () => { document.removeEventListener('fullscreenchange', f); document.removeEventListener('webkitfullscreenchange', f); window.removeEventListener('popstate', pop) }
-  }, [])
-
   const stats = useMemo(() => { const v = Object.values(answers); return { answered: v.filter((x) => x.option_id).length, marked: v.filter((x) => x.marked).length } }, [answers])
   const items = () => Object.entries(unsent.current).slice(0, 100).map(([qid, v]) => ({ question_id: Number(qid), option_id: v.option_id ?? null, marked: !!v.marked, final: !!v.final }))
   const submit = async () => {
@@ -213,7 +224,6 @@ function Paper({ id, p, wake }) {
   }
   const expire = useCallback(() => { flushRef.current(); setTimeout(() => beat(), 600); setTimeout(() => beat(), 4000) }, [beat])
 
-  const needFull = live && settings.fullscreen && fullscreenSupported() && !full
   const block = settings.block_copy ? { onCopy: stop, onCut: stop, onContextMenu: stop, onDragStart: stop } : {}
   const last = pos === questions.length - 1
   return (
@@ -228,13 +238,17 @@ function Paper({ id, p, wake }) {
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
             <NetBadge online={p.online} /><WakeBadge status={wake} />
             {settings.monitored && <Badge tone={exam.attempt.switches ? 'amber' : 'gray'}><span className="inline-flex items-center gap-1" data-testid="switch-count"><ShieldCheck className="size-3" />{settings.limit ? `Switches ${exam.attempt.switches}/${settings.limit}` : `Switches ${exam.attempt.switches}`}</span></Badge>}
+            {cam && <Badge tone={camWarnings ? 'amber' : 'gray'}><span data-testid="camera-count">Camera {camWarnings}{settings.camera?.max_warnings ? `/${settings.camera.max_warnings}` : ''}</span></Badge>}
             {exam.attempt.warnings > 0 && <Badge tone="amber">{plural(exam.attempt.warnings, 'warning')}</Badge>}
+            <button type="button" onClick={() => setLeaving(true)} data-testid="leave-assessment" className="ml-auto shrink-0 text-[12px] font-medium text-muted underline underline-offset-2">Leave</button>
           </div>
           <Progress className="mt-2" value={(100 * stats.answered) / questions.length} />
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-5 pb-32">
+      {cam && <CameraPreview cam={cam} />}
+      <main className={cn('mx-auto w-full max-w-2xl flex-1 px-4 py-5 pb-32', cam && 'pr-[92px]')}>
+        {cam && <CameraLost cam={cam} />}
         <div className="flex items-center justify-between gap-2">
           <p className="text-[13px] font-medium text-muted" data-testid="question-number">Question {pos + 1} of {questions.length}</p>
           <span className={cn('ml-auto shrink-0 text-[11.5px]', sync === 'waiting' ? 'text-amber-600 dark:text-amber-400' : 'text-faint')} role="status" data-testid="sync" data-sync={sync}>{{ saved: 'All saved', saving: 'Saving…', waiting: 'Kept on this phone' }[sync]}</span>
@@ -268,9 +282,9 @@ function Paper({ id, p, wake }) {
       </footer>
 
       {palette && <Palette questions={questions} answers={answers} pos={pos} stats={stats} canJump={settings.allow_revisit} onGo={go} onClose={() => setPalette(false)} onSubmit={() => { setPalette(false); submit() }} submitting={submitting} />}
+      <LeaveDialog open={leaving} onClose={() => setLeaving(false)} aid={id} mode="mobile" started before={() => flushRef.current()} onLeft={(r) => apply({ attempt: r.attempt })} />
       {p.otherTab && <OtherTab onTake={() => window.location.reload()} />}
-      {needFull && !exam.warnings?.length && <Overlay testid="need-fullscreen" icon={Maximize} title="Return to full screen" actions={<Button size="lg" onClick={enterFullscreen}>Continue in full screen</Button>}>This exam runs in full screen. The clock keeps running.</Overlay>}
-      <WarningOverlay exam={exam} onSeen={(w) => { p.seen(w); if (needFull) enterFullscreen() }} />
+      <WarningOverlay exam={exam} onSeen={p.seen} />
     </div>
   )
 }

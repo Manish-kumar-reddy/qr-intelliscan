@@ -5,7 +5,7 @@ import { AlertTriangle, X } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button } from './primitives'
 
-export function Dialog({ open, onClose, title, description, children, footer, size = 'md', side = false, icon: Icon }) {
+export function Dialog({ open, onClose, title, description, children, footer, size = 'md', side = false, icon: Icon, top = false }) {
   const ref = useRef(null)
   // Callers usually pass an inline onClose, which is a new function on every render (every keystroke in a form).
   // Keep it in a ref so the effect below runs only when the dialog opens or closes. Depending on onClose re-ran the
@@ -31,7 +31,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50">
+        <div className={cn('fixed inset-0', top ? 'z-[300]' : 'z-50')}>
           <motion.div className="absolute inset-0 bg-navy-950/40 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <div className={cn('pointer-events-none absolute inset-0 flex', side ? 'justify-end' : 'items-end justify-center sm:items-center sm:p-4')}>
             <motion.div

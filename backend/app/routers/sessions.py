@@ -11,12 +11,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import get_db
-from ..models import Assessment, Employee, Question, RescanGrant, InternProfile, Submission, User
+from ..models import Assessment, AssessmentAttempt, Employee, Question, RescanGrant, InternProfile, Submission, User
 from ..security import get_current_user, require_roles, require_staff_trainer
 from ..services import assessment_sessions as sess
+from ..services import audience as aud_svc
 from ..services.realtime import commit as commit_push
 from ..utils import audit, iso_utc, legacy_term, now_utc
 from . import assessments as ar
+from . import groups
 
 router = APIRouter(tags=["Assessment sessions & rescans"])
 require_participant = require_roles(*sess.PARTICIPANT_ROLES)
@@ -24,8 +26,21 @@ require_participant = require_roles(*sess.PARTICIPANT_ROLES)
 
 # --------------------------------------------------------------------------- schemas
 class AudienceIn(BaseModel):
-    mode: Annotated[Literal["all", "batches", "programs", "interns", "everyone", "employees", "departments", "people"], BeforeValidator(legacy_term)] = "all"
+    mode: Annotated[Literal["all", "batches", "programs", "interns", "everyone", "employees", "departments", "people", "custom"], BeforeValidator(legacy_term)] = "all"
     values: list[str | int] = Field(default_factory=list, max_length=2000)
+    # mode "custom": any combination of these, without duplicates (see services/audience.py)
+    employees: bool = False
+    interns: bool = False
+    groups: list[int] = aud_svc.Ids
+    people: list[int] = aud_svc.Ids
+    departments: list[str] = aud_svc.Ids
+    batches: list[str] = aud_svc.Ids
+    programs: list[str] = aud_svc.Ids
+    exclude: list[int] = aud_svc.Ids
+
+
+class PreviewIn(AudienceIn):
+    assessment_id: int | None = None
 
 
 class RunAgainIn(BaseModel):
@@ -73,11 +88,12 @@ def run_again(aid: int, body: RunAgainIn, request: Request, user: User = Depends
     if src.status == "draft":
         raise HTTPException(409, "Publish this assessment before running it again - or simply edit the draft.")
     starts, ends = ar._times(body.starts_at, body.ends_at)
-    audience = sess.normalise_audience(body.audience.mode, body.audience.values)
+    audience = sess.audience_from(db, body.audience.model_dump(), user, src.audience)
     a = sess.copy_assessment(db, src, user, as_session=True, label=(body.label or "").strip() or None,
                              audience=audience, delivery="self_paced" if src.mode == "mobile" else body.delivery or src.delivery,
                              starts_at=starts, ends_at=ends, publish=body.publish)
     if body.publish:
+        ar.fix_participants(db, a, a.published_at)
         ar.advance(a, a.published_at)
         db.flush()
         ar.announce(db, a, a.published_at)
@@ -126,15 +142,49 @@ def set_audience(aid: int, body: AudienceIn, request: Request, user: User = Depe
     a = ar._managed(db, aid, user)
     if ar.state_of(a) == "ended":
         raise HTTPException(409, "This session has ended. Run it again to choose new participants.")
-    a.audience = sess.normalise_audience(body.mode, body.values)
+    a.audience = sess.audience_from(db, body.model_dump(), user, a.audience)
+    if a.participants_frozen_at is not None:          # a deliberate change of the fixed list; nobody who started is removed
+        ar.fix_participants(db, a, now_utc())
+        if a.announced_at:
+            ar.call_participants(db, a, again=True)
     audit(db, user, "assessment.audience", f"Participants of “{a.title}”: {sess.audience_summary(a)}",
           entity_type="assessment", entity_id=a.id, request=request)
-    db.commit()
+    commit_push(db)
     return ar.full_out(db, a, request)
 
 
+@router.post("/api/assessment-audience/preview", summary="Who a selection means: unique people, sources and conflicts")
+def audience_preview(body: PreviewIn, user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
+    previous = ar._managed(db, body.assessment_id, user).audience if body.assessment_id else None
+    aud = sess.audience_from(db, body.model_dump(), user, previous)
+    found = aud_svc.resolve(db, aud)
+    removed = len(aud_svc.resolve(db, {**aud, "exclude": []})) - len(found) if aud and aud.get("exclude") else 0
+    sources = Counter(w for why in found.values() for w in why)
+    people = {r.id: r for r in db.execute(
+        select(User.id, User.full_name, User.role, User.username, Employee.employee_code, InternProfile.intern_code)
+        .outerjoin(Employee, Employee.user_id == User.id).outerjoin(InternProfile, InternProfile.user_id == User.id)
+        .where(User.id.in_(list(found) or [-1])).order_by(User.full_name))}
+    busy = {}
+    for a in db.scalars(select(Assessment).where(Assessment.status == "published", Assessment.announced_at.is_not(None),
+                                                 Assessment.id != (body.assessment_id or -1))):
+        if ar.state_of(a) == "active" and a.exam_settings:
+            done = set(db.scalars(select(AssessmentAttempt.user_id).where(
+                AssessmentAttempt.assessment_id == a.id, AssessmentAttempt.status != "in_progress")))
+            for uid in (sess.assigned_ids(db, a) & set(found)) - done:
+                # another trainer's assessment is only shown as "another assessment"
+                busy.setdefault(uid, a.title if user.role == "admin" or a.created_by == user.id else "another assessment")
+    return {"count": len(found), "employees": sum(p.role == "employee" for p in people.values()),
+            "interns": sum(p.role == "intern" for p in people.values()), "excluded": removed,
+            "duplicates": sum(len(w) - 1 for w in found.values()),
+            "summary": aud_svc.summary(aud) if aud and aud["mode"] == "custom" else None,
+            "sources": [{"name": k, "count": v} for k, v in sorted(sources.items())],
+            "people": [{"id": p.id, "full_name": p.full_name, "role": p.role, "via": found[p.id],
+                        "code": p.employee_code or p.intern_code or p.username} for p in people.values()],
+            "conflicts": [{"id": uid, "full_name": people[uid].full_name, "assessment": t} for uid, t in busy.items()]}
+
+
 @router.get("/api/assessment-audience", summary="Classes, programmes and interns to choose participants from")
-def audience_options(_: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
+def audience_options(user: User = Depends(require_staff_trainer), db: Session = Depends(get_db)):
     rows = db.execute(select(User.id, User.full_name, User.username, InternProfile.intern_code,
                              InternProfile.batch, InternProfile.program)
                       .outerjoin(InternProfile, InternProfile.user_id == User.id)
@@ -155,7 +205,9 @@ def audience_options(_: User = Depends(require_staff_trainer), db: Session = Dep
             "departments": [{"name": k, "count": v} for k, v in sorted(Counter(r.department for r in staff
                                                                                if r.department).items())],
             "batches": [{"name": k, "count": v} for k, v in sorted(batches.items())],
-            "programs": [{"name": k, "count": v} for k, v in sorted(programs.items())]}
+            "programs": [{"name": k, "count": v} for k, v in sorted(programs.items())],
+            "groups": [{"id": g["id"], "name": g["name"], "count": g["active_members"], "trainer": g["trainer"]}
+                       for g in groups.listing(db, user) if g["status"] == "active"]}
 
 
 # --------------------------------------------------------------------------- rescans

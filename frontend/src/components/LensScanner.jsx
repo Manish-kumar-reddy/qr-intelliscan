@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, Ban, CheckCircle2, CheckSquare, DoorOpen, FileQuestion, Ticket, Flashlight, FlashlightOff, GraduationCap, ImageUp, Link2, Loader2, Maximize2, Minimize2, Pause, Play, ScanLine, SwitchCamera, Type, UserRound, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { classify, refine } from '../lib/qrLabel'
+import { enterFullscreen, fullscreenRequired, leaveFullscreen, quiet } from '../lib/proctor'
+import { choices, guidance, placeLetters } from '../lib/scanGuide'
 
 /*
  * Full-screen "Lens" QR scanner used by every camera workflow in IntelliScan.
@@ -24,6 +26,13 @@ import { classify, refine } from '../lib/qrLabel'
  *             scanner returns to ready by itself. A ticket held in view (or re-read within 4 s) is not sent again.
  * Layout      phones: immersive full screen. Laptops / desktops (fine pointer, wide window): a large centred 16:9
  *             modal over a dimmed, blurred page, with an optional full-screen button.
+ * Locked      during an assessment with the navigation lock: no Back, no Escape and no photo upload (the file chooser
+ *             would hide the page). `bar` (status and Leave) is shown instead.
+ * Privacy     QR assessments: the camera works, but its picture is never drawn (the <video> is one transparent pixel), so
+ *             nothing readable from the big screen is on the phone. Black page, green marks where the codes are, and only
+ *             the letters. Only codes that the server confirmed for this assessment can be tapped. No frozen frame, no photo.
+ * Question    one code per question: the code opens the question by itself as soon as the server accepts it; nothing is
+ *             answered by that. The letters follow on the page (components/SingleAnswer.jsx).
  * Scanner     USB / Bluetooth keyboard-wedge scanners: a fast burst of keys ending in Enter is treated as a scan.
  * Zoom        pinch (touch), trackpad pinch (ctrl+wheel / Safari gesture events), mouse wheel, keyboard +/-; hardware
  *             camera zoom when the camera supports it, otherwise digital zoom (crop), with coordinates kept exact.
@@ -31,7 +40,7 @@ import { classify, refine } from '../lib/qrLabel'
 const MIN_Z = 1
 const MAX_DIGITAL = 5
 const PILL_H = 38
-const ICONS = { employee: UserRound, intern: GraduationCap, room: DoorOpen, answer: CheckSquare, ticket: Ticket, attendance: ScanLine, reject: Ban, url: Link2, text: Type, unknown: FileQuestion }
+const ICONS = { employee: UserRound, intern: GraduationCap, room: DoorOpen, answer: CheckSquare, question: FileQuestion, ticket: Ticket, attendance: ScanLine, reject: Ban, url: Link2, text: Type, unknown: FileQuestion }
 const NOT_ID = { kind: 'reject', label: 'Not an ID card', reject: 'This is not an ID card. Scan your own ID card QR to mark attendance.' }
 const NOT_TICKET = { kind: 'reject', label: 'Not a booking ticket', reject: 'This is not a meeting-room booking ticket. Ask for the booking QR ticket.' }
 const DOOR_COOLDOWN = 4000            // room entry: the same ticket is not re-sent within this time (ms)
@@ -43,6 +52,18 @@ function resolveOnce(payload) {
   return resolveCache.get(payload)
 }
 
+/** Answer codes: their letter and whether they belong to this person's assessment. Only good answers are remembered. */
+const letters = new Map()
+async function identify(payload, aid) {
+  const key = `${aid || ''}|${payload}`
+  if (!letters.has(key)) {
+    const r = await api('/api/assessments/scan/identify', { method: 'POST', body: { payload, assessment_id: aid ? Number(aid) : null } }).catch(() => null)
+    if (!r?.valid || r.type === 'question') return r            // a question's code is valid only for a short time
+    letters.set(key, r)
+  }
+  return letters.get(key)
+}
+
 let nativeSupport
 async function hasNativeQr() {
   if (nativeSupport !== undefined) return nativeSupport
@@ -51,6 +72,17 @@ async function hasNativeQr() {
     nativeSupport = 'BarcodeDetector' in window && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')
   } catch { nativeSupport = false }
   return nativeSupport
+}
+
+/** Average brightness of the picture, measured on 16 × 16 points: a covered camera or a dark room. */
+let tiny = null
+function tooDark(canvas) {
+  tiny ||= Object.assign(document.createElement('canvas'), { width: 16, height: 16 }).getContext('2d', { willReadFrequently: true })
+  tiny.drawImage(canvas, 0, 0, 16, 16)
+  const d = tiny.getImageData(0, 0, 16, 16).data
+  let sum = 0
+  for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11
+  return sum / (d.length / 4) < 18
 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
@@ -97,8 +129,19 @@ function layoutPills(tracks, cw) {
   return { pills: items.map((it) => ({ ...it, w: width(it.t, it.compact) })), crowded }
 }
 
-export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', intent, resolve = true }) {
+export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', intent, resolve = true, locked = false, bar = null, privacy = false, assessmentId = null, single = false }) {
+  const privacyRef = useRef(privacy); privacyRef.current = privacy
+  const singleRef = useRef(single); singleRef.current = single
+  const aidRef = useRef(assessmentId); aidRef.current = assessmentId
+  const opened = useRef(false)          // one code per question: handed over once
+  useEffect(() => { if (open) opened.current = false }, [open])
+  const lastSeen = useRef(0)            // privacy: when a code was last in view, and how dark the picture is
+  const [dark, setDark] = useState(false)
+  const [, setTick] = useState(0)
   const rootRef = useRef(null)
+  const lockedRef = useRef(locked); lockedRef.current = locked
+  const deniedRef = useRef(false)
+  const startingRef = useRef(false)
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const workerRef = useRef(null)
@@ -162,6 +205,25 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const retry = () => { procRef.current = false; setProc(null); tracksRef.current.clear(); setTracks([]) }
 
   // ---------------------------------------------------------------- tracks
+  /** Ask the server about an answer code; a failed or negative answer is asked again while the code stays in view. */
+  const ask = useCallback((t) => {
+    t.askAt = performance.now() + 3000
+    identify(t.data, aidRef.current).then((r) => {
+      const cur = tracksRef.current.get(t.data)
+      if (!cur) return
+      if (!r) { cur.askAt = performance.now() + 1500; return }
+      cur.info = { ...refine(cur.info, r, intent), checked: true, valid: !!r.valid, question: r.question, options: r.options, aid: r.assessment_id, message: r.message }
+      cur.askAt = r.valid ? Infinity : performance.now() + 5000
+      tracksRefLen.current = -1
+      // One code per question: opening it sends no answer, so no tap is needed. The mark stays visible for a moment.
+      if (r.valid && r.type === 'question' && !opened.current) {
+        opened.current = true
+        if (navigator.vibrate) navigator.vibrate(30)
+        setTimeout(() => onSelectRef.current?.(t.data, cur.info), 350)
+      }
+    })
+  }, [intent])
+
   const ingest = useCallback((codes, toScreen, { replace = false } = {}) => {
     const now = performance.now()
     const map = tracksRef.current
@@ -175,12 +237,13 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     }
     for (const [data, { pts }] of best) {
       const t = map.get(data)
-      if (t) { t.target = pts; t.seen = now } else {
+      if (t) { t.target = pts; t.seen = now; if (t.askAt < now) ask(t) } else {
         const base = classify(data)
         const info = door ? (base.kind === 'ticket' ? base : { ...base, ...NOT_TICKET }) : auto && !base.app ? { ...base, ...NOT_ID } : base
         const nt = { key: data, data, target: pts, disp: pts, seen: now, born: now, info }
         map.set(data, nt)
         if (door) { if (info.kind === 'ticket') fire(data, info) }          // verified by the server, no tap needed
+        else if (intent === 'answer' && resolve) { if (info.app) ask(nt); else { nt.info = { ...info, checked: true, valid: false } } }
         else if (resolve && info.app) {
           resolveOnce(data).then((r) => {
             const cur = tracksRef.current.get(data)
@@ -191,7 +254,8 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
         }
       }
     }
-  }, [resolve, intent, auto, door, fire])
+    if (best.size) lastSeen.current = now
+  }, [resolve, intent, auto, door, fire, ask])
 
   // Smooth rendering loop: lerp displayed corners toward the latest detection; drop stale tracks.
   useEffect(() => {
@@ -222,16 +286,19 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     const { w: cw, h: ch } = sizeRef.current
     if (!v || !v.videoWidth || !cw) return null
     const zd = hwRef.current ? 1 : zoomRef.current
-    const s0 = Math.max(cw / v.videoWidth, ch / v.videoHeight) * zd
-    const sw = cw / s0; const sh = ch / s0
+    // One code per question: the person sees no picture, so the whole frame is read, not only the part that fits the screen.
+    const whole = singleRef.current
+    const s0 = (whole ? Math.min : Math.max)(cw / v.videoWidth, ch / v.videoHeight) * zd
+    const sw = whole ? v.videoWidth / zd : cw / s0; const sh = whole ? v.videoHeight / zd : ch / s0
     const sx = (v.videoWidth - sw) / 2; const sy = (v.videoHeight - sh) / 2
     const k = Math.min(1, maxSide / Math.max(sw, sh))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(sw * k)); canvas.height = Math.max(1, Math.round(sh * k))
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
-    const scale = cw / canvas.width
+    const scale = whole ? Math.min(cw / canvas.width, ch / canvas.height) : cw / canvas.width
+    const ox = whole ? (cw - canvas.width * scale) / 2 : 0; const oy = whole ? (ch - canvas.height * scale) / 2 : 0
     const mirror = facing === 'user'
-    return { canvas, toScreen: (p) => ({ x: mirror ? cw - p.x * scale : p.x * scale, y: p.y * scale }) }
+    return { canvas, toScreen: (p) => ({ x: mirror ? cw - ox - p.x * scale : ox + p.x * scale, y: oy + p.y * scale }) }
   }, [facing])
 
   const detectCanvas = useCallback(async (canvas, { thorough = false } = {}) => {
@@ -258,12 +325,16 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     if (videoRef.current) videoRef.current.srcObject = null
   }, [])
 
-  const startCamera = useCallback(async (face) => {
+  const startCamera = useCallback(async (face, { silent = false } = {}) => {   // silent: a repeated try keeps the message on the screen
+    if (startingRef.current) return                  // one request at a time
+    startingRef.current = true
+    deniedRef.current = false
     stopCamera()
-    setStatus('starting'); setError(null); setTorch(null)
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('error'); setError('Camera needs HTTPS (or localhost) and a supported browser. You can still upload a photo.'); return }
+    if (!silent) { setStatus('starting'); setError(null) }
+    setTorch(null)
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('error'); startingRef.current = false; setError(`Camera needs HTTPS (or localhost) and a supported browser.${lockedRef.current ? ' Tell your trainer.' : ' You can still upload a photo.'}`); return }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } } })
+      const stream = await quiet(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } } }))
       if (stopRef.current) { stream.getTracks().forEach((t) => t.stop()); return }
       streamRef.current = stream
       const track = stream.getVideoTracks()[0]
@@ -277,13 +348,17 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
       v.srcObject = stream
       await v.play().catch(() => {})
       navigator.mediaDevices.enumerateDevices().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput').length)).catch(() => {})
-      setStatus('live')
+      setStatus('live'); setError(null)
     } catch (e) {
       setStatus('error')
-      setError(e?.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in the browser settings, or upload a photo.'
+      deniedRef.current = e?.name === 'NotAllowedError'
+      if (lockedRef.current) setError(deniedRef.current ? 'The camera is blocked. Open the site settings beside the address (the lock or tune icon), allow the camera, then tap “Try again”.'
+        : e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError' ? 'No camera was found on this device. Tell your trainer.'
+          : 'Another app is using the camera. Close it; the scanner continues by itself.')
+      else setError(e?.name === 'NotAllowedError' ? 'Camera permission was denied. Allow camera access in the browser settings, or upload a photo.'
         : e?.name === 'NotFoundError' || e?.name === 'OverconstrainedError' ? 'No camera was found on this device. You can upload a photo instead.'
           : 'The camera could not be started (it may be in use by another app). You can upload a photo instead.')
-    }
+    } finally { startingRef.current = false }
   }, [stopCamera])
 
   // Open / close: fullscreen (with a full-viewport fallback), body scroll lock, camera, worker, cleanup.
@@ -295,7 +370,9 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const dt = isDesktop(); setDesktop(dt)
-    if (!dt) rootRef.current?.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {})   // phones: immersive
+    setFull(!!document.fullscreenElement)
+    lastSeen.current = performance.now(); setDark(false)
+    if (!dt && !lockedRef.current) enterFullscreen()                       // phones: immersive. The whole page, so warnings can appear above the camera
     let cancelled = false
     hasNativeQr().then((n) => {
       if (cancelled) return
@@ -310,9 +387,45 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
       stopCamera()
       workerRef.current?.terminate(); workerRef.current = null
       document.body.style.overflow = prevOverflow
-      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {})
+      if (!lockedRef.current && !fullscreenRequired()) leaveFullscreen()      // in a locked assessment full screen stays between questions
     }
   }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A camera that another app took over, or that stopped, is started again by itself.
+  useEffect(() => {
+    if (!open || status !== 'live') return undefined
+    const track = streamRef.current?.getVideoTracks()[0]
+    if (!track) return undefined
+    const again = () => document.visibilityState === 'visible' && startCamera(facing)
+    const back = () => { if (document.visibilityState === 'visible' && track.readyState === 'ended') startCamera(facing) }
+    track.addEventListener('ended', again)
+    document.addEventListener('visibilitychange', back)
+    return () => { track.removeEventListener('ended', again); document.removeEventListener('visibilitychange', back) }
+  }, [open, status, facing, startCamera])
+
+  // In a locked assessment the camera is the only thing on the screen, so keep trying until it is free again, and wake a
+  // picture that Android left frozen or muted after another app (Google Lens, a call) had the camera.
+  useEffect(() => {
+    if (!open || !locked) return undefined
+    let mutedSince = null
+    const check = () => {
+      if (document.visibilityState !== 'visible' || startingRef.current) return
+      const track = streamRef.current?.getVideoTracks()[0]
+      if (!track || track.readyState === 'ended') { if (!deniedRef.current) startCamera(facing, { silent: true }); return }
+      if (videoRef.current?.paused && !frozenRef.current) videoRef.current.play().catch(() => {})
+      mutedSince = track.muted ? mutedSince || Date.now() : null
+      if (mutedSince && Date.now() - mutedSince > 1500) { mutedSince = null; startCamera(facing) }
+    }
+    const back = () => { if (document.visibilityState === 'visible') setTimeout(check, 150) }
+    const t = setInterval(check, 2000)
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('pageshow', back)
+    // Permission given later in the site settings: continue without a tap.
+    let perm = null
+    const granted = () => { if (perm?.state === 'granted') { deniedRef.current = false; check() } }
+    navigator.permissions?.query({ name: 'camera' }).then((x) => { perm = x; x.addEventListener('change', granted) }).catch(() => {})
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', back); perm?.removeEventListener('change', granted) }
+  }, [open, locked, facing, startCamera])
 
   // Container size (orientation changes, window resizes).
   useLayoutEffect(() => {
@@ -327,11 +440,12 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   // Live detection loop (paused while frozen, hidden or not live). Backpressure: one frame in flight at a time.
   useEffect(() => {
     if (!open || status !== 'live' || !engine) return undefined
-    let timer; let alive = true
+    let timer; let alive = true; let looked = 0
     const loop = async () => {
       if (!alive) return
       if (!frozenRef.current && !document.hidden) {
-        const g = grab(engine === 'native' ? 1280 : 1100)
+        const g = grab(singleRef.current ? 1600 : engine === 'native' ? 1280 : 1100)
+        if (g && privacyRef.current && performance.now() - looked > 1000) { looked = performance.now(); setDark(tooDark(g.canvas)); setTick((n) => n + 1) }
         if (g) {
           try { const codes = await detectCanvas(g.canvas); if (alive && !frozenRef.current) ingest(codes, g.toScreen) } catch { /* next frame */ }
         }
@@ -406,7 +520,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     const onGChange = (e) => { e.preventDefault(); applyZoom(gz * e.scale) }
     const onKey = (e) => {
       if (performance.now() - wedge.current.last < 60 && e.key !== 'Escape') return   // part of a scanner burst
-      if (e.key === 'Escape') { if (!document.fullscreenElement) onClose?.() }
+      if (e.key === 'Escape') { if (!document.fullscreenElement && !lockedRef.current) onClose?.() }
       else if (e.key === '+' || e.key === '=') applyZoom(zoomRef.current * 1.2)
       else if (e.key === '-') applyZoom(zoomRef.current / 1.2)
       else if (e.key === '0') applyZoom(1)
@@ -435,7 +549,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const shutter = () => {
     if (frozen) { resume(); return }
     const g = grab(2048)
-    if (!g) return
+    if (!g || privacyRef.current) return                       // a frozen frame would show the picture
     const { w } = sizeRef.current
     const mirror = facing === 'user'
     if (mirror) { const c = document.createElement('canvas'); c.width = g.canvas.width; c.height = g.canvas.height; const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(g.canvas, 0, 0); g.canvas = c }
@@ -470,29 +584,35 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     if (t.info.reject) { setBlocked(t.info.reject); return }
     if (door) { if (t.info.kind === 'ticket') { doorSeen.current.delete(t.data); fire(t.data, t.info) } else setBlocked(NOT_TICKET.reject); return }
     if (auto) { if (t.info.own) fire(t.data, t.info); else setBlocked('Checking this code… scan your own ID card to mark attendance.'); return }
+    if (t.info.kind === 'question' && intent === 'answer') return                 // opens by itself once it is confirmed
+    if (privacy && (!t.info.valid || !tracksRef.current.has(t.data))) return       // only confirmed codes that are in view now
     if (navigator.vibrate) navigator.vibrate(30)
     onSelect?.(t.data, t.info)
   }
 
   if (!open) return null
   const { w: cw } = sizeRef.current
-  const { pills, crowded } = layoutPills(tracks, cw || 360)
+  const pick = privacy ? choices(tracks) : null
+  const found = privacy ? tracks.find((t) => t.info.kind === 'question' && t.info.valid) : null
+  const { pills, crowded } = privacy ? { pills: [], crowded: false } : layoutPills(tracks, cw || 360)
   const zd = hwRef.current ? 1 : zoom
   const n = tracks.length
-  const hint = status === 'error' ? error : door && !frozen ? 'Show the booking ticket QR · it is verified automatically' : auto && !frozen ? (n ? 'Hold your own ID card steady · it is recorded automatically' : 'Point the camera at your own ID card') : frozen ? (n ? 'Frame frozen · tap the code you want' : 'No QR code found in this frame') : n === 0 ? 'Point the camera at QR codes' : crowded ? 'Codes are close together · zoom in or freeze the frame' : n > 1 ? 'Tap the code you want' : 'Tap the highlighted code to continue'
+  const hint = privacy ? guidance({ single, found: found?.info.question, refused: tracks.find((t) => t.info.message)?.info.message, status, error, dark, ...pick, size: sizeRef.current, idle: performance.now() - lastSeen.current,
+    others: tracks.some((t) => t.info.checked && !t.info.valid), checking: tracks.some((t) => !t.info.checked) }) : status === 'error' ? error : door && !frozen ? 'Show the booking ticket QR · it is verified automatically' : auto && !frozen ? (n ? 'Hold your own ID card steady · it is recorded automatically' : 'Point the camera at your own ID card') : frozen ? (n ? 'Frame frozen · tap the code you want' : 'No QR code found in this frame') : n === 0 ? 'Point the camera at QR codes' : crowded ? 'Codes are close together · zoom in or freeze the frame' : n > 1 ? 'Tap the code you want' : 'Tap the highlighted code to continue'
 
-  const modal = desktop && !full
+  const modal = desktop && !full && !privacy
   const box = (
     <div ref={rootRef} role="dialog" aria-modal="true" aria-label={title} data-testid="lens-scanner" data-layout={modal ? 'modal' : 'fullscreen'}
       className={modal ? 'relative select-none overflow-hidden rounded-3xl bg-black text-white shadow-2xl ring-1 ring-white/10' : 'fixed inset-0 z-[200] select-none overflow-hidden bg-black text-white'}
       style={{ touchAction: 'none', overscrollBehavior: 'none', ...(modal ? { width: 'min(82vw, calc(82vh * 16 / 9))', aspectRatio: '16 / 9' } : {}) }}>
-      <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 size-full object-cover transition-transform duration-75"
-        style={{ transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${zd})`, visibility: frozen ? 'hidden' : 'visible' }} />
-      {frozen && <img src={frozen.src} alt="" className={`absolute inset-0 size-full ${frozen.contain ? 'object-contain' : 'object-cover'}`} />}
+      <video ref={videoRef} playsInline muted autoPlay disablePictureInPicture disableRemotePlayback aria-hidden={privacy || undefined} className={privacy ? 'pointer-events-none absolute left-0 top-0 size-px opacity-0' : 'absolute inset-0 size-full object-cover transition-transform duration-75'}
+        style={privacy ? { clipPath: 'inset(50%)' } : { transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${zd})`, visibility: frozen ? 'hidden' : 'visible' }} />
+      {frozen && !privacy && <img src={frozen.src} alt="" className={`absolute inset-0 size-full ${frozen.contain ? 'object-contain' : 'object-cover'}`} />}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-transparent to-black/55" />
 
       <svg className="pointer-events-none absolute inset-0 size-full" aria-hidden="true">
-        {tracks.map((t) => <path key={t.key} d={outlinePath(t.disp)} fill="rgba(255,255,255,0.06)" stroke="white" strokeWidth="3.5" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 6px rgba(0,0,0,.45))' }} data-testid="lens-outline" />)}
+        {privacy && [...pick.list, ...(found ? [found] : [])].map((t) => <path key={t.key} d={outlinePath(t.disp)} fill="rgba(34,197,94,0.16)" stroke="#22c55e" strokeWidth="3.5" strokeLinejoin="round" data-testid="lens-outline" />)}
+        {!privacy && tracks.map((t) => <path key={t.key} d={outlinePath(t.disp)} fill="rgba(255,255,255,0.06)" stroke="white" strokeWidth="3.5" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 6px rgba(0,0,0,.45))' }} data-testid="lens-outline" />)}
       </svg>
       {pills.map(({ t, c, w, compact }) => {
         const Icon = ICONS[t.info.kind] || FileQuestion
@@ -507,29 +627,46 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
         )
       })}
 
+      {privacy && !pick.list.length && !found && <div className="pointer-events-none absolute inset-0 grid place-items-center pb-24" aria-hidden="true"><div className={`size-56 max-w-[60vw] rounded-3xl border-2 border-dashed ${status === 'live' ? 'animate-pulse border-emerald-500/50' : 'border-white/15'}`} /></div>}
+      {privacy && placeLetters(pick.list, sizeRef.current).map(({ t, x, y }) => (
+        <button key={t.key} type="button" data-lens-ui data-testid="lens-letter" onClick={() => choose(t)} aria-label={`Choose answer ${t.info.letter}`}
+          className="absolute grid size-14 place-items-center rounded-full bg-emerald-600 text-[22px] font-bold text-white shadow-[0_0_0_4px_rgba(0,0,0,.6)] active:scale-95"
+          style={{ left: x - 28, top: y - 28 }}>{t.info.letter}</button>
+      ))}
+
       {/* top bar */}
       <div data-lens-ui data-lens-bar className="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 pt-[max(12px,env(safe-area-inset-top))] [&_button]:pointer-events-auto">
-        <button type="button" onClick={onClose} aria-label="Close scanner" data-testid="lens-close" className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60"><ArrowLeft className="size-5" /></button>
+        {locked ? <span className="size-11" /> : <button type="button" onClick={onClose} aria-label="Close scanner" data-testid="lens-close" className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60"><ArrowLeft className="size-5" /></button>}
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-[15px] font-semibold">{title}</p>
-          <p className="text-[12px] text-white/75" data-testid="lens-count">{n ? `${n} QR code${n === 1 ? '' : 's'} detected` : status === 'live' || frozen ? 'Searching…' : status === 'starting' ? 'Starting camera…' : ''}</p>
+          <p className="text-[12px] text-white/75" data-testid="lens-count">{privacy && status === 'live' ? (pick.question ? `Question ${pick.question}` : 'The camera picture is hidden') : n ? `${n} QR code${n === 1 ? '' : 's'} detected` : status === 'live' || frozen ? 'Searching…' : status === 'starting' ? 'Starting camera…' : ''}</p>
         </div>
         <div className="flex gap-2">
           {torch !== null && !frozen && <button type="button" onClick={toggleTorch} aria-label={torch ? 'Turn flashlight off' : 'Turn flashlight on'} className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60">{torch ? <FlashlightOff className="size-5" /> : <Flashlight className="size-5" />}</button>}
-          {desktop && <button type="button" onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} data-testid="lens-fullscreen" className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60">{full ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</button>}
+          {desktop && !locked && <button type="button" onClick={toggleFull} aria-label={full ? 'Exit full screen' : 'Full screen'} data-testid="lens-fullscreen" className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60">{full ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}</button>}
           {cameras > 1 && <button type="button" onClick={switchCam} aria-label="Switch camera" data-testid="lens-switch" className="grid size-11 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60"><SwitchCamera className="size-5" /></button>}
         </div>
       </div>
 
       {/* bottom bar */}
       <div data-lens-ui data-lens-bar className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 p-4 pb-[max(20px,env(safe-area-inset-bottom))] [&_button]:pointer-events-auto [&_input]:pointer-events-auto">
-        <p className="max-w-md rounded-full bg-black/45 px-3 py-1.5 text-center text-[13px] backdrop-blur" role="status" data-testid="lens-hint">{hint}</p>
+        {bar}
+        {privacy && pick.options > 0 && (
+          <div className="flex max-w-md flex-wrap justify-center gap-2" role="group" aria-label="Answers in view" data-testid="lens-answers">
+            {Array.from({ length: pick.options }, (_, i) => String.fromCharCode(65 + i)).map((l) => {
+              const t = pick.list.find((x) => x.info.letter === l)
+              return <button key={l} type="button" disabled={!t} onClick={() => t && choose(t)} aria-label={t ? `Choose answer ${l}` : `Answer ${l} is not in view`} className={`size-12 rounded-xl text-[18px] font-bold ${t ? 'bg-emerald-600 text-white active:scale-95' : 'border border-white/20 text-white/35'}`}>{l}</button>
+            })}
+          </div>
+        )}
+        <p className={`max-w-md ${status === 'error' ? 'rounded-2xl' : 'rounded-full'} bg-black/45 px-3 py-1.5 text-center text-[13px] backdrop-blur`} role="status" data-testid="lens-hint">{hint}</p>
+        {locked && status === 'error' && <button type="button" onClick={() => startCamera(facing)} className="rounded-full bg-white px-5 py-2 text-[14px] font-semibold text-black" data-testid="lens-again">Try again</button>}
         <div className="relative flex w-full max-w-sm items-center justify-between">
-          <button type="button" onClick={() => fileRef.current?.click()} aria-label="Upload a photo" data-testid="lens-upload" className="grid size-12 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60"><ImageUp className="size-5" /></button>
-          <button type="button" onClick={shutter} disabled={status !== 'live' && !frozen} aria-label={frozen ? 'Resume live scanning' : 'Freeze the frame'} data-testid="lens-shutter"
+          {locked || privacy ? <span className="size-12" /> : <button type="button" onClick={() => fileRef.current?.click()} aria-label="Upload a photo" data-testid="lens-upload" className="grid size-12 place-items-center rounded-full bg-black/40 backdrop-blur hover:bg-black/60"><ImageUp className="size-5" /></button>}
+          {!privacy && <button type="button" onClick={shutter} disabled={status !== 'live' && !frozen} aria-label={frozen ? 'Resume live scanning' : 'Freeze the frame'} data-testid="lens-shutter"
             className="grid size-[70px] place-items-center rounded-full border-4 border-white/90 bg-white/20 backdrop-blur transition active:scale-95 disabled:opacity-40">
             {frozen ? <Play className="size-7" /> : <Pause className="size-6 opacity-80" />}
-          </button>
+          </button>}
           <div className="relative">
             <button type="button" onClick={() => setSlider((s) => !s)} onDoubleClick={() => { applyZoom(1); setSlider(false) }} aria-label={`Zoom ${zoom.toFixed(1)}×. Double-click to reset`} data-testid="lens-zoom"
               className="grid h-12 min-w-12 place-items-center rounded-full bg-black/40 px-2 text-[13px] font-semibold tabular-nums backdrop-blur hover:bg-black/60">{zoom.toFixed(1)}×</button>
@@ -573,7 +710,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   return createPortal(
     modal ? (
       <div className="fixed inset-0 z-[200] grid place-items-center bg-black/55 p-4 backdrop-blur-md" data-testid="lens-backdrop"
-        onMouseDown={(e) => { if (e.target === e.currentTarget && !procRef.current) onClose?.() }}>{box}</div>
+        onMouseDown={(e) => { if (e.target === e.currentTarget && !procRef.current && !locked) onClose?.() }}>{box}</div>
     ) : box,
     document.body,
   )

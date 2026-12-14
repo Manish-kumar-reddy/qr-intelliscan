@@ -113,6 +113,9 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
 6. Go to the next question. After the last one, the session ends by itself. Show that it no longer says "Live" and
    now offers **Run again**.
 
+> New assessments use **Single QR per question**: scan the one code, choose a letter and confirm. The steps above with a code
+> beside each answer apply to **Multiple QR per question**, the second format in the assessment settings.
+
 ### 4.6 Rescan with approval
 1. On the intern phone, scan the same question again. It is locked and offers **Request rescan**.
 2. Request a rescan with a reason, for example "Scanned option C by mistake".
@@ -145,7 +148,7 @@ Device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md), section 6.
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.
 - Quote the measured numbers:
-  - 467 automated tests pass on both SQLite and PostgreSQL;
+  - 518 automated tests pass on both SQLite and PostgreSQL;
   - the admin dashboard went from 15.7 s to about 1.2–1.7 s.
 - State the limitations honestly: free-tier cold start; Gemini overload is outside our control; camera behaviour
   varies by phone.

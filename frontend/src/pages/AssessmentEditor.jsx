@@ -5,13 +5,13 @@ import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Bot, CheckCircle2, Circle
 import { toast } from 'sonner'
 import { api } from '../lib/api'
 import { useApi } from '../lib/hooks'
-import { answerKey, cn, toLocalInput } from '../lib/utils'
+import { answerKey, cn, toLocalInput, plural } from '../lib/utils'
 import { fmtDuration } from '../lib/serverClock'
 import { DurationButton } from '../components/timer'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, Field, Input, PageHeader, Progress, Select, Skeleton, Tabs, Textarea } from '../components/ui/primitives'
 import { defaultSettings, ExamSettings, ModePicker } from '../components/ExamSettings'
 import { PdfPanel } from '../components/PdfPanel'
-import { AudiencePicker, needsValues } from '../components/sessions'
+import { AudiencePicker, isEmptyAudience, toCustom } from '../components/Audience'
 import { useConfirm } from '../components/ui/dialog'
 
 const L = (i) => String.fromCharCode(65 + i)
@@ -33,9 +33,10 @@ export default function AssessmentEditor() {
   const [questions, setQuestions] = useState([])
   const [kind, setKind] = useState(params.get('type') === 'mobile' ? 'mobile' : 'qr')       // qr | mobile
   const [settings, setSettings] = useState(() => defaultSettings(params.get('type') === 'mobile' ? 'mobile' : 'qr'))
-  const [audience, setAudience] = useState({ mode: params.get('type') === 'mobile' ? 'everyone' : 'all', values: [] })
+  const [audience, setAudience] = useState(() => toCustom({ mode: params.get('type') === 'mobile' ? 'everyone' : 'all' }))
+  const [chosen, setChosen] = useState(!!id)               // false while the suggested participants are untouched
   const [onlyOpen, setOnlyOpen] = useState(false)
-  const changeKind = (k) => { if (k === kind) return; setKind(k); setSettings((s) => ({ ...s, security: defaultSettings(k).security })); setAudience((a) => (needsValues(a.mode) ? a : { mode: k === 'mobile' ? 'everyone' : 'all', values: [] })) }
+  const changeKind = (k) => { if (k === kind) return; setKind(k); setSettings((s) => ({ ...s, security: defaultSettings(k).security })); if (!chosen) setAudience(toCustom({ mode: k === 'mobile' ? 'everyone' : 'all' })) }
   const [mode, setMode] = useState({ ai: 'generate', pdf: 'pdf' }[params.get('mode')] || 'assist')
   const [loading, setLoading] = useState(!!id)
   const [saving, setSaving] = useState(null)
@@ -46,8 +47,8 @@ export default function AssessmentEditor() {
       if (a.status !== 'draft') { navigate(`/assessments/${id}`, { replace: true }); return }
       setMeta({ title: a.title, topic: a.topic || '', difficulty: a.difficulty || 'medium', description: a.description || '', starts_at: a.starts_at ? toLocalInput(a.starts_at) : '', ends_at: a.ends_at ? toLocalInput(a.ends_at) : '', delivery: a.delivery || 'self_paced' })
       setKind(a.mode || 'qr')
-      setSettings({ ...defaultSettings(a.mode || 'qr'), ...a.exam_settings })
-      setAudience(a.audience || { mode: 'all', values: [] })
+      setSettings({ ...defaultSettings(a.mode || 'qr'), ...a.exam_settings })          // a saved draft keeps its own choices
+      setAudience(toCustom(a.audience))
       setQuestions(a.questions.map((q) => ({ answer_check: q.answer_check || null, text: q.text, explanation: q.explanation || '', source: q.source, time_limit_s: q.time_limit_s || DEFAULT_SECONDS, options: q.options.map((o) => ({ text: o.text, is_correct: o.is_correct })) })))
     }).catch((e) => toast.error(e.message)).finally(() => setLoading(false))
   }, [id, navigate])
@@ -58,7 +59,7 @@ export default function AssessmentEditor() {
   const move = (i, d) => setQuestions((qs) => { const c = [...qs]; [c[i], c[i + d]] = [c[i + d], c[i]]; return c })
 
   const problems = (publish) => {
-    if (needsValues(audience.mode) && !audience.values.length) return 'Choose who can take this assessment.'
+    if (isEmptyAudience(audience)) return 'Choose who can take this assessment.'
     if (kind === 'mobile') {
       if (!(settings.duration_min >= 1 && settings.duration_min <= 600)) return 'The duration must be between 1 and 600 minutes.'
       if (!(settings.pass_pct >= 0 && settings.pass_pct <= 100) || settings.pass_pct === '') return 'The pass mark must be between 0 and 100%.'
@@ -82,7 +83,12 @@ export default function AssessmentEditor() {
   const save = async (publish) => {
     const p = problems(publish)
     if (p) { toast.error(p); return }
-    if (publish && !(await confirm({ title: 'Publish assessment?', description: kind === 'mobile' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, the exam opens for the people you chose${settings.auto_open ? ' (those signed in are taken to it)' : ''}. Each person has ${settings.duration_min} minutes. Questions cannot be edited after publishing.` : meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Participants will be able to scan answers once it starts. Questions cannot be edited after publishing.', confirmLabel: 'Publish' }))) return
+    let who = ''
+    if (publish) {
+      setSaving('publish')
+      try { const r = await api('/api/assessment-audience/preview', { method: 'POST', body: { ...audience, assessment_id: Number(id) || null } }); if (!r.count) { toast.error('Nobody is selected', { description: 'The chosen groups have no active members.' }); return } who = `${plural(r.count, 'person is', 'people are')} assigned (${plural(r.employees, 'employee')}, ${plural(r.interns, 'intern')}). ` } catch (e) { toast.error(e.message); return } finally { setSaving(null) }
+    }
+    if (publish && !(await confirm({ title: 'Publish assessment?', description: who + (kind === 'mobile' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, the exam opens for the people you chose${settings.auto_open ? ' (those signed in are taken to it)' : ''}. Each person has ${settings.duration_min} minutes. Questions cannot be edited after publishing.` : meta.delivery === 'timed' ? `${meta.starts_at ? 'At the start time' : 'Immediately'}, question 1 opens with its countdown and the rest follow automatically (${fmtDuration(questions.reduce((t, q) => t + (q.time_limit_s || 0), 0))} in total). Questions cannot be edited after publishing.` : 'Participants will be able to scan answers once it starts. Questions cannot be edited after publishing.'), confirmLabel: 'Publish' }))) return
     setSaving(publish ? 'publish' : 'save')
     const creation_mode = questions.some((q) => q.source?.startsWith('pdf_')) ? 'pdf' : questions.some((q) => q.source === 'ai_generated') ? 'ai_generated' : questions.some((q) => q.source === 'ai_assisted') ? 'ai_assisted' : 'manual'
     const body = { ...meta, mode: kind, exam_settings: settings, audience, delivery: kind === 'mobile' ? 'self_paced' : meta.delivery, topic: meta.topic || null, description: meta.description || null, starts_at: meta.starts_at || null, ends_at: meta.ends_at || null, creation_mode,
@@ -123,7 +129,7 @@ export default function AssessmentEditor() {
             </CardBody>
           </Card>
 
-          <Card><CardHeader title="Participants" icon={Users} description="Only these people are notified and can take part" /><CardBody><AudiencePicker value={audience} onChange={setAudience} /></CardBody></Card>
+          <Card><CardHeader title="Participants" icon={Users} description="Only these people are notified and can take part" /><CardBody><AudiencePicker value={audience} suggested={!chosen} onChange={(v) => { setChosen(true); setAudience(v) }} assessmentId={id} /></CardBody></Card>
           <ExamSettings mode={kind} value={settings} onChange={setSettings} />
 
           {questions.some(unverified) && (

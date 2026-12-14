@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CalendarCheck, ClipboardCopy, Eye, FileText, GraduationCap, IdCard as IdIcon, KeyRound, Link2, Mail, Pencil, QrCode, Share2, ShieldCheck, UserPlus, X } from 'lucide-react'
+import { CalendarCheck, ClipboardCopy, Eye, FileText, GraduationCap, IdCard as IdIcon, KeyRound, Link2, Mail, Pencil, QrCode, Share2, ShieldCheck, UserPlus, X, Layers } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { copyText } from '../lib/clipboard'
@@ -13,6 +13,7 @@ import { ActionMenu } from '../components/ui/menu'
 import { IdCard, IdCardActions } from '../components/IdCard'
 import { AccountPanel, DeliveryBadge, useAccountActions } from '../components/AccountManager'
 import { useBulkAccountEmail } from '../components/bulk'
+import { AddToGroupDialog } from '../components/groups'
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown', 'Prefer not to disclose']
 const FIELDS = ['full_name', 'department', 'designation', 'institution', 'roll_number', 'phone', 'joined_on', 'end_on', 'blood_group']
@@ -28,6 +29,7 @@ export default function Interns() {
   const [dept, setDept] = useState('')
   const [status, setStatus] = useState('active')
   const [picked, setPicked] = useState(() => new Set())
+  const [grouping, setGrouping] = useState(false)
   const [viewing, setViewing] = useState(null)
   const [form, setForm] = useState(null)          // { mode: 'add' | 'link' | 'edit', person }
   const [created, setCreated] = useState(null)
@@ -88,6 +90,8 @@ export default function Interns() {
           <Button size="sm" icon={Mail} disabled={!picked.size} loading={bulkMail.busy} onClick={emailSel} data-testid="email-selected">E-mail selected</Button>
           <Button size="sm" variant="secondary" icon={IdIcon} disabled={!picked.size} onClick={() => exportSel('id-cards')} data-testid="cards-selected">ID cards</Button>
           <Button size="sm" variant="secondary" icon={QrCode} disabled={!picked.size} onClick={() => exportSel('qr')} data-testid="qr-selected">QR codes</Button>
+          <Button size="sm" variant="secondary" icon={Layers} disabled={!picked.size} onClick={() => setGrouping(true)} data-testid="group-selected">Add to group</Button>
+          <AddToGroupDialog open={grouping} people={chosen} onClose={() => setGrouping(false)} onDone={() => setPicked(new Set())} />
         </div>
         <DataTable rows={rows} loading={loading} onRowClick={setViewing}
           selection={{ selected: picked, onChange: setPicked, label: (p) => p.full_name }}

@@ -16,7 +16,7 @@ import { LensScanner } from './LensScanner'
  * - Scanner: USB / Bluetooth keyboard-wedge scanners that type the content and press Enter.
  * Frames are processed in memory on this device and never uploaded or stored.
  */
-export function QrScanner({ onResult, onProcess, busy = false, className, hint, defaultMode = 'camera', autoStart = false, intent, title, onCancel }) {
+export function QrScanner({ onResult, onProcess, busy = false, className, hint, defaultMode = 'camera', autoStart = false, intent, title, onCancel, locked = false, bar = null, privacy = false, cameraOnly = false, assessmentId = null, single = false }) {
   const [mode, setMode] = useState(defaultMode)
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState('')
@@ -40,8 +40,8 @@ export function QrScanner({ onResult, onProcess, busy = false, className, hint, 
 
   return (
     <div className={cn('space-y-3', className)}>
-      <Tabs value={mode} onChange={(m) => { setMode(m); setFileCodes(null); setError(null) }} className="w-full [&>button]:flex-1"
-        items={[{ value: 'camera', label: 'Camera', icon: Camera }, { value: 'upload', label: 'Upload', icon: ImageUp }, { value: 'device', label: 'Scanner', icon: Keyboard }]} />
+      {!locked && !privacy && !cameraOnly && <Tabs value={mode} onChange={(m) => { setMode(m); setFileCodes(null); setError(null) }} className="w-full [&>button]:flex-1"
+        items={[{ value: 'camera', label: 'Camera', icon: Camera }, { value: 'upload', label: 'Upload', icon: ImageUp }, { value: 'device', label: 'Scanner', icon: Keyboard }]} />}
 
       {mode === 'camera' && (
         <div className="relative mx-auto flex w-full max-w-[420px] flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl bg-navy-950 px-6 py-10 text-center text-white ring-1 ring-line">
@@ -78,7 +78,7 @@ export function QrScanner({ onResult, onProcess, busy = false, className, hint, 
 
       {error && <Callout tone="amber" icon={ShieldAlert} title="Not read">{error}</Callout>}
 
-      <LensScanner open={open} title={title || 'Scan QR codes'} intent={intent}
+      <LensScanner open={open} privacy={privacy} single={single} assessmentId={assessmentId} locked={locked} bar={bar} title={title || 'Scan QR codes'} intent={intent}
         onClose={() => { setOpen(false); onCancel?.() }}
         onSelect={(payload) => {
           // Attendance: the scanner stays open, shows the outcome and closes itself after a success.

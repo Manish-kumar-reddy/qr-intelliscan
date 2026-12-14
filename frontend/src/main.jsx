@@ -9,5 +9,7 @@ import './index.css'
 
 installGlobalErrorHandlers()
 wakeServer()
+// Temporary test panel for phones. Left out of every build without VITE_DIAGNOSTICS=true.
+if (import.meta.env.VITE_DIAGNOSTICS === 'true') import('./lib/diagnostics')
 
 createRoot(document.getElementById('root')).render(<StrictMode><ErrorBoundary fullPage><App /><WakeNotice /></ErrorBoundary></StrictMode>)

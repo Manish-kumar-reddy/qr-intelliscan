@@ -53,11 +53,12 @@ async function handle(res, rid) {
   if (res.status === 403 && data.reason === 'password_change_required') {
     window.dispatchEvent(new CustomEvent('qris:password-change'))
   }
+  if (res.status === 423 && data.reason === 'assessment_locked') window.dispatchEvent(new CustomEvent('qris:assessment-locked'))
   if (res.status === 401 && tokenStore.get()) {
     tokenStore.clear()
     window.dispatchEvent(new CustomEvent('qris:unauthorized'))
   }
-  if (res.status >= 400 && res.status !== 401) noteApiError({ path: new URL(res.url, window.location.href).pathname, status: res.status, request_id: requestId, message })
+  if (res.status >= 400 && res.status !== 401 && res.status !== 423) noteApiError({ path: new URL(res.url, window.location.href).pathname, status: res.status, request_id: requestId, message })
   throw new ApiError(message, res.status, data, requestId)
 }
 

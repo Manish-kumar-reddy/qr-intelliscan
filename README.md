@@ -98,7 +98,7 @@ qr-intelliscan/
 │   │   ├── migrate_legacy.py   # one-time import from the original prototype DB
 │   │   ├── seed.py             # development demo data
 │   │   └── manage.py           # CLI: create-admin, reset-password, list-users
-│   └── tests/                  # pytest suite (467 tests, SQLite and PostgreSQL)
+│   └── tests/                  # pytest suite (518 tests, SQLite and PostgreSQL)
 └── frontend/
     ├── vite.config.js          # /api and /uploads proxy, optional HTTPS
     └── src/
@@ -137,6 +137,8 @@ qr-intelliscan/
 | Mark own attendance (QR + GPS) | | ✔ | | |
 | Attendance reports and CSV export | ✔ | | | |
 | Create / publish assessments, live analytics | ✔ | | ✔ | |
+| Groups & Batches (trainers: their own groups) | ✔ | | ✔ | |
+| Live cameras of a proctored mobile exam (own assessments) | ✔ | | ✔ | |
 | Monitor, warn, end attempts, disqualify / restore, reports (own assessments) | ✔ | | ✔ | |
 | Answer assessments by scanning or in a mobile exam (when assigned) | | ✔ | | ✔ |
 | View rooms, availability and the booking schedule | ✔ | ✔ | ✔ | ✔ |
@@ -157,7 +159,7 @@ administrator (Settings → Users).
 ## 3. Modules and how to try them
 
 > **Secure mobile assessments, questions from a PDF and live monitoring** have their own guide:
-> [docs/MOBILE_EXAM_GUIDE.md](docs/MOBILE_EXAM_GUIDE.md) (trainer and participant steps, what monitoring can and cannot show, device test list).
+> [docs/MOBILE_EXAM_GUIDE.md](docs/MOBILE_EXAM_GUIDE.md) (trainer and participant steps, groups, security levels, live cameras, what monitoring can and cannot show, device test list).
 
 1. **Employee QR identity:** sign in as admin, open Employees, and select a row.
    - Download the ID card as PNG or print it.
@@ -1043,7 +1045,8 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 ## 10. Tests
 
 ```sh
-cd backend && source .venv/bin/activate && pytest -q      # 467 tests
+cd backend && source .venv/bin/activate && pytest -q      # 518 tests
+cd frontend && node --test tests/*.test.mjs                  # rules of the face check (14 tests)
 cd frontend && npm run build                              # production build / compile check
 ```
 
@@ -1130,7 +1133,8 @@ The tests cover:
 
 - **Very long answers on small projectors:** a long question with four answers of about 170 characters each can still scroll the centre answer list on screens of 1366×768 or smaller. Keep answers short, or use a 1080p projector.
 - **Exam monitoring is a browser signal, not proof.** It shows that the exam page was hidden or left, never what was
-  opened, and it cannot see a second device. It has not been tested on physical phones yet. See
+  opened, and it cannot see a second device. On the Android phone tested, Circle to Search read the page without any
+  counted event. The privacy scanner therefore hides question and answer texts in QR Live; the mobile exam stays readable. See
   [docs/MOBILE_EXAM_GUIDE.md](docs/MOBILE_EXAM_GUIDE.md), sections 4 and 6.
 - **GPS can be spoofed.** Geofencing deters casual misuse but is not proof of presence. Flagged or low-accuracy readings are rejected or marked according to policy.
 - **Not yet tested on real hardware:**

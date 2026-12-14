@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router-dom'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Ban, CheckCircle2, OctagonAlert, Play, Circle, Clock3, EyeOff, Flag, Hourglass, Radio, ScanLine, TimerOff, Trophy, XCircle } from 'lucide-react'
 import { fmtDuration, useServerPoll, useCountdown } from '../lib/serverClock'
@@ -7,7 +7,9 @@ import { CountdownRing, TimerPill } from '../components/timer'
 import { cn, fmtDateTime, fmtTime, pct } from '../lib/utils'
 import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
 import { AssessmentState } from '../components/status'
-import { QrProctor } from '../components/proctor'
+import { LeaveDialog, QrProctor, useBackGuard } from '../components/proctor'
+import { useLive } from '../lib/live'
+import { useQrSession } from '../lib/qrSession'
 import { RequestRescanDialog, RescanStatus } from '../components/sessions'
 
 export default function InternAssessment() {
@@ -16,6 +18,13 @@ export default function InternAssessment() {
   // Live sessions poll faster so a newly started question appears within ~2 s; the countdown itself runs locally on the synced clock.
   const { data: a, error, reload } = useServerPoll(`/api/assessments/${id}/me`, { interval: 2000 })
   const [asking, setAsking] = useState(null)
+  const [leaving, setLeaving] = useState(false)
+  const { lock, refresh } = useLive()
+  const { follow } = useQrSession()
+  const locked = lock?.mode === 'qr' && lock.id === Number(id)
+  const monitored = !!a && a.mode !== 'mobile' && a.settings.monitored && a.state === 'active' && a.attempt?.status === 'in_progress'
+  useEffect(() => { if (monitored) follow(id) }, [monitored, follow, id])
+  useBackGuard(locked)
   if (error) return <ErrorState error={error} onRetry={reload} />
   if (!a) return <Skeleton className="h-80" />
   const mobile = a.mode === 'mobile'
@@ -26,9 +35,10 @@ export default function InternAssessment() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title={a.title} description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={a.state} />{a.session_label && <Badge tone="violet">{a.session_label}</Badge>}{a.ends_at ? `${a.state === 'ended' ? 'Ended' : 'Closes'} ${fmtDateTime(a.ends_at)}` : ''}</span>}
-        actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>{a.state === 'active' && !ended && (mobile ? <Button icon={Play} onClick={() => navigate(`/assessments/${id}/exam`)}>{att ? 'Continue exam' : 'Open exam'}</Button> : <Button icon={ScanLine} onClick={() => navigate(`/scan?assessment=${id}`)}>Scan answer</Button>)}</>} />
+        actions={<>{locked ? <Button variant="ghost" onClick={() => setLeaving(true)} data-testid="leave-assessment">Emergency exit</Button> : <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate('/assessments')}>Back</Button>}{a.state === 'active' && !ended && (mobile ? <Button icon={Play} onClick={() => navigate(`/assessments/${id}/exam`)}>{att ? 'Continue exam' : 'Open exam'}</Button> : <Button icon={ScanLine} onClick={() => navigate(`/scan?assessment=${id}`)}>Scan answer</Button>)}</>} />
 
-      {!mobile && a.settings.monitored && a.state === 'active' && !ended && <QrProctor aid={id} compact />}
+      {!mobile && a.settings.monitored && a.state === 'active' && !ended && <QrProctor compact />}
+      <LeaveDialog open={leaving} onClose={() => setLeaving(false)} aid={id} mode="qr" started={!!att} onLeft={() => { refresh(); reload() }} />
       {a.disqualified && <Callout tone="red" icon={Ban} className="mb-4" title="Result disqualified">{a.disqualified.reason} Speak to your trainer if you think this is a mistake.</Callout>}
       {att?.status === 'terminated' && <Callout tone="red" icon={OctagonAlert} className="mb-4" title="Your attempt was ended">{att.end_note || att.end_label}. Your saved answers were kept.</Callout>}
       {mobile && att?.status === 'submitted' && <Callout tone="green" icon={Flag} className="mb-4" title="Exam submitted">{att.end_label}, {fmtDateTime(att.finished_at)}. You answered {a.answered} of {a.total} questions.</Callout>}
@@ -62,8 +72,8 @@ export default function InternAssessment() {
             <p className="text-xs font-medium uppercase tracking-wider text-faint">Your submitted answers</p>
             {a.questions.filter((q) => q.answered).map((q) => (
               <div key={q.id} className="flex flex-wrap items-center gap-2 text-[13px]">
-                <span className="font-medium">Q{q.number}</span><Badge tone="brand">{q.your_answer.letter} · {q.your_answer.text}</Badge>
-                <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}`)} />
+                <span className="font-medium">Q{q.number}</span><Badge tone="brand">{q.your_answer.letter}{q.your_answer.text ? ` · ${q.your_answer.text}` : ''}</Badge>
+                <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}&rescan=1`)} />
               </div>
             ))}
           </CardBody>
@@ -81,13 +91,13 @@ export default function InternAssessment() {
                 <Icon className={cn('mt-0.5 size-5 shrink-0', { none: 'text-faint', done: 'text-brand-600', right: 'text-emerald-500', wrong: 'text-rose-500' }[state])} />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-xs text-faint">Question {q.number}{q.phase && q.phase !== 'running' && !q.answered && !q.status && <span>· {q.phase === 'ended' ? 'closed' : 'not started'}</span>}</p>
-                  <p className="font-medium">{q.text}</p>
+                  <p className="font-medium">{q.text || <span className="text-muted">Shown on the big screen</span>}</p>
                   <div className="mt-2 flex flex-wrap gap-2 text-[13px]">
                     {q.status === 'timed_out' && <Badge tone="amber"><TimerOff className="size-3.5" />Timed out</Badge>}
-                    {q.your_answer ? <Badge tone={released ? (q.is_correct ? 'green' : 'red') : 'brand'}>Your answer: {q.your_answer.letter} · {q.your_answer.text}</Badge> : q.status !== 'timed_out' && <Badge>Not answered</Badge>}
+                    {q.your_answer ? <Badge tone={released ? (q.is_correct ? 'green' : 'red') : 'brand'}>Your answer: {q.your_answer.letter}{q.your_answer.text ? ` · ${q.your_answer.text}` : ''}</Badge> : q.status !== 'timed_out' && <Badge>Not answered</Badge>}
                     {released && q.correct_answer && !q.is_correct && <Badge tone="green">Correct: {q.correct_answer.letter} · {q.correct_answer.text}</Badge>}
                     {q.your_answer && <span className="text-xs text-faint">at {fmtTime(q.your_answer.submitted_at)}</span>}
-                    <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}`)} />
+                    <RescanControls q={q} onAsk={setAsking} onScan={() => navigate(`/scan?assessment=${id}&rescan=1`)} />
                   </div>
                   {released && q.explanation && <p className="mt-2 rounded-lg bg-subtle px-3 py-2 text-[13px] text-muted">{q.explanation}</p>}
                 </div>
@@ -130,7 +140,7 @@ function LiveCard({ live, scheduled, onScan, onExpire }) {
               <CountdownRing totalMs={cur.duration_s * 1000} remainingMs={remaining} phase={phase} size={150} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center justify-center gap-2 text-xs font-medium uppercase tracking-wider text-brand-600 sm:justify-start dark:text-brand-400"><Radio className="size-3.5" />Live · question {cur.number}</p>
-                <p className="mt-1 text-[17px] font-semibold leading-snug">{cur.text}</p>
+                <p className="mt-1 text-[17px] font-semibold leading-snug">{cur.text || 'Read the question on the big screen'}</p>
                 {cur.answered ? <p className="mt-3 flex items-center justify-center gap-1.5 text-[13.5px] font-medium text-emerald-600 sm:justify-start"><CheckCircle2 className="size-4" />Submitted — {live.next ? (live.auto ? `question ${live.next.number} opens automatically at 00:00.` : 'wait for the next question.') : 'that was the last question.'}</p>
                   : phase === 'running' ? <Button className="mt-3" size="lg" icon={ScanLine} onClick={onScan}>Scan your answer</Button>
                   : <p className="mt-3 text-[13.5px] font-medium text-rose-600 dark:text-rose-400">Time’s up — answers for this question are closed.</p>}

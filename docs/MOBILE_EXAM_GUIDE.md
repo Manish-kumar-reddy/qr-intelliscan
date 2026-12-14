@@ -1,28 +1,46 @@
 # Secure mobile assessments and live monitoring
 
 How to create, run, monitor and review assessments in the two modes, and what the monitoring can and cannot show.
+Version 2.4.0 adds security levels, the assessment lock, the black screen, groups and optional live cameras.
 
 ## 1. The two modes
 
 | | QR live assessment | Secure mobile assessment |
 |---|---|---|
 | Where the questions are | On the projector | On each person's phone |
-| How people answer | Scan the QR code beside the answer, then confirm | Tap an option |
+| How people answer | Scan the question's one QR code, choose a letter, confirm (or scan the code beside the answer, see "QR format") | Tap an option |
 | Who can take part | Employees and interns you assign | Employees and interns you assign |
 | Changing an answer | Never: the first confirmed answer is final | Until submission, unless you turn off going back |
-| Default monitoring for new assessments | Review later (recorded only) | Hybrid, limit 3 |
+| Default for new assessments | Advanced level, hybrid, limit 3, black screen on | The same |
+| What the phone shows | Privacy scanner (default): only marks and the letters A, B, C… | Questions and answers |
+| Full screen | Required from Advanced up | Required from Advanced up |
+| Live camera of participants | Not available (the rear camera scans) | Optional |
 
-Assessments created before this release keep working exactly as before: no monitoring and no automatic opening.
+Assessments created earlier keep their own settings. Nothing is switched on for them afterwards.
 
 ## 2. For the trainer
 
 ### Create
 1. **Assessments → New assessment**, then choose the mode at the top.
-2. Choose the **participants**: interns, employees, both, departments, classes, programmes, or individual people.
-3. Set the exam options (duration, pass mark, marks, negative marks, shuffling, going back, full screen, phones only,
-   when the score is shown) and the monitoring options.
+2. Choose the **participants** in any combination: all employees, all interns, groups, departments, classes, programmes,
+   single people, and people to leave out. The box below shows the final number without duplicates. It also names people
+   who are already assigned to another assessment that is open.
+3. Set the exam options (duration, pass mark, marks, negative marks, shuffling, going back, phones only,
+   when the score is shown) and the monitoring options. At Basic level, full screen is a switch.
 4. Add questions by hand, with AI, or from a PDF.
-5. **Publish.** Without a start time it starts at once, and you go to the live dashboard.
+5. **Publish.** The confirmation repeats the final number. The list is fixed at this moment: changing a group later does
+   not change a published assessment. Without a start time it starts at once, and you go to the live dashboard.
+
+### Groups & Batches
+Open **Groups & Batches** in the menu (administrators and trainers).
+
+- A group has a name, description, trainer, members and the state active, inactive or archived. One person can be in
+  several groups, and employees and interns can be mixed.
+- Add people by searching and ticking them, with **Import list** (CSV or Excel with an ID, username or e-mail column;
+  you see the result before anything is saved), or with **Add to group** on the Employees and Interns pages.
+- The import only finds existing accounts. It creates nobody and sends no e-mail.
+- Trainers see and manage the groups assigned to them. Administrators manage all groups.
+- Archived and inactive groups cannot be chosen for new assessments. Earlier assessments keep their participants.
 
 ### Questions from a PDF (panel "C · PDF")
 
@@ -44,6 +62,92 @@ Assessments created before this release keep working exactly as before: no monit
   imported without it: scanned pages are then skipped and you mark missing answers yourself. Do not upload
   confidential documents. The app does not store the PDF.
 
+### Security level
+
+| Level | What it adds |
+|---|---|
+| **Basic** | Records page switches and possible overlays. People can still use the rest of the website |
+| **Advanced** (default) | Assigned people stay in the assessment. Other pages of the website are closed to them, on the server too, until they finish, leave or the assessment ends |
+| **Live AI proctoring** (mobile only) | Advanced, with the live front camera and a face check on the phone |
+
+The level is separate from the setting below, which decides what happens after an event.
+
+**Black screen** (on by default, can be switched off): questions, answers and the scanner picture turn black as soon as the
+browser reports that the page was hidden, lost focus, became much smaller or left full screen. They come back on return.
+
+**QR format for QR Live** (your choice for each assessment):
+
+| | Single QR per question (default for new assessments) | Multiple QR per question |
+|---|---|---|
+| Big screen | Question, all options and one large code | Question and one code beside each option |
+| Phone | Scan once, then choose a letter and confirm | Scan the code of the answer, then confirm |
+| Scanner | Always the privacy scanner | Privacy or normal scanner |
+| Photo of the code | Useless after 60 to 90 seconds | Works while the question is open |
+| Printed question sheet | Not possible, because the codes change | Possible |
+
+How an assessment with a single code runs:
+
+1. Start the question as before. The code appears when the question starts and is gone when it ends.
+2. The scanner is already open on the phones. As soon as it reads the code, it closes and shows only the letters
+   (2 to 10). No question or answer text is on the phone; the people read it on the big screen.
+3. The person chooses a letter. It can be changed until **Confirm answer**. Nothing is sent before that.
+4. The first confirmed answer is final. The phone waits and opens the scanner by itself for the next question.
+
+- The code on the big screen changes every 30 seconds and stays valid for 60 to 90 seconds. Whoever has scanned in time can
+  take the rest of the question's time to answer (30 minutes for a question without a timer).
+- Codes of an earlier question, expired codes and codes of other assessments are refused, and the phone says why. The server
+  checks person, assessment, running question, time and earlier answers at the scan and again at the confirmation.
+- **A code still proves only that somebody saw the screen a moment ago.** A picture sent to someone at once can be used
+  for that short time, but only by a person who is assigned and signed in.
+- An approved rescan opens the scanner for that question again. The big screen must show its code: use the **question sheet**
+  if the question is no longer on.
+- Drafts and assessments created before this change keep multiple codes.
+
+**Scanner for QR Live** (your choice with multiple codes; a single code always uses the privacy scanner):
+
+| | Privacy scanner (default for new assessments) | Normal scanner |
+|---|---|---|
+| Camera picture | Never shown, also not while it starts or restarts | Shown |
+| What the person sees | Black page, green marks where codes are, buttons with the letters | Picture of the big screen with buttons |
+| Question and answer texts on the phone | None, also not on the confirmation. The server does not send them while the assessment runs | Shown before confirming |
+| Circle to Search, Lens, screenshot | Can only read marks and letters | Can read the question and answers from the picture |
+
+- The privacy scanner **hides the content. It does not detect or block Circle to Search.**
+- Only answer codes of this assessment that are in view now, and that the server has checked, get a button. A mark
+  disappears about half a second after its code leaves the view.
+- Nothing is sent by pointing the phone, however many codes are in view. The person taps a letter and then confirms.
+- Hints say what to do: move closer, hold still, more light, or which question number is in view. Zoom, light and the
+  automatic camera restart work as before. Camera pictures stay on the phone and are not stored.
+- The big screen is unchanged. Drafts and assessments created before this change keep the normal scanner until you choose.
+
+**Full screen (required from Advanced up, both modes).** The person taps **Start in full screen**. If they leave full
+screen, the page turns black at once, one page switch is counted, and nothing can be answered until they tap **Resume Full
+Screen**. Leaving the page and losing full screen together is one switch, not two. Finishing, an ending by you and the
+emergency exit leave full screen automatically and are not counted.
+
+- Websites can use full screen only after a tap. A reload ends it, so the person taps again; that is not counted.
+- **iPhones** and some other browsers offer no full screen to websites. Those people are let in, and their history shows a
+  note. All other monitoring applies to them.
+
+**Camera-only mode (QR Live, from Advanced up).** As soon as you start the assessment, assigned participants see only the
+camera scanner, the answer confirmation and **Emergency exit**. The menu, Back, Home, Dashboard and Sign out are gone.
+
+- It already applies before they touch anything: until they finish or leave, the server answers only for this
+  assessment. The list, other assessments, earlier results and all other pages are refused.
+- Refreshing, typing another address, reopening the browser or a slow connection leads back to the scanner, without
+  showing the menu in between. After each confirmed answer the scanner returns by itself.
+- The camera stays on while the scanner is visible. When another app took it, or the phone paused it, it starts again
+  by itself; there is also a **Try again** button.
+- The warning appears above the camera, and you are alerted. With "Hybrid" or "Automatic" and a limit of 3, the third
+  counted switch ends that person's assessment.
+- After the last answer, an ending by you or the limit, or an emergency exit, the camera stops and the menu returns.
+
+The phone's own Home, Back and recent-apps buttons stay usable: a website cannot switch them off. Using them is recorded.
+
+**Leaving in an emergency:** participants press **Emergency exit** in the scanner, or **Leave** in a mobile exam, tick a confirmation and can give a reason. A mobile exam is
+submitted. In a QR assessment the confirmed answers stay, and you can press **Let them continue** in their details.
+You see who left and when, and it is in the audit log.
+
 ### What happens when someone leaves the page
 
 | Setting | The person | You |
@@ -56,6 +160,23 @@ Assessments created before this release keep working exactly as before: no monit
 
 With a limit of 3: switch 1 gives a warning, switch 2 a final warning, and switch 3 submits the saved answers and
 locks the exam. The limit can be 1 to 50, or "Monitoring only".
+
+Other events have **their own counters** and never add to the page switches: possible overlay (lost focus or a much
+smaller page), several faces, no face, camera covered, camera stopped, blocked page, connection. With "Also count loss of
+focus" a lost focus also counts as a switch.
+
+### Live camera (Live AI proctoring)
+- The person reads what is filmed, agrees, and checks the picture before **Start exam** works. Without agreement the
+  server refuses the start. Press **Allow without a camera** in a person's details if they cannot or do not want to be
+  filmed.
+- The dashboard shows a card per person: picture, progress, time left, camera and face state, counters and warnings. Pin
+  the people you want to keep connected, enlarge one, filter by event or switch to the list.
+- The phone counts faces about once a second. Defaults: several faces for 4 s, no face for 10 s, camera off for 10 s. The
+  same situation is one event, however long it lasts.
+- **The check can be wrong**: poor light, a portrait on the wall, a covered or turned face, or a person far away.
+  Look at the picture before you decide. Face events never end an exam and never disqualify. Only a camera that really
+  stopped many times can end an exam, and only if you switch that on.
+- Mark an event as **reviewed** or **false alarm**. The record and the counts stay; your opinion goes into the report.
 
 ### During the assessment
 **Monitor live** shows everyone with their progress, switches, time outside, warnings and latest event. It updates
@@ -71,8 +192,8 @@ by itself.
 ### Afterwards
 - Open a person to **approve**, **flag** or **disqualify** (reason required). A disqualified result is left out of
   rankings, averages and pass/fail. Marks and answers are kept, and **Restore result** reverses it.
-- Download the **PDF, Excel or CSV report**. It shows original and official marks side by side and the violation
-  timeline. Each person also has their own PDF.
+- Download the **PDF, Excel or CSV report**. It shows original and official marks side by side, the security level, every
+  counter, and the timeline with type, time, duration and review. It never contains camera pictures. Each person also has their own PDF.
 - **Release results** when you are ready. Correct answers are never sent to participants before that.
 
 ## 3. For participants
@@ -83,9 +204,55 @@ by itself.
    you are back online.
 4. Refreshing, signing in again or using another phone continues the **same** attempt with the same clock. Only one
    tab or phone can be used at a time.
-5. Press **Submit**. If the time ends first, your saved answers are submitted for you.
+5. The questions turn black when you leave the page and come back when you return. The Back button keeps you in the
+   assessment. If you must stop, press **Leave** (**Emergency exit** in the QR scanner).
+6. Press **Submit**. If the time ends first, your saved answers are submitted for you.
 
 ## 4. What the browser can and cannot do
+
+### What happened on the Android phones in 2.3.0, and why
+
+| Seen on a phone | Cause | 2.4.0 |
+|---|---|---|
+| No warnings at all in QR Live (app switch, home screen, Google Lens) | New QR assessments used "Review later", which never warns | They start with Advanced, hybrid, limit 3 |
+| Warnings not visible while scanning | The scanner was in full screen by itself and covered the message | The whole page goes to full screen, and the message is above the scanner |
+| Back returned to the dashboard, and monitoring stopped | Monitoring lived inside the scanner page only | It runs above all pages until the assessment ends, and the website is locked |
+| Floating window or split screen not noticed | A lost focus was stored without telling anybody, and the page size was not checked | Both are suspected overlays, with a warning, an alert and their own counter |
+| Circle to Search or a floating assistant not noticed | No event reaches a website on some phones | The focus is also asked for ten times a second. **On one tested phone this was still not enough**: see below |
+
+### Detectable or not
+
+| Action | Can the website notice it? |
+|---|---|
+| Another app, another tab, home screen, screen lock, screen-off | **Yes**, reliably: the page becomes hidden. Not which one it was |
+| Leaving full screen, reloading, opening another page of this website | **Yes** |
+| Split screen | **Usually**, from the much smaller page; suspected only |
+| Floating window or chat bubble (ChatGPT, Gemini and others) | **Only if it takes the focus away from the page.** Chrome reports lost focus when its Android window loses input focus, but a window that is open and not touched can stay unnoticed |
+| Circle to Search | **Not on the phone tested so far (Android, 2026-12-13):** it read the exam questions and the QR scanner picture, and no event was counted. No official source says that a website is told about it. Use the privacy scanner for QR Live; see section 7 for the mobile exam |
+| Gemini overlay | **Not certain.** If it takes the focus, the page turns black and an event is recorded. Test your phone models |
+| Screenshot | **No.** Websites are not told about it and cannot prevent it |
+| Google Lens or another camera app | **Yes as an app switch** when it opens over the browser. **No** when it runs on a second phone |
+| A second device, notes, another person outside the picture | **No** |
+
+**Consequence for the secure mobile exam:** its questions must be readable on the phone, so a website cannot keep them from
+Circle to Search. The choices are QR Live with the privacy scanner, or an Android app (section 7).
+
+**The black screen hides content after the event, not before.** Circle to Search takes its picture when it opens, so a
+question may already be in that picture. The same applies to the first moment of any overlay. The measured delay in desktop
+Chrome between the event and the black page was under 1 ms; the time Android needs to send the event is not included and
+must be judged on real phones. Touching the screen with three fingers (a screenshot gesture on many phones) also
+hides the page, but a screenshot with the buttons cannot be noticed.
+
+Sources: [W3C Page Visibility](https://www.w3.org/TR/page-visibility-2/),
+[MDN Page Visibility API](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API),
+[Chromium: page focus follows the Android window focus](https://codereview.chromium.org/2779033004),
+[report of an iPad overlay without any event](https://developer.apple.com/forums/thread/824481).
+
+### Not treated as an incident
+The on-screen keyboard, zooming, turning the phone, the browser's own permission question, a lost focus shorter than
+0.7 s, and a reload of up to 5 s. Two absences less than 1.5 s apart are one incident.
+
+### Other limits
 
 - **A page switch means only that the exam page was hidden or left.** A browser cannot tell another tab from another
   app, a phone call or a locked screen, and never learns what was opened. An event is not proof of cheating.
@@ -94,7 +261,9 @@ by itself.
 - **Keeping the screen on** stops automatic dimming only. Anyone can still lock the phone with its button. It needs
   HTTPS and a recent browser (Safari 16.4 or later, Chrome, Edge); battery saver can refuse it. The page shows the state.
 - **The camera needs permission.** The first time, the browser asks, and the person must allow it.
-- **Full screen** is not available to web pages on iPhones. Those phones are not blocked by the setting.
+- **The Back button** is caught by the page. Home, recent apps and the power button belong to the phone and cannot be
+  blocked by a website. Someone can always close the browser; on return they are taken back to the assessment.
+- **Full screen** does not switch off the phone's gestures. People can always leave it; that is noticed and counted.
 - **"Phones and tablets only"**, copy blocking and all monitoring run in the participant's browser or rely on what it
   reports. A skilled person can get around them. Time limits, answers, marks, the switch limit and locks are enforced
   on the server.
@@ -116,8 +285,16 @@ by itself.
 | PDF reading, OCR, parsing and generation | `backend/app/services/pdf_questions.py` |
 | Reports | `backend/app/services/assessment_reports.py`, fonts in `pdf_fonts.py` (Noto Sans, SIL Open Font License) |
 | WebSocket hub | `backend/app/services/realtime.py` |
-| Automatic opening | `frontend/src/lib/live.jsx` |
-| Switch detection and heartbeat | `frontend/src/lib/proctor.js` |
+| Automatic opening and the assessment lock | `frontend/src/lib/live.jsx`, `backend/app/security.py` (answer 423) |
+| Switch, overlay and split-screen detection, heartbeat | `frontend/src/lib/proctor.js` |
+| Black screen, full-screen start and resume page | `frontend/src/lib/blackout.js`, `frontend/src/lib/proctor.js` |
+| Single QR: codes, big screen, phone | `backend/app/services/question_codes.py`, `frontend/src/components/SingleQrStage.jsx`, `frontend/src/components/SingleAnswer.jsx`, `frontend/src/lib/singleQr.js` |
+| Scanner, privacy scanner | `frontend/src/components/LensScanner.jsx`, `frontend/src/lib/scanGuide.js`; `POST /api/assessments/scan/identify` |
+| Temporary event panel for phone tests | `frontend/src/lib/diagnostics.js` |
+| Monitoring of QR assessments above the pages | `frontend/src/lib/qrSession.jsx` |
+| Groups, participants | `backend/app/routers/groups.py`, `backend/app/services/audience.py`, `frontend/src/pages/Groups.jsx`, `frontend/src/components/Audience.jsx` |
+| Camera, face check, rules for events | `frontend/src/lib/camera.js`, `faceDetect.js`, `faceRules.js` |
+| Live video | `frontend/src/lib/rtc.js`, `frontend/src/components/CameraGrid.jsx` |
 | Keeping the screen on | `frontend/src/lib/wakeLock.js` |
 | Exam, dashboard | `frontend/src/pages/Exam.jsx`, `frontend/src/pages/Monitor.jsx` |
 
@@ -130,11 +307,53 @@ by itself.
   The server must run as a single process, as it does now.
 - **Data:** tables `assessment_attempts`, `attempt_answers`, `proctor_events` and `proctor_actions`; new columns
   `assessments.mode`, `exam_settings`, `announced_at` and `questions.answer_check`. The upgrade runs at start-up and
-  changes no existing row.
+  changes no existing row. 2.4.0 adds `participant_groups`, `group_members` and `assessment_participants`, plus columns for the
+  frozen participant list, counters, camera state, event details and review.
 - **Retention:** switch events and network details are deleted after `PROCTOR_RETENTION_DAYS` (180; at least 7; 0 keeps them).
   Attempts, answers and results stay.
 
-## 6. Manual test on real devices (not yet performed)
+## 6. Live camera: technology, privacy and capacity
+
+- **Path of the picture:** directly and encrypted from the phone to the trainer's browser (WebRTC). The server only passes
+  the connection data and checks each time that the trainer may watch that assessment and that the person is
+  being filmed. It never receives the video.
+- **Fallback:** if no direct connection works within 12 s, the phone sends a small still picture every 3 s through the
+  server. It is passed on in memory and not saved. The card says "Picture every 3 s".
+- **Never:** microphone, recording, stored pictures, face recognition, or sending pictures to Gemini or another AI service.
+  Face counting runs on the phone with a small model (MediaPipe BlazeFace) that is part of this website.
+- **STUN:** free public servers tell each side its own address (`WEBRTC_STUN_URLS`). **TURN** relays video when a network
+  blocks direct connections, which is common on mobile data and in company networks. None is configured, because a reliable one costs
+  money or needs your own server. The still pictures cover that case. `WEBRTC_TURN_URLS` and `WEBRTC_TURN_SECRET` are ready.
+- **How many:** each phone sends its picture once per viewer (at most 3 viewers). A trainer's browser shows at most 9 cameras
+  at a time, at about 150 kbit/s each, so roughly 1.4 Mbit/s; one enlarged picture uses up to 600 kbit/s. These are the
+  limits set in the program. **Only single phones were tested, in a browser simulation.** Try it with your own class and network first.
+- **This setup is not meant for watching 100 cameras at once.** All 100 people can write and be monitored by events and face
+  counters, while cameras are shown for the cards on the screen.
+
+**If you need more**, the usual way is a media server (SFU) such as mediasoup, Janus or LiveKit (open source): every phone
+sends one stream to the server, which passes the needed quality to each trainer. It needs an always-on server with a public
+address and enough bandwidth (100 phones at 150 kbit/s are about 15 Mbit/s in), which the free hosting does not
+offer. Login, rights, events and the grid would stay as they are; only `rtc.js` and the connection messages change.
+
+## 7. When a website is not enough (not built, for your decision)
+
+| Option | What it can do in addition | What it needs |
+|---|---|---|
+| **Android app** showing the same website | `FLAG_SECURE` blocks screenshots and screen recording of the app's window; `setHideOverlayWindows` (Android 12 and later) hides other apps' floating windows; the app learns when it loses the window focus or enters split screen | A new app, signing, distribution and updates. A one-time fee for the Play Store, or installing the file by hand |
+| **Managed phones in kiosk mode** (device owner, lock task mode) | Only the exam app can be used: no Home, no other apps, no notifications | Phones that belong to the organisation and a device management tool. Private phones cannot be forced |
+| **iPhone** | Guided Access set by hand on the phone, or Apple's assessment mode in an app that Apple has approved | Supervised devices or an approved app |
+| **Laptop room with Safe Exam Browser** (open source) | Locks the computer during the exam | Computers with the program installed |
+
+A separate **test app** exists outside this project (`qr-intelliscan-android-prototype`). It shows a sample page, not this
+website. In an Android 16 emulator, screenshots, screen recordings and the recent-apps preview of its window were black in
+Prevention Mode. Circle to Search is not available in the emulator and is still to be tested on a phone.
+
+Whether `FLAG_SECURE` also stops Circle to Search on a certain phone must be tested on that phone. A second phone
+photographing the screen defeats every option. References:
+[FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities),
+[lock task mode](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode).
+
+## 8. Manual test on real devices (not yet performed)
 
 Use one computer for the trainer and at least two phones (one Android with Chrome, one iPhone with Safari), over
 HTTPS. Use demo accounts, not real staff.
@@ -161,3 +380,73 @@ HTTPS. Use demo accounts, not real staff.
 
 **iPhone: also check** that reloading the page (step 5) is not counted. Safari may order its page events differently
 from Chrome. If it is counted, use "Manual" or "Review later" for classes with iPhones and report it.
+
+### Additional checks for 2.4.0 (not yet performed on real phones)
+
+Test with **Android Chrome, Samsung Internet and iPhone Safari**. Fill in the result for every phone model, because the
+answer can differ. For each row note: black screen yes/no, event on the dashboard yes/no, warning yes/no.
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 16 | QR Live: press Home, open another app, return | Black, 1 switch, warning, trainer alerted | |
+| 17 | QR Live: open Google Lens or the camera app, return | The same | |
+| 18 | QR Live: press Back several times; open the dashboard address | Stays in or returns to the scanner; the menu never appears | |
+| 19 | Secure exam: press Back, reload, lock and unlock | Stays in the exam; answers, clock and counts kept | |
+| 20 | **Circle to Search** (hold the Home button or the bar) | Unknown: note what happens. A question may be visible in the search | |
+| 21 | **Gemini or ChatGPT as a floating window or bubble**, then type into it | Unknown: expected only when the window takes the focus | |
+| 22 | The same window open but not touched for 20 s | Probably nothing: note it | |
+| 23 | Split screen with another app | Black with "Continue at this size", 1 possible overlay | |
+| 24 | Screenshot with the buttons; with three fingers | Buttons: nothing is recorded. Three fingers: briefly black | |
+| 25 | Pull down the notification shade for 2 s | Note it: some phones report a lost focus | |
+| 26 | Open the keyboard in "Leave → Reason"; turn the phone | No event | |
+| 27 | Incoming call: reject it; answer it | Note how each is recorded | |
+| 28 | Do not touch the phone longer than the screen timeout | Screen stays on if the badge says so | |
+| 29 | Change from Wi-Fi to mobile data during the exam | "Offline", then everything is saved; no switch | |
+| 30 | Press Emergency exit (QR) or Leave (exam) and confirm | Website open again, camera light off, trainer sees it | |
+| 31 | Live AI proctoring: refuse the camera, then allow it in the site settings | Clear help text; Start works afterwards | |
+| 32 | Second person looks into the picture for 6 s | Warning "Multiple faces detected", 1 event | |
+| 33 | Turn away for 15 s; cover the camera for 10 s | 1 event each; ends on return | |
+| 34 | Video call or another camera app during the exam | "Camera stopped"; comes back by itself | |
+| 35 | Trainer and phone in the same Wi-Fi, then phone on mobile data | Live video, or "Picture every 3 s" | |
+| 36 | Submit; end one person; end the assessment | Camera light goes off each time | |
+| 37 | Battery and heat after 30 minutes with the camera | Note the battery percentage used | |
+| 38 | QR Live: open the phone's camera app while scanning, close it, return | Camera picture comes back by itself, 1 switch | |
+| 39 | QR Live: close the browser completely and open the website again | Scanner opens without the menu; a new tap may be needed for full screen | |
+| 40 | QR Live: reach the limit of 3 | Assessment ends, camera light off, menu back, trainer alerted | |
+
+### Privacy scanner, full screen and event panel (not yet performed on real phones)
+
+**The event panel** is only in builds made with `VITE_DIAGNOSTICS=true npx vite build`. It shows a button **Events** at the bottom left
+and lists what the browser reports: visibility, focus, full screen, page size, camera and the black screen. It keeps the list
+on the phone, sends nothing and contains no question texts. **Build without this flag before any deployment.**
+
+1. Open an assessment, tap **Events**, then **Mark: Circle to Search**.
+2. Close the list, start Circle to Search, wait 5 seconds and go back.
+3. Open the list and press **Copy report**. Lines after the mark are what the browser noticed. No lines means it noticed
+   nothing, and then no website can react on this phone.
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 41 | QR Live, privacy scanner: Circle to Search | Only marks and letters can be read | |
+| 42 | The same with a screenshot and with the recent-apps view | Only marks and letters | |
+| 43 | Point at the big screen from the back row; use zoom and light | Letters appear; the hints help | |
+| 44 | Turn the phone away from the screen | Marks and letters disappear | |
+| 45 | Keep 4 codes in view for 10 s without tapping | Nothing is sent | |
+| 46 | Open the camera app, return | Black page without a camera picture, then marks again | |
+| 47 | Leave full screen with the back gesture, in both modes | Black, "Resume Full Screen", 1 switch | |
+| 48 | iPhone Safari, both modes | Let in without full screen; note in the person's history | |
+| 49 | Finish the assessment | Full screen ends by itself | |
+| 50 | Secure mobile exam: Circle to Search with the event panel | Unknown: note the report. Questions can be read | |
+
+### Single QR per question (not yet performed on real phones)
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 51 | Scan the question's code from the first and the last row | Letters appear by themselves; note the largest distance | |
+| 52 | The same with a dim projector, from the side and with lights on | Letters, or a hint that helps | |
+| 53 | Choose a letter, change it, confirm | One answer, then the waiting screen | |
+| 54 | Trainer starts the next question | Scanner opens by itself, without a touch | |
+| 55 | Photograph the code, scan the photo after 2 minutes | Refused as expired | |
+| 56 | Circle to Search while the letters are shown | Only letters can be read | |
+| 57 | Switch off the network, confirm, switch it on, confirm again | "Not sent yet", the letter stays, one answer | |
+| 58 | 10 or more phones scan at the same time | Everybody gets the letters; the response count is right | |

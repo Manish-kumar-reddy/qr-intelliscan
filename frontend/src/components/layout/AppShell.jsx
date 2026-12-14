@@ -5,7 +5,7 @@ import {
   CalendarClock,
   Bot, Building2, CalendarCheck, ChevronsLeft, ChevronsRight, ClipboardList, DoorOpen, FileBarChart, IdCard,
   GraduationCap, Headset, HeartPulse, LayoutDashboard, LifeBuoy, LogOut, Menu, Moon, QrCode, ScanLine, Settings, Sun, Trophy,
-  UserCheck, UserCog, Users, X, DoorClosed,
+  UserCheck, UserCog, Users, X, DoorClosed, Lock, Layers,
 } from 'lucide-react'
 import { useLive } from '../../lib/live'
 import { useAuth, useConfig, useTheme } from '../../lib/auth'
@@ -20,6 +20,7 @@ import { NotificationBell } from '../support'
 const HELP = { to: '/help', label: 'Help & Support', icon: LifeBuoy }
 const DESK = { to: '/support', label: 'Support Desk', icon: Headset }
 const HEALTH = { to: '/system', label: 'System Health', icon: HeartPulse }
+const GROUPS = { to: '/groups', label: 'Groups & Batches', icon: Layers }
 const ENTRY = { to: '/room-entry', label: 'Room Entry', icon: DoorClosed }
 
 export const NAV = {
@@ -32,6 +33,7 @@ export const NAV = {
     { to: '/attendance', label: 'Attendance', icon: CalendarCheck },
     { to: '/intern-attendance', label: 'Intern Attendance', icon: UserCheck },
     { to: '/assessments', label: 'Assessments', icon: ClipboardList },
+    GROUPS,
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
     ENTRY,
@@ -59,6 +61,7 @@ export const NAV = {
   trainer: [
     { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
     { to: '/assessments', label: 'Assessments', icon: ClipboardList },
+    GROUPS,
     { to: '/intern-attendance', label: 'Intern Attendance', icon: UserCheck },
     { to: '/rooms', label: 'Meeting Rooms', icon: DoorOpen },
     { to: '/bookings', label: 'My Bookings', icon: CalendarClock },
@@ -160,7 +163,29 @@ function RunningNow() {
   )
 }
 
+/** During an assessment with the navigation lock: the assessment and nothing else. */
+function LockedShell({ lock, inside }) {
+  const location = useLocation()
+  return (
+    <div className="min-h-dvh" data-testid="locked-shell">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur-md">
+        <BrandIcon className="size-8" />
+        <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{lock.title}</p>
+        <Badge tone="brand"><Lock className="size-3" />Assessment</Badge>
+      </header>
+      <main className="mx-auto w-full max-w-[1100px] px-4 py-6">
+        {inside && <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>}
+      </main>
+    </div>
+  )
+}
+
 export function AppShell() {
+  const { lock, inside } = useLive()
+  return lock ? <LockedShell lock={lock} inside={inside} /> : <FullShell />
+}
+
+function FullShell() {
   const { user } = useAuth()
   const config = useConfig()
   const { theme, toggle } = useTheme()

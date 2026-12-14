@@ -10,7 +10,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-APP_VERSION = "2.3.0"          # shown on the health dashboard and in diagnostic reports; bump on each release
+APP_VERSION = "2.4.0"          # shown on the health dashboard and in diagnostic reports; bump on each release
 
 
 # Verified against the model list of a free-tier key (Dec 2026): Flash-Lite models answer in 1-3 s while the full
@@ -117,6 +117,12 @@ class Settings(BaseSettings):
     # Detailed monitoring events (page switches with times) are deleted this many days after an assessment ended.
     # Counts, warnings, terminations and decisions stay with the result. 0 = keep.
     proctor_retention_days: int = Field(180, alias="PROCTOR_RETENTION_DAYS")
+    # Live camera (WebRTC). STUN only tells a browser its public address; the video goes directly between the phone and
+    # the trainer. A TURN relay (your own coturn, for example) is optional: without one, networks that block direct
+    # connections get a small still picture every few seconds over the existing WebSocket instead of video.
+    webrtc_stun_urls: str = Field("stun:stun.cloudflare.com:3478,stun:stun.l.google.com:19302", alias="WEBRTC_STUN_URLS")
+    webrtc_turn_urls: str = Field("", alias="WEBRTC_TURN_URLS")
+    webrtc_turn_secret: str = Field("", alias="WEBRTC_TURN_SECRET")   # coturn static-auth-secret (short-lived logins)
     health_interval_s: int = Field(60, alias="HEALTH_CHECK_INTERVAL")
     # Optional address of the web frontend for the health check (defaults to PUBLIC_APP_URL).
     frontend_health_url: str = Field("", alias="FRONTEND_HEALTH_URL")

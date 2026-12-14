@@ -19,6 +19,7 @@ import { QrImage } from '../components/Qr'
 import { axisProps, Legend, useChartTheme } from '../components/charts'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { AdjustTime, CountdownRing } from '../components/timer'
+import { SingleQrStage } from '../components/SingleQrStage'
 import { AnswerLayoutSwitch, QrArena, useAnswerLayout } from '../components/QrArena'
 import { BrandLogo, PrintBrand } from '../components/Brand'
 import { ReportButtons } from './Monitor'
@@ -180,10 +181,14 @@ function Results({ r, questions }) {
 }
 
 function QuestionSheet({ a }) {
+  const single = a.mode !== 'mobile' && a.exam_settings?.qr_format === 'single'
+  const live = useServerPoll(single && a.status !== 'draft' ? `/api/assessments/${a.id}/live` : null, { interval: 10000 })
+  const code = (q) => live.data?.questions.find((x) => x.id === q.id)?.code
   return (
     <div className="space-y-4">
-      <Callout tone="brand" icon={ScanLine} className="no-print">Display or print this sheet. Interns sign in and scan the QR next to their chosen option. QR codes contain only a random token — never the correct answer.</Callout>
-      <div className="no-print flex justify-end"><Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print sheet</Button></div>
+      {single ? <Callout tone="brand" icon={ScanLine} className="no-print" data-testid="single-sheet">Each question has one QR code that changes every 30 seconds, so it cannot be printed. {a.status === 'draft' ? 'The codes appear here after publishing.' : 'Use these codes for an authorised rescan of an earlier question.'} For the class, use the live session or “Present QR”.</Callout>
+        : <Callout tone="brand" icon={ScanLine} className="no-print">Display or print this sheet. Interns sign in and scan the QR next to their chosen option. QR codes contain only a random token — never the correct answer.</Callout>}
+      {!single && <div className="no-print flex justify-end"><Button variant="secondary" icon={Printer} onClick={() => window.print()}>Print sheet</Button></div>}
       <PrintBrand title={a.title} />
       {a.questions.map((q, i) => (
         <Card key={q.id} className="print-area break-inside-avoid">
@@ -191,10 +196,11 @@ function QuestionSheet({ a }) {
             <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-faint">Question {i + 1} of {a.questions.length}
               {a.delivery === 'live' && <span className="no-print inline-flex items-center gap-1 normal-case tracking-normal text-muted"><Timer className="size-3.5" />{fmtDuration(q.time_limit_s)} timer{q.phase !== 'pending' && ` · ${q.phase === 'running' ? 'running' : 'closed'}`}</span>}</p>
             <h3 className="mt-1 text-[17px] font-semibold">{q.text}</h3>
+            {single && code(q) && <QrImage src={code(q).image} size={132} alt={`Code of question ${i + 1}`} className="mt-3" />}
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {q.options.map((o) => (
                 <div key={o.id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-                  <QrImage src={o.qr_image} size={92} alt={`Option ${o.letter}`} />
+                  {o.qr_image && <QrImage src={o.qr_image} size={92} alt={`Option ${o.letter}`} />}
                   <div className="min-w-0"><span className="grid size-7 place-items-center rounded-lg bg-navy-900 text-sm font-semibold text-white dark:bg-brand-600">{o.letter}</span><p className="mt-1.5 text-[13.5px] font-medium">{o.text}</p></div>
                 </div>
               ))}
@@ -210,7 +216,8 @@ function QuestionSheet({ a }) {
 function PresentMode({ a, index, setIndex, live }) {
   const [layoutMode, setLayoutMode] = useAnswerLayout()
   const timed = ['timed', 'live'].includes(a.delivery)
-  const clock = useServerPoll(timed ? `/api/assessments/${a.id}/live` : null, { interval: 2000, enabled: timed })
+  const single = a.exam_settings?.qr_format === 'single'
+  const clock = useServerPoll(timed || single ? `/api/assessments/${a.id}/live` : null, { interval: 2000, enabled: timed || single })
   const running = clock.data?.questions.find((x) => x.phase === 'running')
   // Automatic timed assessments: the presentation follows the question that is open right now.
   useEffect(() => {
@@ -233,28 +240,29 @@ function PresentMode({ a, index, setIndex, live }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [index, a.questions.length, setIndex])
+  const Screen = single ? SingleQrStage : QrArena
   const responses = stats?.responses ?? t?.responses ?? 0
   return createPortal(<PresentFrame>{({ isFull, toggleFull }) => (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex flex-col bg-canvas">
       <div className="flex items-center justify-between border-b border-line px-5 py-2">
         <div className="flex min-w-0 items-center gap-3"><BrandLogo className="h-6 shrink-0" fallbackText={false} /><AssessmentState state={a.state} /><p className="truncate font-semibold">{a.title}</p></div>
         <div className="flex items-center gap-2">
-          <AnswerLayoutSwitch value={layoutMode} onChange={setLayoutMode} className="hidden sm:inline-flex" />
+          {!single && <AnswerLayoutSwitch value={layoutMode} onChange={setLayoutMode} className="hidden sm:inline-flex" />}
           <Button variant="ghost" size="sm" icon={isFull ? Minimize2 : Maximize2} onClick={toggleFull}>{isFull ? 'Exit full screen' : 'Projector mode'}</Button>
           <Button variant="ghost" size="icon" onClick={() => setIndex(null)} aria-label="Exit"><X className="size-5" /></Button>
         </div>
       </div>
       <div className="min-h-0 flex-1 p-3">
-        <QrArena key={q.id}
+        <Screen key={q.id}
+          {...(single ? { code: t?.code } : { layoutMode })}
           options={q.options}
           renderTimer={timed ? (size) => <CountdownRing totalMs={(t?.duration_s ?? q.time_limit_s) * 1000} remainingMs={remaining} phase={phase === 'open' ? 'pending' : phase} size={size} /> : null}
           eyebrow={`Question ${index + 1} / ${a.questions.length}`}
           question={q.text}
-          instructions={phase === 'pending' ? 'QR codes open when this question starts' : phase === 'ended' ? 'Time’s up — answers for this question are closed' : 'Sign in to QR IntelliScan and scan the QR beside your answer · first scan is final'}
+          instructions={phase === 'pending' ? (single ? 'The QR code appears when this question starts' : 'QR codes open when this question starts') : phase === 'ended' ? 'Time’s up — answers for this question are closed' : single ? 'Scan the code, then choose your letter on your phone' : 'Sign in to QR IntelliScan and scan the QR beside your answer · first scan is final'}
           footer={<p className="text-[13px] tabular text-muted">{responses} response{responses === 1 ? '' : 's'}</p>}
-          locked={phase === 'pending' ? 'Opens on start' : phase === 'ended' ? 'Closed' : null}
+          locked={phase === 'pending' ? 'Opens on start' : phase === 'ended' ? 'Closed' : single && a.state !== 'active' ? 'Not open' : null}
           responses={responses}
-          layoutMode={layoutMode}
         />
       </div>
       <div className="flex items-center justify-between border-t border-line px-5 py-2">

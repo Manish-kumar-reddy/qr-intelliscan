@@ -25,8 +25,8 @@ _GPS = [
     (re.compile(r"(?i)\b(lat(itude)?|lon(gitude)?|lng|accuracy)\b(\s*[:=]\s*|\s+)-?\d+(\.\d+)?"), r"\1\3[gps]"),
 ]
 _URL_SECRETS = re.compile(r"(?i)([?&](token|key|access_token|code|password|sig|signature)=)[^&\s#\"']+")
-# QR identity paths (/e/<token>, /s/<token>, /r/<token>, /a/<token>, /f/<token>) and API token routes
-_ID_PATHS = re.compile(r"(/(?:e|s|r|a|f)/|/(?:by-token|forms|employees|interns)/)([A-Za-z0-9_-]{16,})")
+# QR identity paths (/e/<token>, /s/<token>, /r/<token>, /a/<token>, /q/<token>, /f/<token>) and API token routes
+_ID_PATHS = re.compile(r"(/(?:e|s|r|a|q|f)/|/(?:by-token|forms|employees|interns)/)([A-Za-z0-9_-]{16,})")
 _COOKIE = re.compile(r"(?i)\b(cookie|set-cookie)\s*:\s*[^\n]+")
 _HOME = re.compile(r"(/Users|/home)/[^/\s\"']+")
 

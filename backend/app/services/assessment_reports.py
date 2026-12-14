@@ -21,10 +21,15 @@ from . import exam_settings as xs
 
 STATUS = {"not_joined": "Not joined", "absent": "Absent", "writing": "In progress", "away": "In progress (away)",
           "disconnected": "In progress (disconnected)", "completed": "Completed",
-          "terminated_auto": "Ended automatically", "terminated_manual": "Ended by trainer"}
+          "left": "Left by participant", "terminated_auto": "Ended automatically", "terminated_manual": "Ended by trainer"}
 SECURITY = {"off": "Off", "automatic": "Automatic", "manual": "Manual", "review": "Review later", "hybrid": "Hybrid"}
+LEVEL = {"basic": "Basic", "advanced": "Advanced", "proctored": "Live AI proctoring"}
+TYPE = {"confirmed": "Confirmed", "suspected": "Suspected", "anomaly": "Technical", "ai": "Automatic face check",
+        "camera": "Camera", "navigation": "Navigation"}
+REVIEW = {None: "Open", "reviewed": "Reviewed", "dismissed": "False alarm"}
 NOTE = ("Monitoring shows that the exam page was hidden, left or interrupted. It cannot show what the person did, and an "
-        "event alone is not proof of cheating.")
+        "event alone is not proof of cheating. Suspected events and automatic face checks can be wrong. Browsers cannot report "
+        "screenshots, and may not report Circle to Search or floating apps. No pictures or video are stored.")
 
 
 def when(v: str | datetime | None) -> str:
@@ -93,6 +98,7 @@ def summary_rows(r: dict) -> list[tuple[str, object]]:
         ("Started (IST)", when(r["started_at"]) or "-"), ("Ended (IST)", when(r["ended_at"]) or "Still open"),
         ("Duration", span(dur) if dur is not None and dur >= 0 else "-"),
         *([("Time allowed per person", f"{s['duration_min']} minutes")] if r["mode"] == "mobile" else []),
+        ("Security level", LEVEL[sec["level"]]),
         ("Security mode", SECURITY[sec["mode"]] + (f", limit {sec['limit']}" if sec["limit"] and sec["mode"] != "off"
                                                     else "")),
         ("Total questions", r["questions"]), ("Assigned", t["assigned"]), ("Attended", t["joined"]),
@@ -103,6 +109,13 @@ def summary_rows(r: dict) -> list[tuple[str, object]]:
         ("Highest / lowest marks", f"{v(o['highest'])} / {v(o['lowest'])}"),
         ("Passed / failed", f"{o['passed']} / {o['failed']} (pass mark {s['pass_pct']:g}%)"),
         ("Counted page switches", t["total_switches"]), ("People with violations", t["with_violations"]),
+        ("Suspected overlays", t["counters"]["overlay"]),
+        *([("Several faces / no face / covered camera", f"{t['counters']['multi_face']} / {t['counters']['no_face']} / "
+                                                        f"{t['counters']['obstructed']}"),
+           ("Camera interruptions", t["counters"]["camera"])] if r["mode"] == "mobile" and sec["level"] == "proctored"
+          else []),
+        ("Network interruptions", t["counters"]["network"]), ("Blocked navigation", t["counters"]["navigation"]),
+        ("Left before finishing", t["left"]),
         ("Ended automatically / by trainer", f"{t['auto_terminated']} / {t['manually_terminated']}"),
         ("Disqualified", o["disqualified"]), ("Flagged for review", o["flagged"]),
     ]
@@ -111,7 +124,17 @@ def summary_rows(r: dict) -> list[tuple[str, object]]:
 COLUMNS = ["Name", "ID", "Role", "Final status", "Rank", "Total questions", "Correct", "Incorrect", "Unanswered",
            "Original marks", "Maximum marks", "Original %", "Official marks", "Official %", "Accuracy %", "Started (IST)",
            "Finished (IST)", "Time taken", "Page switches", "Time outside", "Warnings", "Submission status",
-           "Termination reason", "Decision", "Decision reason", "Decided by", "Decided at (IST)"]
+           "Termination reason", "Decision", "Decision reason", "Decided by", "Decided at (IST)",
+           "Assigned through", "Suspected overlays", "Several faces", "No face", "Covered camera",
+           "Camera interruptions", "Network interruptions", "Blocked navigation"]
+
+
+SHORT = {"overlay": "overlay", "multi_face": "several faces", "no_face": "no face", "obstructed": "covered camera",
+         "camera": "camera off", "network": "network", "navigation": "navigation"}
+
+
+def incidents(p: dict) -> str:
+    return ", ".join(f"{n} {SHORT[k]}" for k, n in p["counters"].items() if n) or "-"
 
 
 def person_row(r: dict, p: dict) -> list:
@@ -125,22 +148,33 @@ def person_row(r: dict, p: dict) -> list:
             when(p["finished_at"]), span(p["time_taken_s"]), p["switches"], span(p["outside_ms"] / 1000), p["warnings"],
             p["end_label"] or STATUS[p["status"]], (p["end_note"] or p["end_label"]) if terminated else None,
             "" if p["decision"] == "none" else p["decision"].title(), p["decision_reason"], p["decided_by"],
-            when(p["decided_at"])]
+            when(p["decided_at"]), ", ".join(p["via"]),
+            *(p["counters"][k] for k in ("overlay", "multi_face", "no_face", "obstructed", "camera", "network",
+                                         "navigation"))]
 
 
-def timeline(p: dict) -> list[tuple[str, str, str, str]]:
-    """(time, what, detail, by) for one person, oldest first."""
+TIMELINE = ["Time (IST)", "Event", "Type", "Duration", "Details", "Review", "By"]
+
+
+def timeline(p: dict) -> list[tuple]:
+    """One row per event, warning or decision (columns: TIMELINE), oldest first."""
     out = []
     for e in p["events"]:
         tag = f"Switch {e['number']}: " if e["counted"] else ""
-        extra = {"suspected": "Suspected only", "anomaly": "Technical event, not a violation"}.get(e["category"], "")
-        dur = f"Returned {when(e['returned_at'])[13:]}, away {span((e['duration_ms'] or 0) / 1000)}" if e["returned_at"] \
-            else "Return not seen"
-        out.append((e["started_at"], tag + e["label"], "; ".join(x for x in (dur, extra) if x), "Browser"))
+        d = e.get("details") or {}
+        back = f"Over at {when(e['returned_at'])[13:]}" if e["returned_at"] else \
+            "End not seen" if e["kind"] != "second_tab" else ""
+        extra = [back, f"{d['faces']} faces" if (d.get("faces") or 0) > 1 else "", "low light" if d.get("low_light") else "",
+                 f"page {d['size_pct']}% of its size" if d.get("size_pct") is not None else "",
+                 d.get("path") or "", "reported later" if e["late"] else ""]
+        out.append((e["started_at"], tag + e["label"], TYPE.get(e["category"], e["category"]),
+                    span((e["duration_ms"] or 0) / 1000) if e["duration_ms"] is not None else "",
+                    "; ".join(x for x in extra if x), "" if e["category"] == "anomaly" else REVIEW[e["review"]], "Browser"))
     for x in p["actions"]:
-        out.append((x["at"], x["kind"].replace("_", " ").capitalize(), x["reason"] or "", x["by"]))
+        out.append((x["at"], x["kind"].replace("_", " ").capitalize(), "Decision" if not x["automatic"] else "Automatic",
+                    "", x["reason"] or "", "", x["by"]))
     out.sort(key=lambda t: t[0])
-    return [(when(t), a, b, c) for t, a, b, c in out]
+    return [(when(t[0]), *t[1:]) for t in out]
 
 
 def safe(v):
@@ -158,7 +192,7 @@ def as_csv(r: dict) -> bytes:
         w.writerows([safe(c) for c in row] for row in items)
     rows([["Assessment report"], *summary_rows(r), ["Generated (IST)", when(r["generated_at"])], []])
     rows([["Results"], COLUMNS, *(person_row(r, p) for p in r["people"]), []])
-    rows([["Violation timeline"], ["Name", "ID", "Time (IST)", "Event", "Details", "By"],
+    rows([["Violation timeline"], ["Name", "ID", *TIMELINE],
           *([p["full_name"], p["code"], *t] for p in r["people"] for t in timeline(p)), [], [NOTE]])
     return b"\xef\xbb\xbf" + buf.getvalue().encode()          # BOM: Excel then reads names as UTF-8
 
@@ -188,13 +222,13 @@ def as_xlsx(r: dict) -> bytes:
     sheet("Summary", ["Item", "Value"], [*summary_rows(r), ("Generated (IST)", when(r["generated_at"])),
                                          ("Note", NOTE)], [32, 70])
     ws = sheet("Results", COLUMNS, [person_row(r, p) for p in r["people"]],
-               [26, 14, 10, 18, 7] + [11] * 10 + [24, 24] + [13] * 4 + [28, 34, 14, 34, 20, 24])
+               [26, 14, 10, 18, 7] + [11] * 10 + [24, 24] + [13] * 4 + [28, 34, 14, 34, 20, 24, 34] + [12] * 7)
     for row in ws.iter_rows(min_row=2, min_col=4, max_col=4):
         colour = tint.get(str(row[0].value).split(" (")[0])
         if colour:
             row[0].fill = PatternFill("solid", fgColor=colour)
-    sheet("Violation timeline", ["Name", "ID", "Time (IST)", "Event", "Details", "By"],
-          [[p["full_name"], p["code"], *t] for p in r["people"] for t in timeline(p)], [26, 14, 26, 56, 60, 20])
+    sheet("Violation timeline", ["Name", "ID", *TIMELINE],
+          [[p["full_name"], p["code"], *t] for p in r["people"] for t in timeline(p)], [26, 14, 26, 56, 20, 12, 44, 14, 20])
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
@@ -265,14 +299,14 @@ def as_pdf(r: dict) -> bytes:
             rows.append([p["rank"] or "-", p["full_name"], p["code"], p["final_status"],
                          f"{x['correct']} / {x['incorrect']} / {x['unanswered']}" if x else "-", orig,
                          orig if p["valid"] else "-", span(p["time_taken_s"]) or "-",
-                         f"{p['switches']} ({span(p['outside_ms'] / 1000)})", p["warnings"],
+                         f"{p['switches']} ({span(p['outside_ms'] / 1000)})", incidents(p), p["warnings"],
                          p["decision_reason"] or p["end_note"] or p["end_label"] or STATUS[p["status"]]])
         out += [table(["Rank", "Name", "ID", "Final status", "Correct / wrong / blank", "Original marks", "Official marks",
-                       "Time taken", "Switches (outside)", "Warnings", "Remarks"], rows,
-                      [36, 100, 62, 66, 70, 80, 80, 50, 60, 56, 110], shade)]
+                       "Time taken", "Switches (outside)", "Other incidents", "Warnings", "Remarks"], rows,
+                      [32, 92, 56, 62, 62, 72, 72, 46, 56, 78, 46, 96], shade)]
         items = [[p["full_name"], *t] for p in r["people"] for t in timeline(p)]
         out += [para("Violation timeline", "s"),
-                table(["Name", "Time (IST)", "Event", "Details", "By"], items, [110, 120, 220, 230, 90]) if items
+                table(["Name", *TIMELINE], items, [90, 104, 180, 70, 50, 150, 58, 68]) if items
                 else para("No monitoring events were recorded."), para(NOTE, "n")]
         return out
     return _pdf(r["title"], story, True)
@@ -288,6 +322,6 @@ def person_pdf(r: dict, p: dict) -> bytes:
                 para("Result", "s"), table(None, [("Assessment", r["title"]), ("Trainer", r["trainer"]), *keep],
                                            [150, 373]),
                 para("Monitoring and decisions", "s"),
-                table(["Time (IST)", "Event", "Details", "By"], items, [105, 165, 180, 73]) if items
+                table(TIMELINE, items, [82, 130, 60, 44, 100, 48, 59]) if items
                 else para("No monitoring events were recorded."), para(NOTE, "n")]
     return _pdf(f"{r['title']} - {p['full_name']}", story, False)

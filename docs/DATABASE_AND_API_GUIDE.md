@@ -83,7 +83,7 @@ staff can also create a grant directly (origin = staff, status = approved)
 
 - **Using a grant is atomic:**
   `UPDATE rescan_grants SET status='used' … WHERE id=:id AND status='approved'`, then the code checks that exactly
-  one row changed ([`consume()`](../backend/app/services/assessment_sessions.py#L171)). Two scans at the same
+  one row changed ([`consume()`](../backend/app/services/assessment_sessions.py#L208)). Two scans at the same
   moment cannot both use one grant.
 - **The original answer is kept:** `original_option_id`, `original_letter`, `original_text` and
   `original_submitted_at` record it. The replacement is recorded too, along with who approved it and when.
@@ -154,38 +154,41 @@ Columns are listed without relationships. Every table has an integer primary key
 | `office_locations` | [`OfficeLocation`](../backend/app/models.py#L135) | id, name, latitude, longitude, radius_m, is_active, created_at |
 | `attendance_records` | [`AttendanceRecord`](../backend/app/models.py#L147) | id, employee_id, work_date, window, scanned_at, latitude, longitude, accuracy_m, distance_m, office_id, location_status, note |
 | `intern_attendance_records` | [`InternAttendanceRecord`](../backend/app/models.py#L170) | id, intern_id, work_date, window, scanned_at, latitude, longitude, accuracy_m, distance_m, office_id, location_status, note |
-| `assessments` | [`Assessment`](../backend/app/models.py#L194) | id, title, description, topic, difficulty, creation_mode, status, starts_at, ends_at, results_released, delivery, created_by, created_at, published_at, series_id, session_no, session_label, audience, mode, exam_settings, announced_at |
-| `questions` | [`Question`](../backend/app/models.py#L235) | id, assessment_id, position, text, explanation, source, time_limit_s, opened_at, closes_at, answer_check |
-| `answer_options` | [`AnswerOption`](../backend/app/models.py#L258) | id, question_id, position, text, is_correct, qr_token |
-| `submissions` | [`Submission`](../backend/app/models.py#L277) | id, assessment_id, question_id, option_id, intern_id, is_correct, submitted_at, channel |
-| `rescan_grants` | [`RescanGrant`](../backend/app/models.py#L294) | id, assessment_id, question_id, intern_id, status, origin, reason, requested_at, decided_by, decided_at, decision_note, window_until, original_option_id, original_letter, original_text, original_submitted_at, replacement_option_id, replacement_letter, replacement_text, used_at, open_key |
-| `assessment_attempts` | [`AssessmentAttempt`](../backend/app/models.py#L332) | id, assessment_id, user_id, status, end_reason, end_note, ended_by, started_at, deadline_at, finished_at, layout, report_key, tab_id, last_seen_at, page_state, switch_count, outside_ms, warnings, correct, incorrect, unanswered, marks, max_marks, percentage, passed, decision, decision_reason, decided_by, decided_at, rev |
-| `attempt_answers` | [`AttemptAnswer`](../backend/app/models.py#L379) | id, attempt_id, question_id, option_id, marked, locked, updated_at |
-| `proctor_events` | [`ProctorEvent`](../backend/app/models.py#L393) | id, attempt_id, assessment_id, user_id, event_uid, kind, category, started_at, returned_at, duration_ms, counted, number, signals, late, received_at |
-| `proctor_actions` | [`ProctorAction`](../backend/app/models.py#L421) | id, attempt_id, assessment_id, user_id, kind, reason, event_id, actor_id, created_at, seen_at |
-| `meeting_rooms` | [`MeetingRoom`](../backend/app/models.py#L440) | id, name, room_number, floor, capacity, facilities, image_path, qr_token, is_active, created_at |
-| `room_bookings` | [`RoomBooking`](../backend/app/models.py#L455) | id, room_id, purpose, organizer, attendees, start_at, end_at, status, created_by, booked_by_name, booked_by_role, created_at, updated_at, cancelled_at, cancelled_by, ticket_token, ended_early_at |
-| `room_entry_events` | [`RoomEntryEvent`](../backend/app/models.py#L491) | id, room_id, booking_id, owner_id, operator_id, kind, result, reason, message, token_hash, source, created_at |
-| `app_settings` | [`AppSetting`](../backend/app/models.py#L519) | key, value |
-| `activity_logs` | [`ActivityLog`](../backend/app/models.py#L526) | id, actor_id, action, entity_type, entity_id, summary, details, ip_address, created_at |
-| `import_batches` | [`ImportBatch`](../backend/app/models.py#L542) | id, created_by, created_at, source, filename, total, created, updated, linked, skipped, rejected, results, rejected_rows |
-| `intern_profiles` | [`InternProfile`](../backend/app/models.py#L563) | id, user_id, intern_code, full_name, program, batch, institution, roll_number, phone, department, designation, joined_on, end_on, blood_group, photo_path, show_photo_public, qr_token, created_at |
-| `collection_forms` | [`CollectionForm`](../backend/app/models.py#L589) | id, audience, title, description, token, status, field_config, deadline, max_responses, google_form_url, google_sheet_url, revocations, created_by, created_at, updated_at, closed_at |
-| `form_submissions` | [`FormSubmission`](../backend/app/models.py#L615) | id, form_id, reference, status, source, source_ref, values, errors, duplicates, submitted_at, photo_path, photo_public, reviewed_by, reviewed_at, review_note, user_id, employee_id, intern_id |
-| `photo_requests` | [`PhotoRequest`](../backend/app/models.py#L642) | id, employee_id, requested_by, photo_path, status, note, created_at, reviewed_by, reviewed_at |
-| `incidents` | [`Incident`](../backend/app/models.py#L665) | id, number, fingerprint, title, category, module, severity, status, source, occurrences, first_seen, last_seen, assignee_id, affected_versions, fixed_version, root_cause, resolution_notes, verification_evidence, ai_analysis, ai_analysed_at, reopen_count, resolved_at, closed_at, created_at |
-| `incident_notes` | [`IncidentNote`](../backend/app/models.py#L700) | id, incident_id, author_id, kind, body, created_at |
-| `error_events` | [`ErrorEvent`](../backend/app/models.py#L714) | id, occurred_at, source, category, module, severity, status_code, method, path, message, stack, request_id, app_version, user_id, user_role, fingerprint, incident_id |
-| `recovery_events` | [`RecoveryEvent`](../backend/app/models.py#L737) | id, at, kind, component, outcome, attempts, detail, incident_id |
-| `health_samples` | [`HealthSample`](../backend/app/models.py#L750) | id, at, component, status, latency_ms, detail, trigger |
-| `support_tickets` | [`SupportTicket`](../backend/app/models.py#L762) | id, number, requester_id, requester_role, guest_name, guest_contact, subject, description, category, module, priority, status, team, assignee_id, routing_reason, related_assessment_id, incident_id, diagnostics, source, client_token, created_at, updated_at, first_response_at, resolved_at, closed_at, reopen_count, escalated, rating, rating_comment, resolution_confirmed |
-| `ticket_messages` | [`TicketMessage`](../backend/app/models.py#L807) | id, ticket_id, author_id, author_role, kind, internal, body, created_at |
-| `ticket_attachments` | [`TicketAttachment`](../backend/app/models.py#L823) | id, ticket_id, message_id, uploaded_by, path, filename, size, width, height, created_at |
-| `notifications` | [`Notification`](../backend/app/models.py#L840) | id, user_id, kind, title, body, link, read_at, created_at |
-| `feedback` | [`Feedback`](../backend/app/models.py#L853) | id, user_id, user_role, kind, module, rating, message, status, admin_note, created_at |
-| `id_sequences` | [`IdSequence`](../backend/app/models.py#L870) | key, next_value, updated_at |
-| `account_activations` | [`AccountActivation`](../backend/app/models.py#L880) | id, user_id, token_hash, created_at, expires_at, used_at, revoked_at, created_by |
-| `credential_deliveries` | [`CredentialDelivery`](../backend/app/models.py#L897) | id, user_id, submission_id, channel, kind, status, recipient, attempts, last_error, provider, provider_ref, open_key, activation_id, requested_by, created_at, updated_at, sent_at |
+| `assessments` | [`Assessment`](../backend/app/models.py#L194) | id, title, description, topic, difficulty, creation_mode, status, starts_at, ends_at, results_released, delivery, created_by, created_at, published_at, series_id, session_no, session_label, audience, mode, exam_settings, announced_at, participants_frozen_at |
+| `questions` | [`Question`](../backend/app/models.py#L238) | id, assessment_id, position, text, explanation, source, time_limit_s, opened_at, closes_at, answer_check |
+| `answer_options` | [`AnswerOption`](../backend/app/models.py#L261) | id, question_id, position, text, is_correct, qr_token |
+| `submissions` | [`Submission`](../backend/app/models.py#L280) | id, assessment_id, question_id, option_id, intern_id, is_correct, submitted_at, channel |
+| `rescan_grants` | [`RescanGrant`](../backend/app/models.py#L297) | id, assessment_id, question_id, intern_id, status, origin, reason, requested_at, decided_by, decided_at, decision_note, window_until, original_option_id, original_letter, original_text, original_submitted_at, replacement_option_id, replacement_letter, replacement_text, used_at, open_key |
+| `participant_groups` | [`ParticipantGroup`](../backend/app/models.py#L335) | id, name, description, trainer_id, is_active, archived_at, created_by, created_at, updated_at |
+| `group_members` | [`GroupMember`](../backend/app/models.py#L352) | id, group_id, user_id, added_by, added_at |
+| `assessment_participants` | [`AssessmentParticipant`](../backend/app/models.py#L363) | id, assessment_id, user_id, via, created_at, released_at, release_reason, camera_exempt |
+| `assessment_attempts` | [`AssessmentAttempt`](../backend/app/models.py#L379) | id, assessment_id, user_id, status, end_reason, end_note, ended_by, started_at, deadline_at, finished_at, layout, report_key, tab_id, last_seen_at, page_state, switch_count, outside_ms, warnings, counters, camera_consent_at, camera_state, camera_faces, correct, incorrect, unanswered, marks, max_marks, percentage, passed, decision, decision_reason, decided_by, decided_at, rev |
+| `attempt_answers` | [`AttemptAnswer`](../backend/app/models.py#L433) | id, attempt_id, question_id, option_id, marked, locked, updated_at |
+| `proctor_events` | [`ProctorEvent`](../backend/app/models.py#L447) | id, attempt_id, assessment_id, user_id, event_uid, kind, category, started_at, returned_at, duration_ms, counted, number, signals, tallied, details, review, reviewed_by, reviewed_at, late, received_at |
+| `proctor_actions` | [`ProctorAction`](../backend/app/models.py#L483) | id, attempt_id, assessment_id, user_id, kind, reason, event_id, actor_id, created_at, seen_at |
+| `meeting_rooms` | [`MeetingRoom`](../backend/app/models.py#L502) | id, name, room_number, floor, capacity, facilities, image_path, qr_token, is_active, created_at |
+| `room_bookings` | [`RoomBooking`](../backend/app/models.py#L517) | id, room_id, purpose, organizer, attendees, start_at, end_at, status, created_by, booked_by_name, booked_by_role, created_at, updated_at, cancelled_at, cancelled_by, ticket_token, ended_early_at |
+| `room_entry_events` | [`RoomEntryEvent`](../backend/app/models.py#L553) | id, room_id, booking_id, owner_id, operator_id, kind, result, reason, message, token_hash, source, created_at |
+| `app_settings` | [`AppSetting`](../backend/app/models.py#L581) | key, value |
+| `activity_logs` | [`ActivityLog`](../backend/app/models.py#L588) | id, actor_id, action, entity_type, entity_id, summary, details, ip_address, created_at |
+| `import_batches` | [`ImportBatch`](../backend/app/models.py#L604) | id, created_by, created_at, source, filename, total, created, updated, linked, skipped, rejected, results, rejected_rows |
+| `intern_profiles` | [`InternProfile`](../backend/app/models.py#L625) | id, user_id, intern_code, full_name, program, batch, institution, roll_number, phone, department, designation, joined_on, end_on, blood_group, photo_path, show_photo_public, qr_token, created_at |
+| `collection_forms` | [`CollectionForm`](../backend/app/models.py#L651) | id, audience, title, description, token, status, field_config, deadline, max_responses, google_form_url, google_sheet_url, revocations, created_by, created_at, updated_at, closed_at |
+| `form_submissions` | [`FormSubmission`](../backend/app/models.py#L677) | id, form_id, reference, status, source, source_ref, values, errors, duplicates, submitted_at, photo_path, photo_public, reviewed_by, reviewed_at, review_note, user_id, employee_id, intern_id |
+| `photo_requests` | [`PhotoRequest`](../backend/app/models.py#L704) | id, employee_id, requested_by, photo_path, status, note, created_at, reviewed_by, reviewed_at |
+| `incidents` | [`Incident`](../backend/app/models.py#L727) | id, number, fingerprint, title, category, module, severity, status, source, occurrences, first_seen, last_seen, assignee_id, affected_versions, fixed_version, root_cause, resolution_notes, verification_evidence, ai_analysis, ai_analysed_at, reopen_count, resolved_at, closed_at, created_at |
+| `incident_notes` | [`IncidentNote`](../backend/app/models.py#L762) | id, incident_id, author_id, kind, body, created_at |
+| `error_events` | [`ErrorEvent`](../backend/app/models.py#L776) | id, occurred_at, source, category, module, severity, status_code, method, path, message, stack, request_id, app_version, user_id, user_role, fingerprint, incident_id |
+| `recovery_events` | [`RecoveryEvent`](../backend/app/models.py#L799) | id, at, kind, component, outcome, attempts, detail, incident_id |
+| `health_samples` | [`HealthSample`](../backend/app/models.py#L812) | id, at, component, status, latency_ms, detail, trigger |
+| `support_tickets` | [`SupportTicket`](../backend/app/models.py#L824) | id, number, requester_id, requester_role, guest_name, guest_contact, subject, description, category, module, priority, status, team, assignee_id, routing_reason, related_assessment_id, incident_id, diagnostics, source, client_token, created_at, updated_at, first_response_at, resolved_at, closed_at, reopen_count, escalated, rating, rating_comment, resolution_confirmed |
+| `ticket_messages` | [`TicketMessage`](../backend/app/models.py#L869) | id, ticket_id, author_id, author_role, kind, internal, body, created_at |
+| `ticket_attachments` | [`TicketAttachment`](../backend/app/models.py#L885) | id, ticket_id, message_id, uploaded_by, path, filename, size, width, height, created_at |
+| `notifications` | [`Notification`](../backend/app/models.py#L902) | id, user_id, kind, title, body, link, read_at, created_at |
+| `feedback` | [`Feedback`](../backend/app/models.py#L915) | id, user_id, user_role, kind, module, rating, message, status, admin_note, created_at |
+| `id_sequences` | [`IdSequence`](../backend/app/models.py#L932) | key, next_value, updated_at |
+| `account_activations` | [`AccountActivation`](../backend/app/models.py#L942) | id, user_id, token_hash, created_at, expires_at, used_at, revoked_at, created_by |
+| `credential_deliveries` | [`CredentialDelivery`](../backend/app/models.py#L959) | id, user_id, submission_id, channel, kind, status, recipient, attempts, last_error, provider, provider_ref, open_key, activation_id, requested_by, created_at, updated_at, sent_at |
 
 ## 7. Endpoints (generated from `backend/app/routers/*.py`)
 
@@ -195,35 +198,39 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 
 | Method | Path | Handler | Summary |
 |---|---|---|---|
-| GET | `/api/assessments` | [`list_assessments`](../backend/app/routers/assessments.py#L449) | List assessments (role-aware) |
-| GET | `/api/assessments/my-results` | [`my_results`](../backend/app/routers/assessments.py#L492) | My released assessment results (intern) |
-| POST | `/api/assessments` | [`create`](../backend/app/routers/assessments.py#L538) | Create assessment (draft) |
-| GET | `/api/assessments/{aid}` | [`get_one`](../backend/app/routers/assessments.py#L555) | Assessment details (trainer view with answer key) |
-| PUT | `/api/assessments/{aid}` | [`update`](../backend/app/routers/assessments.py#L562) | Replace assessment content (draft only) |
-| PATCH | `/api/assessments/{aid}/schedule` | [`schedule`](../backend/app/routers/assessments.py#L580) | Change start/end time |
-| POST | `/api/assessments/{aid}/publish` | [`publish`](../backend/app/routers/assessments.py#L598) | Publish assessment |
-| POST | `/api/assessments/{aid}/close` | [`close`](../backend/app/routers/assessments.py#L621) | Close assessment (stop accepting answers) |
-| POST | `/api/assessments/{aid}/release` | [`release`](../backend/app/routers/assessments.py#L641) | Release or hide results for interns |
-| DELETE | `/api/assessments/{aid}` | [`delete`](../backend/app/routers/assessments.py#L659) | Delete assessment and its submissions |
-| GET | `/api/assessments/{aid}/results` | [`results`](../backend/app/routers/assessments.py#L739) | Live results and analytics (trainer) |
-| GET | `/api/assessments/{aid}/results.csv` | [`results_csv`](../backend/app/routers/assessments.py#L746) | Export results as CSV (trainer) |
-| GET | `/api/assessments/scan/preview` | [`scan_preview`](../backend/app/routers/assessments.py#L866) | Describe a scanned answer QR before submitting (intern) |
-| POST | `/api/assessments/scan` | [`submit`](../backend/app/routers/assessments.py#L883) | Submit a confirmed answer (intern) |
-| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L936) | Intern progress and (if released) results |
-| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1086) | Live session state with server time (trainer) |
-| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1091) | Set one question's countdown (any 1-5999 s) |
-| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1106) | Apply one countdown to every question that has not started yet |
-| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1125) | Switch between self-paced and live timed delivery |
-| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1146) | Start a question's countdown (server timestamps) |
-| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1184) | End the running question now |
-| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1199) | Add/remove time on the running question, or set its remaining time |
-| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1225) | Return a started question to 'not started' (only if it has no answers) |
-| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1243) | Mode A: AI generates incorrect options for a trainer's question |
-| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1305) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
-| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1328) | Mode B with live progress: start a generation job |
-| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1347) | Questions from a PDF: generate from study material, or import a paper |
-| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1380) | Progress of a generation job (accepted questions so far) |
-| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1388) | Stop a generation job; accepted questions are kept |
+| GET | `/api/assessments` | [`list_assessments`](../backend/app/routers/assessments.py#L481) | List assessments (role-aware) |
+| GET | `/api/assessments/my-results` | [`my_results`](../backend/app/routers/assessments.py#L524) | My released assessment results (intern) |
+| POST | `/api/assessments` | [`create`](../backend/app/routers/assessments.py#L570) | Create assessment (draft) |
+| GET | `/api/assessments/{aid}` | [`get_one`](../backend/app/routers/assessments.py#L587) | Assessment details (trainer view with answer key) |
+| PUT | `/api/assessments/{aid}` | [`update`](../backend/app/routers/assessments.py#L594) | Replace assessment content (draft only) |
+| PATCH | `/api/assessments/{aid}/schedule` | [`schedule`](../backend/app/routers/assessments.py#L612) | Change start/end time |
+| POST | `/api/assessments/{aid}/publish` | [`publish`](../backend/app/routers/assessments.py#L636) | Publish assessment |
+| POST | `/api/assessments/{aid}/close` | [`close`](../backend/app/routers/assessments.py#L660) | Close assessment (stop accepting answers) |
+| POST | `/api/assessments/{aid}/release` | [`release`](../backend/app/routers/assessments.py#L681) | Release or hide results for interns |
+| DELETE | `/api/assessments/{aid}` | [`delete`](../backend/app/routers/assessments.py#L699) | Delete assessment and its submissions |
+| GET | `/api/assessments/{aid}/results` | [`results`](../backend/app/routers/assessments.py#L779) | Live results and analytics (trainer) |
+| GET | `/api/assessments/{aid}/results.csv` | [`results_csv`](../backend/app/routers/assessments.py#L786) | Export results as CSV (trainer) |
+| POST | `/api/assessments/scan/identify` | [`identify`](../backend/app/routers/assessments.py#L922) | Letter of an answer QR seen by the scanner (never its text) |
+| GET | `/api/assessments/scan/preview` | [`scan_preview`](../backend/app/routers/assessments.py#L943) | Describe a scanned answer QR before submitting (intern) |
+| POST | `/api/assessments/scan` | [`submit`](../backend/app/routers/assessments.py#L963) | Submit a confirmed answer (intern) |
+| POST | `/api/assessments/scan/question` | [`open_question`](../backend/app/routers/assessments.py#L1058) | Open a scanned question: the letters to choose from, never any text |
+| POST | `/api/assessments/scan/answer` | [`answer_question`](../backend/app/routers/assessments.py#L1074) | Confirm a letter for the scanned question |
+| GET | `/api/assessments/scan/status` | [`scan_status`](../backend/app/routers/assessments.py#L1092) | Which question is open for me now (numbers and letters only) |
+| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L1124) | Intern progress and (if released) results |
+| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1276) | Live session state with server time (trainer) |
+| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1281) | Set one question's countdown (any 1-5999 s) |
+| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1296) | Apply one countdown to every question that has not started yet |
+| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1315) | Switch between self-paced and live timed delivery |
+| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1337) | Start a question's countdown (server timestamps) |
+| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1376) | End the running question now |
+| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1392) | Add/remove time on the running question, or set its remaining time |
+| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1419) | Return a started question to 'not started' (only if it has no answers) |
+| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1438) | Mode A: AI generates incorrect options for a trainer's question |
+| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1500) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
+| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1523) | Mode B with live progress: start a generation job |
+| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1542) | Questions from a PDF: generate from study material, or import a paper |
+| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1575) | Progress of a generation job (accepted questions so far) |
+| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1583) | Stop a generation job; accepted questions are kept |
 | POST | `/api/attendance/scan` | [`scan`](../backend/app/routers/attendance.py#L89) | Record attendance by scanning your own employee ID QR |
 | GET | `/api/attendance/me/today` | [`my_today`](../backend/app/routers/attendance.py#L166) | Today's checkpoints for the signed-in employee |
 | GET | `/api/attendance/me/month` | [`my_month`](../backend/app/routers/attendance.py#L196) | Monthly attendance calendar for the signed-in employee |
@@ -325,22 +332,37 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/employees/{employee_id}/photo` | [`upload_photo`](../backend/app/routers/employees.py#L342) | Upload profile photo |
 | DELETE | `/api/employees/{employee_id}/photo` | [`remove_photo`](../backend/app/routers/employees.py#L355) | Remove the profile photo (initials are shown instead) |
 | POST | `/api/employees/{employee_id}/regenerate-qr` | [`regenerate_qr`](../backend/app/routers/employees.py#L368) | Issue a new QR token (invalidates printed ID cards) |
-| GET | `/api/exam/active` | [`active`](../backend/app/routers/exam.py#L163) | Assessments that are running for me now (participants) |
-| GET | `/api/exam/{aid}` | [`intro`](../backend/app/routers/exam.py#L182) | Exam introduction and my attempt state (no questions) |
-| POST | `/api/exam/{aid}/join` | [`join`](../backend/app/routers/exam.py#L192) | Start or continue my attempt (the newest tab takes over) |
-| PUT | `/api/exam/{aid}/answers` | [`answers`](../backend/app/routers/exam.py#L235) | Autosave answers (mobile exam) |
-| POST | `/api/exam/{aid}/heartbeat` | [`heartbeat`](../backend/app/routers/exam.py#L248) | I am still here + monitoring events (idempotent per event) |
-| POST | `/api/exam/report` | [`report`](../backend/app/routers/exam.py#L260) | Monitoring events from navigator.sendBeacon (page is closing) |
-| POST | `/api/exam/{aid}/submit` | [`submit`](../backend/app/routers/exam.py#L289) | Submit my exam (final) |
-| POST | `/api/exam/{aid}/warnings/{wid}/seen` | [`warning_seen`](../backend/app/routers/exam.py#L306) | I have read this warning |
-| GET | `/api/assessments/{aid}/monitor` | [`monitor`](../backend/app/routers/exam.py#L332) | Live dashboard: totals and one row per participant (trainer) |
-| GET | `/api/assessments/{aid}/monitor/{uid}` | [`monitor_person`](../backend/app/routers/exam.py#L347) | One participant: incidents, warnings, decisions |
-| POST | `/api/assessments/{aid}/announce` | [`announce`](../backend/app/routers/exam.py#L365) | Call the participants again (opens the assessment page) |
-| POST | `/api/assessments/{aid}/people/{uid}/warn` | [`warn`](../backend/app/routers/exam.py#L379) | Send a warning to one participant |
-| POST | `/api/assessments/{aid}/people/{uid}/terminate` | [`terminate`](../backend/app/routers/exam.py#L394) | End one participant's attempt now |
-| POST | `/api/assessments/{aid}/people/{uid}/decision` | [`decision`](../backend/app/routers/exam.py#L407) | Approve, flag, disqualify or restore a result |
-| GET | `/api/assessments/{aid}/report.{fmt}` | [`report_file`](../backend/app/routers/exam.py#L437) | Assessment report as PDF, Excel or CSV (trainer) |
-| GET | `/api/assessments/{aid}/people/{uid}/report.pdf` | [`person_file`](../backend/app/routers/exam.py#L449) | One participant's report as PDF (trainer) |
+| GET | `/api/exam/active` | [`active`](../backend/app/routers/exam.py#L206) | Assessments that are running for me now (participants) |
+| GET | `/api/exam/ice` | [`ice`](../backend/app/routers/exam.py#L225) | Connection servers for the live camera (people who need them only) |
+| GET | `/api/exam/{aid}` | [`intro`](../backend/app/routers/exam.py#L245) | Exam introduction and my attempt state (no questions) |
+| POST | `/api/exam/{aid}/join` | [`join`](../backend/app/routers/exam.py#L256) | Start or continue my attempt (the newest tab takes over) |
+| PUT | `/api/exam/{aid}/answers` | [`answers`](../backend/app/routers/exam.py#L310) | Autosave answers (mobile exam) |
+| POST | `/api/exam/{aid}/heartbeat` | [`heartbeat`](../backend/app/routers/exam.py#L323) | I am still here + monitoring events (idempotent per event) |
+| POST | `/api/exam/report` | [`report`](../backend/app/routers/exam.py#L337) | Monitoring events from navigator.sendBeacon (page is closing) |
+| POST | `/api/exam/{aid}/submit` | [`submit`](../backend/app/routers/exam.py#L366) | Submit my exam (final) |
+| POST | `/api/exam/{aid}/leave` | [`leave`](../backend/app/routers/exam.py#L383) | Emergency exit: leave the assessment (confirmed, recorded) |
+| POST | `/api/exam/{aid}/warnings/{wid}/seen` | [`warning_seen`](../backend/app/routers/exam.py#L393) | I have read this warning |
+| GET | `/api/assessments/{aid}/monitor` | [`monitor`](../backend/app/routers/exam.py#L419) | Live dashboard: totals and one row per participant (trainer) |
+| GET | `/api/assessments/{aid}/monitor/{uid}` | [`monitor_person`](../backend/app/routers/exam.py#L434) | One participant: incidents, warnings, decisions |
+| POST | `/api/assessments/{aid}/announce` | [`announce`](../backend/app/routers/exam.py#L452) | Call the participants again (opens the assessment page) |
+| POST | `/api/assessments/{aid}/people/{uid}/warn` | [`warn`](../backend/app/routers/exam.py#L466) | Send a warning to one participant |
+| POST | `/api/assessments/{aid}/people/{uid}/terminate` | [`terminate`](../backend/app/routers/exam.py#L481) | End one participant's attempt now |
+| POST | `/api/assessments/{aid}/people/{uid}/readmit` | [`readmit`](../backend/app/routers/exam.py#L494) | Let a person who left a QR assessment continue |
+| POST | `/api/assessments/{aid}/people/{uid}/camera-exempt` | [`camera_exempt`](../backend/app/routers/exam.py#L506) | Let one person take it without a camera |
+| POST | `/api/assessments/{aid}/events/{eid}/review` | [`review_event`](../backend/app/routers/exam.py#L526) | Mark one incident as reviewed or a false alarm |
+| POST | `/api/assessments/{aid}/people/{uid}/decision` | [`decision`](../backend/app/routers/exam.py#L542) | Approve, flag, disqualify or restore a result |
+| GET | `/api/assessments/{aid}/report.{fmt}` | [`report_file`](../backend/app/routers/exam.py#L572) | Assessment report as PDF, Excel or CSV (trainer) |
+| GET | `/api/assessments/{aid}/people/{uid}/report.pdf` | [`person_file`](../backend/app/routers/exam.py#L584) | One participant's report as PDF (trainer) |
+| GET | `/api/groups` | [`list_groups`](../backend/app/routers/groups.py#L125) | Groups I may manage |
+| POST | `/api/groups` | [`create`](../backend/app/routers/groups.py#L130) | Create a group |
+| GET | `/api/groups/trainers` | [`trainers`](../backend/app/routers/groups.py#L142) | Trainers a group can be assigned to |
+| GET | `/api/groups/people` | [`people`](../backend/app/routers/groups.py#L151) | Search employees and interns to add |
+| GET | `/api/groups/{gid}` | [`detail`](../backend/app/routers/groups.py#L170) | One group with its members |
+| PUT | `/api/groups/{gid}` | [`edit`](../backend/app/routers/groups.py#L175) | Change name, description, trainer or active status |
+| POST | `/api/groups/{gid}/archive` | [`archive`](../backend/app/routers/groups.py#L189) | Archive or restore a group (members and past assessments are kept) |
+| POST | `/api/groups/{gid}/members` | [`add_members`](../backend/app/routers/groups.py#L202) | Add people (already added people are skipped) |
+| POST | `/api/groups/{gid}/members/remove` | [`remove_members`](../backend/app/routers/groups.py#L214) | Remove people from the group (their accounts are not changed) |
+| POST | `/api/groups/{gid}/import` | [`import_members`](../backend/app/routers/groups.py#L233) | Add members from a CSV or Excel list of IDs, usernames or e-mail addresses |
 | GET | `/api/help/articles` | [`articles`](../backend/app/routers/help.py#L22) | FAQs, guides and troubleshooting for my role |
 | GET | `/api/help/error-codes` | [`error_codes`](../backend/app/routers/help.py#L30) | Plain-language meaning of the app's error codes |
 | POST | `/api/help/assistant` | [`ask`](../backend/app/routers/help.py#L46) | Ask the AI Support Assistant (Gemini free tier, falls back to the guides) |
@@ -366,16 +388,16 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/interns/link` | [`link_existing`](../backend/app/routers/interns.py#L206) | Create the intern record for an existing intern account (admin) |
 | POST | `/api/interns` | [`create_intern`](../backend/app/routers/interns.py#L230) | Add an intern: account + intern record + QR identity (admin) |
 | PATCH | `/api/interns/{intern_id}` | [`update_intern`](../backend/app/routers/interns.py#L270) | Update an intern's details (admin) |
-| GET | `/api/activity` | [`activity`](../backend/app/routers/misc.py#L45) | Audit / activity log (admin) |
-| GET | `/api/dashboard/admin` | [`admin_dashboard`](../backend/app/routers/misc.py#L82) | Executive dashboard metrics (admin) |
-| GET | `/api/dashboard/trainer` | [`trainer_dashboard`](../backend/app/routers/misc.py#L143) | Trainer dashboard metrics |
-| GET | `/api/ai/status` | [`get_ai_status`](../backend/app/routers/misc.py#L206) | Configured AI provider (no secrets) |
-| POST | `/api/ai/test` | [`ai_test`](../backend/app/routers/misc.py#L216) | Send a tiny test prompt to the configured provider (admin) |
-| POST | `/api/ai/assistant` | [`assistant`](../backend/app/routers/misc.py#L254) | AI command centre: routes a request to the right workflow  |
-| GET | `/api/settings` | [`get_settings_route`](../backend/app/routers/misc.py#L303) | Application settings (admin) |
-| PUT | `/api/settings` | [`put_settings`](../backend/app/routers/misc.py#L320) | Update application settings (admin) |
-| POST | `/api/qr/encode` | [`encode`](../backend/app/routers/misc.py#L360) | QR encoder: text/URL to PNG |
-| POST | `/api/qr/resolve` | [`resolve`](../backend/app/routers/misc.py#L374) | QR decoder: identify what a scanned QR refers to |
+| GET | `/api/activity` | [`activity`](../backend/app/routers/misc.py#L46) | Audit / activity log (admin) |
+| GET | `/api/dashboard/admin` | [`admin_dashboard`](../backend/app/routers/misc.py#L83) | Executive dashboard metrics (admin) |
+| GET | `/api/dashboard/trainer` | [`trainer_dashboard`](../backend/app/routers/misc.py#L144) | Trainer dashboard metrics |
+| GET | `/api/ai/status` | [`get_ai_status`](../backend/app/routers/misc.py#L207) | Configured AI provider (no secrets) |
+| POST | `/api/ai/test` | [`ai_test`](../backend/app/routers/misc.py#L217) | Send a tiny test prompt to the configured provider (admin) |
+| POST | `/api/ai/assistant` | [`assistant`](../backend/app/routers/misc.py#L255) | AI command centre: routes a request to the right workflow  |
+| GET | `/api/settings` | [`get_settings_route`](../backend/app/routers/misc.py#L304) | Application settings (admin) |
+| PUT | `/api/settings` | [`put_settings`](../backend/app/routers/misc.py#L321) | Update application settings (admin) |
+| POST | `/api/qr/encode` | [`encode`](../backend/app/routers/misc.py#L361) | QR encoder: text/URL to PNG |
+| POST | `/api/qr/resolve` | [`resolve`](../backend/app/routers/misc.py#L375) | QR decoder: identify what a scanned QR refers to |
 | GET | `/api/onboarding/settings` | [`get_settings_`](../backend/app/routers/onboarding.py#L34) | Delivery settings, e-mail status and the next IDs |
 | PUT | `/api/onboarding/settings` | [`put_settings`](../backend/app/routers/onboarding.py#L47) | Change ID formats and delivery settings |
 | POST | `/api/onboarding/mail-check` | [`mail_check`](../backend/app/routers/onboarding.py#L61) | Check the e-mail connection (Gmail authorisation); sends nothing |
@@ -396,7 +418,7 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | GET | `/api/public/branding` | [`branding_info`](../backend/app/routers/public.py#L42) | Company name and logo URLs for every screen |
 | GET | `/api/public/branding/{slot}.png` | [`branding_image`](../backend/app/routers/public.py#L47) | Company logo (logo, logo-dark) or square icon (icon) |
 | GET | `/api/public/employees/{token}` | [`public_employee`](../backend/app/routers/public.py#L61) | Public employee profile opened by scanning an ID QR |
-| GET | `/api/public/qr/{kind}/{token}.png` | [`qr_image`](../backend/app/routers/public.py#L84) | QR image for an employee (e), intern (s), room (r) or answer option (a) |
+| GET | `/api/public/qr/{kind}/{token}.png` | [`qr_image`](../backend/app/routers/public.py#L84) | QR image for an employee (e), intern (s), room (r), answer option (a) or question (q) |
 | GET | `/api/room-entry/bookings/{bid}/ticket` | [`get_ticket`](../backend/app/routers/room_entry.py#L60) | Booking ticket: QR, validity, entry and exit history (owner / admin) |
 | GET | `/api/room-entry/bookings/{bid}/ticket.png` | [`ticket_png`](../backend/app/routers/room_entry.py#L88) | Ticket as PNG (owner / admin) |
 | GET | `/api/room-entry/bookings/{bid}/ticket.pdf` | [`ticket_pdf`](../backend/app/routers/room_entry.py#L93) | Printable ticket PDF (owner / admin) |
@@ -425,18 +447,19 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/rooms/bookings/{bid}/cancel` | [`cancel_booking`](../backend/app/routers/rooms.py#L353) | Cancel booking (admin: any; trainer: own) |
 | POST | `/api/rooms/bookings/{bid}/end` | [`end_booking_early`](../backend/app/routers/rooms.py#L365) | End a meeting early: releases the room now and invalidates the ticket |
 | POST | `/api/rooms/ai/find` | [`ai_find`](../backend/app/routers/rooms.py#L417) | AI: natural-language room search against real availability (admin / trainer) |
-| POST | `/api/assessments/{aid}/run-again` | [`run_again`](../backend/app/routers/sessions.py#L70) | Run an assessment again as a new session |
-| POST | `/api/assessments/{aid}/duplicate` | [`duplicate`](../backend/app/routers/sessions.py#L92) | Copy an assessment into a new editable draft |
-| GET | `/api/assessments/{aid}/sessions` | [`sessions`](../backend/app/routers/sessions.py#L104) | Every session (run) of this assessment with its results |
-| PATCH | `/api/assessments/{aid}/audience` | [`set_audience`](../backend/app/routers/sessions.py#L124) | Choose who may take this session |
-| GET | `/api/assessment-audience` | [`audience_options`](../backend/app/routers/sessions.py#L137) | Classes, programmes and interns to choose participants from |
-| GET | `/api/rescans` | [`list_rescans`](../backend/app/routers/sessions.py#L202) | Rescan requests and grants for assessments you manage (trainer/admin) |
-| GET | `/api/rescans/mine` | [`my_rescans`](../backend/app/routers/sessions.py#L217) | Your own rescan requests (intern) |
-| POST | `/api/rescans` | [`request_rescan`](../backend/app/routers/sessions.py#L238) | Ask your trainer to allow one rescan of an answer (intern) |
-| POST | `/api/rescans/{gid}/decide` | [`decide`](../backend/app/routers/sessions.py#L282) | Approve or reject an intern's rescan request (trainer/admin) |
-| POST | `/api/rescans/grant` | [`grant`](../backend/app/routers/sessions.py#L308) | Give one intern permission to rescan one question |
-| POST | `/api/rescans/{gid}/cancel` | [`cancel`](../backend/app/routers/sessions.py#L348) | Withdraw a pending request (intern) or an unused permission (staff) |
-| GET | `/api/rescans/summary` | [`rescan_summary`](../backend/app/routers/sessions.py#L369) | Count of pending rescan requests (trainer/admin badge) |
+| POST | `/api/assessments/{aid}/run-again` | [`run_again`](../backend/app/routers/sessions.py#L85) | Run an assessment again as a new session |
+| POST | `/api/assessments/{aid}/duplicate` | [`duplicate`](../backend/app/routers/sessions.py#L108) | Copy an assessment into a new editable draft |
+| GET | `/api/assessments/{aid}/sessions` | [`sessions`](../backend/app/routers/sessions.py#L120) | Every session (run) of this assessment with its results |
+| PATCH | `/api/assessments/{aid}/audience` | [`set_audience`](../backend/app/routers/sessions.py#L140) | Choose who may take this session |
+| POST | `/api/assessment-audience/preview` | [`audience_preview`](../backend/app/routers/sessions.py#L157) | Who a selection means: unique people, sources and conflicts |
+| GET | `/api/assessment-audience` | [`audience_options`](../backend/app/routers/sessions.py#L187) | Classes, programmes and interns to choose participants from |
+| GET | `/api/rescans` | [`list_rescans`](../backend/app/routers/sessions.py#L254) | Rescan requests and grants for assessments you manage (trainer/admin) |
+| GET | `/api/rescans/mine` | [`my_rescans`](../backend/app/routers/sessions.py#L269) | Your own rescan requests (intern) |
+| POST | `/api/rescans` | [`request_rescan`](../backend/app/routers/sessions.py#L290) | Ask your trainer to allow one rescan of an answer (intern) |
+| POST | `/api/rescans/{gid}/decide` | [`decide`](../backend/app/routers/sessions.py#L334) | Approve or reject an intern's rescan request (trainer/admin) |
+| POST | `/api/rescans/grant` | [`grant`](../backend/app/routers/sessions.py#L360) | Give one intern permission to rescan one question |
+| POST | `/api/rescans/{gid}/cancel` | [`cancel`](../backend/app/routers/sessions.py#L400) | Withdraw a pending request (intern) or an unused permission (staff) |
+| GET | `/api/rescans/summary` | [`rescan_summary`](../backend/app/routers/sessions.py#L421) | Count of pending rescan requests (trainer/admin badge) |
 | GET | `/api/support/meta` | [`meta`](../backend/app/routers/support.py#L98) | Ticket categories, modules, statuses (and staff for administrators) |
 | POST | `/api/support/classify` | [`classify_preview`](../backend/app/routers/support.py#L121) | Suggest category, module, priority and the responsible person |
 | POST | `/api/support/tickets` | [`create_ticket`](../backend/app/routers/support.py#L178) | Raise a support ticket (idempotent with client_token) |
@@ -580,3 +603,34 @@ New setting: `room_operators`, the user ids an administrator assigned. Admins an
 New columns: `assessments.mode` (`qr` for existing rows), `assessments.exam_settings` and `assessments.announced_at` (empty for
 existing rows), `questions.answer_check`. The upgrade only adds; the previous version can still read an upgraded
 database. Endpoints: section 7, file `exam.py`. Behaviour: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
+
+## 12. Groups, participants, lock and live camera (2.4.0)
+
+| Table | Purpose | Rule enforced by the database |
+|---|---|---|
+| `participant_groups` | Group with name, description, trainer and state | – |
+| `group_members` | Who is in which group | A person is in a group once |
+| `assessment_participants` | The list fixed at publishing, with the source, release and camera exemption | A person is on a list once |
+
+New columns: `assessments.participants_frozen_at`; `assessment_attempts.counters`, `camera_consent_at`, `camera_state`,
+`camera_faces`; `proctor_events.tallied`, `details`, `review`, `reviewed_by`, `reviewed_at`. The upgrade only adds.
+
+- **423 `assessment_locked`**: answer to other requests while a person is inside an assessment of the level Advanced or higher,
+  from its start, also before joining. Only that assessment's own endpoints, scanning, sign-in and notifications answer.
+- **403 `camera_consent`**: the exam needs the camera agreement first.
+- **WebSocket `/api/live/ws`**: new messages `camera` and `rtc` carry connection data between a phone and a trainer who may
+  monitor that assessment. Nothing is stored.
+- **`POST /api/assessments/scan/identify`** `{payload, assessment_id}`: says whether a scanned code is a valid answer of this
+  assessment, with question number, letter and number of options, never texts. It saves nothing.
+- **Privacy scanner** (`exam_settings.scanner` = `privacy`): `scan`, `scan/preview` and `me` leave out question and option texts
+  while the assessment runs.
+- **Single QR per question** (`exam_settings.qr_format` = `single`; stored settings without this field mean `multiple`). No table
+  or column belongs to it: the codes are signed with the server's secret and not stored.
+  - `POST /api/assessments/scan/question` `{payload, assessment_id}`: checks the code and answers with question number, letters
+    and a pass for this person and this run of the question. It saves nothing.
+  - `POST /api/assessments/scan/answer` `{answer_pass, letter}`: repeats every check and stores the answer. First one wins.
+  - `GET /api/assessments/scan/status`: which question is open for me, time left and my last letter. Never texts.
+  - The trainer's live data has `code {url, image}` per question. The address `/q/<code>` is masked in logs.
+  - Codes of single options are refused with `single_qr` in this format.
+- **WebSocket message `question`**: tells the phones that a question started or ended. It has no content; the phone then asks `status`.
+- **Event kind `fullscreen_unavailable`**: the browser offered or allowed no full screen. One note per attempt, never counted.

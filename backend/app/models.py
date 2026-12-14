@@ -225,6 +225,9 @@ class Assessment(Base):
     # exactly as before and nothing is monitored.
     exam_settings: Mapped[dict | None] = mapped_column(JSON)
     announced_at: Mapped[datetime | None] = mapped_column(DateTime)      # participants were told it has started
+    # Set when the participant list was fixed (on publishing). From then on assessment_participants decides who takes
+    # part, so later changes to a group, class or department do not alter a running assessment. NULL = resolved live.
+    participants_frozen_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan", order_by="Question.position"
@@ -329,6 +332,50 @@ class RescanGrant(Base):
     assessment: Mapped[Assessment] = relationship()
 
 
+class ParticipantGroup(Base):
+    """A class, batch or team. Members may belong to any number of groups."""
+    __tablename__ = "participant_groups"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), index=True)
+    description: Mapped[str | None] = mapped_column(String(500))
+    trainer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)  # owner
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    trainer: Mapped[User | None] = relationship(foreign_keys=[trainer_id])
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_group_member"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("participant_groups.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    added_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    added_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AssessmentParticipant(Base):
+    """The fixed participant list of a published assessment: one row per person, however many groups named them."""
+    __tablename__ = "assessment_participants"
+    __table_args__ = (UniqueConstraint("assessment_id", "user_id", name="uq_assessment_participant"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    assessment_id: Mapped[int] = mapped_column(ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    via: Mapped[list | None] = mapped_column(JSON)                     # ["Group: Python A", "Selected"]
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # Emergency exit before starting: the person may use the rest of the website again and can still start later.
+    released_at: Mapped[datetime | None] = mapped_column(DateTime)
+    release_reason: Mapped[str | None] = mapped_column(String(300))
+    camera_exempt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+
+
 class AssessmentAttempt(Base):
     """One person's sitting of one assessment session: exactly one row per person (database-enforced), so a refresh,
     a new login, another tab or another phone always continues the same attempt with the same clock and counts."""
@@ -355,6 +402,13 @@ class AssessmentAttempt(Base):
     switch_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     outside_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     warnings: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Incidents per kind, apart from switch_count: {"overlay", "multi_face", "no_face", "obstructed", "camera",
+    # "network", "navigation"} -> number. Kept after the detailed events are deleted by the retention rule.
+    counters: Mapped[dict | None] = mapped_column(JSON)
+    # Live camera (only a status: no picture, video or face data is ever stored)
+    camera_consent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    camera_state: Mapped[str | None] = mapped_column(String(16))     # live|interrupted|denied|unavailable|starting|off
+    camera_faces: Mapped[int | None] = mapped_column(Integer)        # faces counted last; NULL = detector not running
     # Result, fixed when the attempt ends. A decision never changes these numbers.
     correct: Mapped[int | None] = mapped_column(Integer)
     incorrect: Mapped[int | None] = mapped_column(Integer)
@@ -395,7 +449,9 @@ class ProctorEvent(Base):
     same incident (beacon + retry + reconnect) can only update it, never count it twice.
 
     category: confirmed = the browser reported that the exam page was hidden or fullscreen was left;
-              suspected = weaker sign (focus lost while the page stayed visible);
+              suspected = weaker sign (focus lost, or the page shrank, while it stayed visible);
+              ai = the on-device face detector's opinion (several faces, no face, covered camera): can be wrong;
+              camera = the camera itself stopped;  navigation = tried to open another page of this website;
               anomaly = connectivity or technical (heartbeat lost, reload, second tab) - not evidence of cheating.
     What the person did outside the page is unknown to the browser and is never claimed."""
     __tablename__ = "proctor_events"
@@ -414,6 +470,12 @@ class ProctorEvent(Base):
     counted: Mapped[bool] = mapped_column(Boolean, default=False)
     number: Mapped[int | None] = mapped_column(Integer)                # 1st, 2nd, ... counted switch of the attempt
     signals: Mapped[list | None] = mapped_column(JSON)                 # browser signals merged into this incident
+    tallied: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")   # included in attempt.counters
+    details: Mapped[dict | None] = mapped_column(JSON)                 # e.g. {"faces": 2, "low_light": true}
+    # Trainer's review of this one event: NULL (open) | reviewed | dismissed (false alarm). Counts are never changed.
+    review: Mapped[str | None] = mapped_column(String(12))
+    reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
     late: Mapped[bool] = mapped_column(Boolean, default=False)         # delivered after reconnecting / after the end
     received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 

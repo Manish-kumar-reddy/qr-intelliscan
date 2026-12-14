@@ -1,15 +1,15 @@
 // What a floating pill says about a detected QR code. Labels never contain tokens, credentials or raw private data:
 // IntelliScan codes get a fixed action label, websites show only their domain, other text shows "View Text".
-const APP_PATH = /\/(e|s|r|a|t)\/([A-Za-z0-9_-]{8,})\/?$/
+const APP_PATH = /\/(e|s|r|a|q|t)\/([A-Za-z0-9_-]{8,})\/?$/
 const LEGACY = /[?&](profile|room|answer)=/
 const UNSAFE = /^\s*(javascript|data|vbscript|file|blob|about|chrome|intent):/i
 
 export const KIND_LABEL = {
-  employee: 'View Employee', intern: 'View Intern', room: 'View Meeting Room', answer: 'Select Answer', ticket: 'View Booking Ticket',
+  employee: 'View Employee', intern: 'View Intern', room: 'View Meeting Room', answer: 'Select Answer', question: 'Open Question', ticket: 'View Booking Ticket',
   attendance: 'Mark Attendance', url: 'Open link', text: 'View Text', unknown: 'Preview Content',
 }
 
-const APP_KINDS = { e: 'employee', s: 'intern', r: 'room', a: 'answer', t: 'ticket' }
+const APP_KINDS = { e: 'employee', s: 'intern', r: 'room', a: 'answer', q: 'question', t: 'ticket' }
 
 /** Provisional classification from the payload alone (the server's /api/qr/resolve refines it). */
 export function classify(payload) {

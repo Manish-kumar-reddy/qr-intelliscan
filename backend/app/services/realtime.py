@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections import defaultdict
 
 log = logging.getLogger("qr_intelliscan.realtime")
@@ -20,6 +21,10 @@ class Conn:
         self.user_id, self.role, self.loop = user_id, role, loop
         self.queue: asyncio.Queue = asyncio.Queue(QUEUE_MAX)
         self.watching: set[int] = set()
+        self.id = secrets.token_urlsafe(12)
+        # Live camera. A participant's page: the attempt it films. A trainer's page: (assessment, person) it views.
+        self.camera: int | None = None
+        self.viewing: set[tuple[int, int]] = set()
 
     def push(self, msg: dict) -> None:
         def put():
@@ -41,6 +46,8 @@ class Hub:
         self.by_user[c.user_id].add(c)
 
     def remove(self, c: Conn) -> None:
+        self.stop_viewing(c)
+        self.set_camera(c, None)
         self.by_user[c.user_id].discard(c)
         if not self.by_user[c.user_id]:
             self.by_user.pop(c.user_id, None)
@@ -67,6 +74,36 @@ class Hub:
         for c in self._all():
             if assessment_id in c.watching:
                 c.push(msg)
+
+    def get(self, conn_id: str) -> Conn | None:
+        return next((c for c in self._all() if c.id == conn_id), None)
+
+    def cameras(self, aid: int, uid: int) -> list[Conn]:
+        return [c for c in list(self.by_user.get(uid, ())) if c.camera == aid]
+
+    def viewers(self, aid: int, uid: int) -> list[Conn]:
+        return [c for c in self._all() if (aid, uid) in c.viewing]
+
+    def set_camera(self, c: Conn, aid: int | None) -> None:
+        """A participant's page began (aid) or stopped (None) filming."""
+        old, c.camera = c.camera, aid
+        if old != aid and (old or aid):
+            self.to_watchers(aid or old, {"type": "camera", "assessment_id": aid or old, "user_id": c.user_id,
+                                          "on": bool(aid)})
+
+    def stop_viewing(self, c: Conn, aid: int | None = None) -> None:
+        for a, uid in [x for x in c.viewing if aid is None or x[0] == aid]:
+            c.viewing.discard((a, uid))
+            for phone in self.cameras(a, uid):
+                phone.push({"type": "rtc", "op": "bye", "assessment_id": a, "viewer": c.id})
+
+    def stop_camera(self, aid: int, uid: int) -> None:
+        """The attempt ended: nobody may view this person any longer, whatever the browsers do."""
+        for c in self.cameras(aid, uid):
+            c.camera = None
+        for c in self._all():
+            c.viewing.discard((aid, uid))
+        self.to_watchers(aid, {"type": "camera", "assessment_id": aid, "user_id": uid, "on": False})
 
 
 hub = Hub()

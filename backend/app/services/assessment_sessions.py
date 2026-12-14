@@ -18,14 +18,16 @@ import math
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
-from ..models import AnswerOption, Assessment, Question, Employee, RescanGrant, InternProfile, Submission, User
+from ..models import AnswerOption, Assessment, AssessmentParticipant, Question, RescanGrant, Submission, User
 from ..utils import iso_utc, now_utc
+from . import audience as aud_svc
 
 # "all" (stored as NULL) = every active intern. The other modes can include employees.
-AUDIENCE_MODES = ("all", "batches", "programs", "interns", "everyone", "employees", "departments", "people")
+AUDIENCE_MODES = ("all", "batches", "programs", "interns", "everyone", "employees", "departments", "people", "custom")
 PARTICIPANT_ROLES = ("intern", "employee")
 WINDOW_DEFAULT_S = 120
 WINDOW_MAX_S = 3600
@@ -48,30 +50,28 @@ def normalise_audience(mode: str, values: list) -> dict | None:
     return {"mode": mode, "values": clean}
 
 
+def audience_from(db: Session, body: dict, user: User, previous: dict | None = None) -> dict | None:
+    """Validated audience to store, from any accepted request format."""
+    mode = str(body.get("mode") or "all")
+    if mode != "custom":
+        return normalise_audience(mode, body.get("values") or [])
+    try:
+        custom = aud_svc.CustomAudience.model_validate({k: v for k, v in body.items() if v is not None})
+    except ValidationError:
+        raise HTTPException(422, "Invalid participant selection.") from None
+    return aud_svc.normalise_custom(db, custom, user, previous)
+
+
 def participant_ids(db: Session, a: Assessment) -> set[int] | None:
-    """Active intern user ids allowed to take this session, or None when every active intern may."""
+    """Active user ids allowed to take this session, or None when every active intern may (unpublished or older
+    assessments without a selection). A published assessment uses its fixed list."""
+    if a.participants_frozen_at is not None:
+        return set(db.scalars(select(User.id).join(AssessmentParticipant, AssessmentParticipant.user_id == User.id)
+                              .where(AssessmentParticipant.assessment_id == a.id, User.is_active.is_(True))))
     aud = a.audience or None
     if not aud or aud.get("mode") in (None, "all"):
         return None
-    mode, values = aud.get("mode"), aud.get("values") or []
-    if mode in ("everyone", "employees", "departments", "people"):
-        roles = PARTICIPANT_ROLES if mode in ("everyone", "people") else ("employee",)
-        stmt = select(User.id).where(User.role.in_(roles), User.is_active.is_(True))
-        if mode == "people":
-            stmt = stmt.where(User.id.in_([int(v) for v in values] or [-1]))
-        elif mode == "departments":
-            stmt = stmt.join(Employee, Employee.user_id == User.id).where(Employee.department.in_(values or [""]))
-        return set(db.scalars(stmt))
-    stmt = select(User.id).where(User.role == "intern", User.is_active.is_(True))
-    if mode == "interns":
-        stmt = stmt.where(User.id.in_([int(v) for v in values] or [-1]))
-    elif mode == "batches":
-        stmt = stmt.join(InternProfile, InternProfile.user_id == User.id).where(InternProfile.batch.in_(values or [""]))
-    elif mode == "programs":
-        stmt = stmt.join(InternProfile, InternProfile.user_id == User.id).where(InternProfile.program.in_(values or [""]))
-    else:
-        return None
-    return set(db.scalars(stmt))
+    return set(aud_svc.resolve(db, aud))
 
 
 def participant_count(db: Session, a: Assessment) -> int:
@@ -93,6 +93,8 @@ def correct_case():
 
 
 def is_participant(db: Session, a: Assessment, user: User) -> bool:
+    if a.participants_frozen_at is not None:
+        return user.role in PARTICIPANT_ROLES and aud_svc.row(db, a.id, user.id) is not None
     ids = participant_ids(db, a)
     return user.role == "intern" if ids is None else user.id in ids
 
@@ -109,6 +111,8 @@ def audience_summary(a: Assessment) -> str:
     aud = a.audience or None
     if not aud:
         return "All interns"
+    if aud["mode"] == "custom":
+        return aud_svc.summary(aud)
     n = len(aud.get("values") or [])
     if aud["mode"] == "interns":
         return f"{n} selected intern{'s' if n != 1 else ''}"

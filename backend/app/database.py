@@ -208,7 +208,12 @@ SQLITE_COLUMN_UPGRADES = {
     "assessments": [("delivery", "VARCHAR(16) NOT NULL DEFAULT 'self_paced'"), ("series_id", "INTEGER"),
                     ("session_no", "INTEGER NOT NULL DEFAULT 1"), ("session_label", "VARCHAR(120)"),
                     ("audience", "JSON"), ("mode", "VARCHAR(16) NOT NULL DEFAULT 'qr'"), ("exam_settings", "JSON"),
-                    ("announced_at", "DATETIME")],
+                    ("announced_at", "DATETIME"), ("participants_frozen_at", "DATETIME")],
+    "assessment_attempts": [("counters", "JSON"), ("camera_consent_at", "DATETIME"), ("camera_state", "VARCHAR(16)"),
+                            ("camera_faces", "INTEGER")],
+    "proctor_events": [("tallied", "BOOLEAN NOT NULL DEFAULT 0"), ("details", "JSON"), ("review", "VARCHAR(12)"),
+                       ("reviewed_by", "INTEGER REFERENCES users(id) ON DELETE SET NULL"),
+                       ("reviewed_at", "DATETIME")],
     "questions": [
         ("time_limit_s", "INTEGER NOT NULL DEFAULT 30"),
         ("opened_at", "DATETIME"),

@@ -174,7 +174,7 @@ def _lan_substitute(origin: str) -> str:
 
 
 def qr_url(kind: str, token: str, request: Request | None = None) -> str:
-    """kind: e (employee), s (intern), r (room), a (answer option)."""
+    """kind: e (employee), s (intern), r (room), a (answer option), q (question)."""
     return f"{public_base_url(request)}/{kind}/{token}"
 
 
@@ -195,7 +195,7 @@ def extract_token(payload: str) -> str:
 def qr_kind(payload: str) -> str | None:
     value = (payload or "").strip().split("?")[0].rstrip("/")
     parts = value.split("/")
-    if len(parts) >= 2 and parts[-2] in ("e", "s", "r", "a", "t"):
+    if len(parts) >= 2 and parts[-2] in ("e", "s", "r", "a", "q", "t"):
         return parts[-2]
     if "profile=" in payload:
         return "e"

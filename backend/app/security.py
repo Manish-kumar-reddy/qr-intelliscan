@@ -128,7 +128,26 @@ def get_current_user(
         raise HTTPException(status.HTTP_403_FORBIDDEN, {
             "reason": "password_change_required",
             "message": "Change your temporary password before using QR IntelliScan."})
+    if user.role in ("employee", "intern") and not request.url.path.startswith(ASSESSMENT_PATHS):
+        _assert_not_in_assessment(db, user, request.url.path)
     return user
+
+
+# While a person is kept inside an assessment, only these parts of the API answer until it ends. /api/assessments is
+# limited further: scanning, and the assessment itself, but not the list, other assessments or earlier results.
+ASSESSMENT_PATHS = ("/api/exam", "/api/assessments/scan", "/api/rescans", "/api/auth/", "/api/public", "/api/notifications",
+                    "/api/support/client-errors")
+
+
+def _assert_not_in_assessment(db: Session, user: User, path: str) -> None:
+    from .routers.assessments import path_of
+    from .services.attempts import held_in
+    held = held_in(db, user.id)
+    if held and not any(path.startswith(f"/api/assessments/{a.id}/") for a in held):
+        a = held[0]
+        raise HTTPException(423, {"reason": "assessment_locked", "assessment_id": a.id, "path": path_of(a),
+                                  "message": f"“{a.title}” is running. The rest of the website opens again when you "
+                                  "finish or leave it."})
 
 
 def user_from_token(db: Session, token: str) -> User:

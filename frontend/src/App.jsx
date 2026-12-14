@@ -21,6 +21,7 @@ const AssessmentDetail = lazy(() => import('./pages/AssessmentDetail'))
 const LiveSession = lazy(() => import('./pages/LiveSession'))
 const Rescans = lazy(() => import('./pages/Rescans'))
 const Exam = lazy(() => import('./pages/Exam'))
+const Groups = lazy(() => import('./pages/Groups'))
 const Monitor = lazy(() => import('./pages/Monitor'))
 const InternAssessment = lazy(() => import('./pages/InternAssessment'))
 const ScanAnswer = lazy(() => import('./pages/ScanAnswer'))
@@ -118,6 +119,7 @@ export default function App() {
                   <Route path="attendance" element={<RequireAuth roles={['admin', 'employee', 'intern']}><Attendance /></RequireAuth>} />
                   <Route path="intern-attendance" element={<RequireAuth roles={['admin', 'trainer']}><InternAttendance /></RequireAuth>} />
                   <Route path="interns" element={<RequireAuth roles={['admin']}><Interns /></RequireAuth>} />
+                  <Route path="groups" element={<RequireAuth roles={['admin', 'trainer']}><Groups /></RequireAuth>} />
                   <Route path="results" element={<RequireAuth roles={['intern', 'employee']}><AssessmentResults /></RequireAuth>} />
                   <Route path="assessments" element={<RequireAuth roles={['admin', 'trainer', 'intern', 'employee']}><Assessments /></RequireAuth>} />
                   <Route path="assessments/rescans" element={<RequireAuth roles={['admin', 'trainer']}><Rescans /></RequireAuth>} />
@@ -128,6 +130,7 @@ export default function App() {
                   <Route path="assessments/:id" element={<RoleSwitch map={{ intern: InternAssessment, employee: InternAssessment, admin: AssessmentDetail, trainer: AssessmentDetail }} />} />
                   <Route path="scan" element={<RequireAuth roles={['intern', 'employee']}><ScanAnswer /></RequireAuth>} />
                   <Route path="a/:token" element={<RequireAuth roles={['intern', 'employee']}><ScanAnswer /></RequireAuth>} />
+                  <Route path="q/:token" element={<RequireAuth roles={['intern', 'employee']}><ScanAnswer /></RequireAuth>} />
                   <Route path="rooms" element={<Rooms />} />
                   <Route path="bookings" element={<RequireAuth roles={['admin', 'trainer']}><MyBookings /></RequireAuth>} />
                   <Route path="rooms/:id" element={<RoomDetail />} />

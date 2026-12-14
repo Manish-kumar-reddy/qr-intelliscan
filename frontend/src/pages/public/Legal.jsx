@@ -7,7 +7,7 @@ import { BrandLogo } from '../../components/Brand'
  * Public Privacy Policy and Terms of Service (no sign-in needed). Keep the content accurate to what the code does:
  * any change in data handling (new scopes, new processors, new data) must be reflected here and in docs/LEGAL.md.
  */
-const UPDATED = '10 December 2026'
+const UPDATED = '13 December 2026'
 const OPERATOR = 'AI Samrat Private Limited'
 const CONTACT = 'info@aisamrat.com'
 const APP = 'QR IntelliScan'
@@ -78,6 +78,12 @@ export function Privacy() {
       <h3>Assessments, bookings and support</h3>
       <ul>
         <li>Assessment answers, scores and attempt times; meeting-room bookings; help-desk tickets, messages and any screenshots you attach.</li>
+      </ul>
+      <h3>Monitoring during assessments</h3>
+      <ul>
+        <li>While you take an assessment, the page records when it was hidden, lost focus, became much smaller, left full screen or lost its connection, with the time and duration. Your trainer uses this to review the attempt. We cannot see which other app, website or window you opened, and we do not read your screen.</li>
+        <li><b>Live camera (only exams marked “Live AI proctoring”).</b> You are told before the exam and must agree; without agreement the camera stays off, and you can ask your trainer for another way to take part. Authorised trainers and administrators can see the live picture while you write. We do not record video, store pictures or use the microphone. Your device counts how many faces are visible; the picture is not sent to an AI service, you are not recognised or compared with a photo, and no facial data is created. Only text events (for example “no face seen, 12 seconds”) are saved. They never disqualify you automatically.</li>
+        <li>Normally the picture goes directly and encrypted from your device to the trainer’s browser. If that is not possible, small still pictures pass through our server without being saved.</li>
       </ul>
       <h3>Technical data</h3>
       <ul>

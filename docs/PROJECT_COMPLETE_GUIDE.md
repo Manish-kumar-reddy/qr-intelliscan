@@ -8,7 +8,7 @@ assistance.
 |---|---|
 | This guide | What the system does, how it is built and how to run it |
 | [SOURCE_CODE_MAP.md](SOURCE_CODE_MAP.md) | Where each screen's code lives, down to the function and line |
-| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 223 API endpoints |
+| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 312 API endpoints |
 | [PROGRAMMING_CONCEPTS.md](PROGRAMMING_CONCEPTS.md) | The concepts used, each tied to real code |
 | [TECHNICAL_VIVA.md](TECHNICAL_VIVA.md) | Questions and answers to prepare for the viva |
 | [LIVE_DEMO_GUIDE.md](LIVE_DEMO_GUIDE.md) | Step-by-step demonstration script |
@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 467 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 518 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -225,6 +225,12 @@ statements to 5.
 - Page switches are recorded once each, with configurable warnings, limits and automatic locking.
 - A live dashboard with warnings, individual termination, disqualification and restoration.
 - PDF, Excel and CSV reports with original and official marks.
+
+- **2.4.0:** groups and batches; participants in any combination with a fixed list at publishing; security levels with an
+  assessment lock; a black screen on interruptions; monitoring through a whole QR session; suspected overlays and
+  split screen with their own counters; optional live front camera with a face count on the phone; event review;
+  a privacy scanner for QR assessments without camera picture or texts on the phone; required full screen; one changing QR
+  code per question as the default for new QR assessments (the earlier format with one code per answer remains).
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

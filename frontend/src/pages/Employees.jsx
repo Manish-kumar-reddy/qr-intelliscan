@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Camera, CheckCircle2, ClipboardCopy, X, Download, Eye, FileSpreadsheet, FileText, IdCard as IdIcon, KeyRound, Mail, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users } from 'lucide-react'
+import { Camera, CheckCircle2, ClipboardCopy, X, Download, Eye, FileSpreadsheet, FileText, IdCard as IdIcon, KeyRound, Mail, Pencil, Power, QrCode, RefreshCw, Share2, ShieldCheck, Trash2, Upload, UserPlus, Users, Layers } from 'lucide-react'
 import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
@@ -15,6 +15,7 @@ import { PasswordFields, suggestUsername } from '../components/accounts'
 import { DateField } from '../components/DateField'
 import { AccountPanel, useAccountActions } from '../components/AccountManager'
 import { useBulkAccountEmail } from '../components/bulk'
+import { AddToGroupDialog } from '../components/groups'
 
 export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown', 'Prefer not to disclose']
 
@@ -32,6 +33,7 @@ export default function Employees() {
   const navigate = useNavigate()
   const acct = useAccountActions()
   const [picked, setPicked] = useState(() => new Set())
+  const [grouping, setGrouping] = useState(false)
   const bulkMail = useBulkAccountEmail('employee')
   const base = (e) => `${e.employee_code}_${e.full_name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}`
 
@@ -99,6 +101,8 @@ export default function Employees() {
           <Button size="sm" icon={Mail} disabled={!picked.size} loading={bulkMail.busy} onClick={emailSelected} data-testid="email-selected">E-mail selected</Button>
           <Button size="sm" variant="secondary" icon={IdIcon} disabled={!picked.size} onClick={() => exportSelected('id-cards')} data-testid="cards-selected">ID cards</Button>
           <Button size="sm" variant="secondary" icon={QrCode} disabled={!picked.size} onClick={() => exportSelected('qr')} data-testid="qr-selected">QR codes</Button>
+          <Button size="sm" variant="secondary" icon={Layers} disabled={!picked.size} onClick={() => setGrouping(true)} data-testid="group-selected">Add to group</Button>
+          <AddToGroupDialog open={grouping} people={chosen} onClose={() => setGrouping(false)} onDone={() => setPicked(new Set())} />
         </div>
         <DataTable rows={rows} columns={columns} loading={loading} onRowClick={setViewing}
           selection={{ selected: picked, onChange: setPicked, label: (e) => e.full_name }}
