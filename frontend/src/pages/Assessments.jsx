@@ -8,6 +8,7 @@ import { Badge, Button, Card, CardBody, EmptyState, ErrorState, PageHeader, Prog
 import { DataTable } from '../components/ui/table'
 import { AssessmentState } from '../components/status'
 import { SessionBadge } from '../components/sessions'
+import { ResultsCell } from '../components/ResultsAction'
 import { JoinButton } from '../components/ActiveAssessments'
 
 const MODE = { pdf: { label: 'From PDF', tone: 'sky' }, manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI-assisted', tone: 'violet' }, ai_generated: { label: 'AI-generated', tone: 'brand' } }
@@ -19,7 +20,7 @@ export default function Assessments() {
 
 function TrainerList() {
   const navigate = useNavigate()
-  const { data, loading, error, reload } = useApi('/api/assessments', { interval: 20000 })
+  const { data, loading, error, reload, setData } = useApi('/api/assessments', { interval: 20000 })
   const pending = useApi('/api/rescans/summary', { interval: 30000 })
   const [tab, setTab] = useState('all')
   const rows = useMemo(() => (data || []).filter((a) => tab === 'all' || a.state === tab), [data, tab])
@@ -43,7 +44,7 @@ function TrainerList() {
             { key: 'participant_count', header: 'Participants', cell: (a) => <span className="tabular">{a.participant_count}</span> },
             { key: 'accuracy', header: 'Accuracy', className: 'hidden sm:table-cell', cell: (a) => (a.accuracy === null ? <span className="text-faint">—</span> : <div className="flex w-28 items-center gap-2"><Progress value={a.accuracy} tone={a.accuracy >= 70 ? 'green' : a.accuracy >= 40 ? 'amber' : 'red'} /><span className="text-xs tabular">{pct(a.accuracy)}</span></div>) },
             { key: 'starts_at', header: 'Window', className: 'hidden lg:table-cell', cell: (a) => <span className="text-xs text-muted">{a.starts_at ? fmtDateTime(a.starts_at) : 'Immediately'}{a.ends_at && ` → ${fmtDateTime(a.ends_at)}`}</span> },
-            { key: 'results_released', header: 'Results', className: 'hidden lg:table-cell', cell: (a) => (a.results_released ? <Badge tone="green">Released</Badge> : <Badge>Hidden</Badge>) },
+            { key: 'results_released', header: 'Results', className: 'hidden lg:table-cell', cell: (a) => <ResultsCell a={a} onDone={(r) => setData((list) => list.map((x) => (x.id === r.id ? { ...x, results_released: r.results_released, actions: r.actions } : x)))} /> },
             { key: 'created_at', header: 'Created', className: 'hidden xl:table-cell', cell: (a) => <span className="text-xs text-muted">{fmtDateTime(a.created_at)}</span> },
           ]} />
       </Card>

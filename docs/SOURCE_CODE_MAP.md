@@ -74,10 +74,10 @@ downloads a page's code only when it is opened.
 | Step | Where |
 |---|---|
 | Scan page opens the full-screen Lens camera at once (`autoStart`) | [ScanAnswer.jsx](../frontend/src/pages/ScanAnswer.jsx#L100) → [QrScanner.jsx](../frontend/src/components/QrScanner.jsx#L19) → [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L130) |
-| Camera opens (rear, 1920×1080 ideal, continuous focus, hardware zoom/torch if offered) | [`startCamera`](../frontend/src/components/LensScanner.jsx#L333) |
-| Every visible QR is found, outlined and given a pill | [detection loop](../frontend/src/components/LensScanner.jsx#L430), [`grab`](../frontend/src/components/LensScanner.jsx#L289), [`detectCanvas`](../frontend/src/components/LensScanner.jsx#L309), [`ingest`](../frontend/src/components/LensScanner.jsx#L232), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L121) |
-| Pills read "Select Answer A/B/C/D" (letter only, never correctness) | [`resolveOnce`](../frontend/src/components/LensScanner.jsx#L53) → `POST /api/assessments/scan/identify` for answers, `POST /api/qr/resolve` for other codes → [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33) |
-| Intern taps one pill; nothing happens on detection alone | [`choose`](../frontend/src/components/LensScanner.jsx#L586) |
+| Camera opens (rear, 1920×1080 ideal, continuous focus, hardware zoom/torch if offered) | [`startCamera`](../frontend/src/components/LensScanner.jsx#L350) |
+| Every visible QR is found, outlined and given a pill | [detection loop](../frontend/src/components/LensScanner.jsx#L430), [`grab`](../frontend/src/components/LensScanner.jsx#L297), [`detectCanvas`](../frontend/src/components/LensScanner.jsx#L326), [`ingest`](../frontend/src/components/LensScanner.jsx#L240), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L125) |
+| Pills read "Select Answer A/B/C/D" (letter only, never correctness) | [`resolveOnce`](../frontend/src/components/LensScanner.jsx#L57) → `POST /api/assessments/scan/identify` for answers, `POST /api/qr/resolve` for other codes → [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33) |
+| Intern taps one pill; nothing happens on detection alone | [`choose`](../frontend/src/components/LensScanner.jsx#L626) |
 | Preview (no write) | [ScanAnswer.jsx `preview`](../frontend/src/pages/ScanAnswer.jsx#L26) → `GET /api/assessments/scan/preview` → [`scan_preview`](../backend/app/routers/assessments.py#L982) |
 | Shared checks: token, participant, session, time, duplicate, rescan | [`_scan_context`](../backend/app/routers/assessments.py#L891), [`_assert_open`](../backend/app/routers/assessments.py#L852), [`_usable_grant`](../backend/app/routers/assessments.py#L881), [`_duplicate_error`](../backend/app/routers/assessments.py#L946) |
 | Confirm screen with countdown | [`ConfirmTimed`](../frontend/src/pages/ScanAnswer.jsx#L178) |
@@ -93,19 +93,19 @@ wraps it with the **Upload image** and hardware **Scanner** (keyboard-wedge) tab
 | Step | Where |
 |---|---|
 | Full screen (Fullscreen API, otherwise a fixed full-viewport layer); page scroll locked | [LensScanner.jsx](../frontend/src/components/LensScanner.jsx#L95) |
-| Engine choice: native `BarcodeDetector` if the browser has it, otherwise a Web Worker | [`hasNativeQr`](../frontend/src/components/LensScanner.jsx#L71) |
+| Engine choice: native `BarcodeDetector` if the browser has it, otherwise a Web Worker | [`hasNativeQr`](../frontend/src/components/LensScanner.jsx#L75) |
 | Worker: zxing-wasm (many codes per frame), jsQR multi-pass as last resort | [qrWorker.js `zxing`](../frontend/src/lib/qrWorker.js#L18), [`jsqrMulti`](../frontend/src/lib/qrWorker.js#L26) |
-| Visible region of the video copied to a canvas (object-cover crop + digital zoom) | [`grab`](../frontend/src/components/LensScanner.jsx#L289) |
-| Corner points mapped to screen; tracks keyed by payload, smoothed each animation frame | [`ingest`](../frontend/src/components/LensScanner.jsx#L232), [rAF smoothing](../frontend/src/components/LensScanner.jsx#L175) |
-| Rounded white outline per code | [`outlinePath`](../frontend/src/components/LensScanner.jsx#L95) |
-| Pill placement, real text width, compact pills when crowded | [`textWidth`](../frontend/src/components/LensScanner.jsx#L114), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L121) |
+| Visible region of the video copied to a canvas (object-cover crop + digital zoom) | [`grab`](../frontend/src/components/LensScanner.jsx#L297) |
+| Corner points mapped to screen; tracks keyed by payload, smoothed each animation frame | [`ingest`](../frontend/src/components/LensScanner.jsx#L240), [rAF smoothing](../frontend/src/components/LensScanner.jsx#L175) |
+| Rounded white outline per code | [`outlinePath`](../frontend/src/components/LensScanner.jsx#L99) |
+| Pill placement, real text width, compact pills when crowded | [`textWidth`](../frontend/src/components/LensScanner.jsx#L118), [`layoutPills`](../frontend/src/components/LensScanner.jsx#L125) |
 | Labels and safety (unsafe schemes blocked; no tokens shown) | [qrLabel.js `classify`](../frontend/src/lib/qrLabel.js#L13), [`refine`](../frontend/src/lib/qrLabel.js#L35), [`safeHttpUrl`](../frontend/src/lib/qrLabel.js#L51) |
-| Pinch, trackpad pinch, wheel, Safari gesture events, keyboard | [gesture effect](../frontend/src/components/LensScanner.jsx#L371), [`applyZoom`](../frontend/src/components/LensScanner.jsx#L465) |
-| Shutter freezes the frame (thorough decode, codes stay tappable) | [`freezeOn`](../frontend/src/components/LensScanner.jsx#L547) |
+| Pinch, trackpad pinch, wheel, Safari gesture events, keyboard | [gesture effect](../frontend/src/components/LensScanner.jsx#L371), [`applyZoom`](../frontend/src/components/LensScanner.jsx#L484) |
+| Shutter freezes the frame (thorough decode, codes stay tappable) | [`freezeOn`](../frontend/src/components/LensScanner.jsx#L587) |
 | Upload image (several codes → a choice list) | [qrFile.js `decodeImageFile`](../frontend/src/lib/qrFile.js#L3), [QrScanner.jsx `onFile`](../frontend/src/components/QrScanner.jsx#L30) |
 | Server label lookup (answer letter, own ID card) | [misc.py `resolve`](../backend/app/routers/misc.py#L374) |
-| Desktop: large centred 16:9 modal over a blurred page, optional full screen; phones: immersive | [layout](../frontend/src/components/LensScanner.jsx#L462), [`toggleFull`](../frontend/src/components/LensScanner.jsx#L490) |
-| Attendance mode: own ID processed automatically once; others labelled "Not your ID card" | [`fire`](../frontend/src/components/LensScanner.jsx#L182), [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33), [Attendance.jsx `autoProcess`](../frontend/src/pages/Attendance.jsx#L67) |
+| Desktop: large centred 16:9 modal over a blurred page, optional full screen; phones: immersive | [layout](../frontend/src/components/LensScanner.jsx#L462), [`toggleFull`](../frontend/src/components/LensScanner.jsx#L530) |
+| Attendance mode: own ID processed automatically once; others labelled "Not your ID card" | [`fire`](../frontend/src/components/LensScanner.jsx#L190), [qrLabel.js `refine`](../frontend/src/lib/qrLabel.js#L33), [Attendance.jsx `autoProcess`](../frontend/src/pages/Attendance.jsx#L67) |
 | General mode: tap routes directly (profile, room, answer confirm, link, text preview) | [UniversalScan.jsx](../frontend/src/components/layout/UniversalScan.jsx) |
 | Hardware (keyboard-wedge) scanner inside the camera view | [wedge listener](../frontend/src/components/LensScanner.jsx#L352) |
 
@@ -262,17 +262,17 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [32](../frontend/src/pages/AssessmentDetail.jsx#L32) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:619](../backend/app/routers/assessments.py#L619) |
-| [33](../frontend/src/pages/AssessmentDetail.jsx#L33) | `GET /api/assessments/${id}/results` | `results()` — [assessments.py:813](../backend/app/routers/assessments.py#L813) |
-| [46](../frontend/src/pages/AssessmentDetail.jsx#L46) | `POST /api/assessments/${id}/duplicate` | `duplicate()` — [sessions.py:134](../backend/app/routers/sessions.py#L134) |
-| [49](../frontend/src/pages/AssessmentDetail.jsx#L49) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
-| [82](../frontend/src/pages/AssessmentDetail.jsx#L82) | `GET /api/assessments/${id}/results.csv` | `results_csv()` — [assessments.py:820](../backend/app/routers/assessments.py#L820) |
-| [86](../frontend/src/pages/AssessmentDetail.jsx#L86) | `DELETE /api/assessments/${id}` | `delete()` — [assessments.py:733](../backend/app/routers/assessments.py#L733) |
-| [185](../frontend/src/pages/AssessmentDetail.jsx#L185) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
-| [220](../frontend/src/pages/AssessmentDetail.jsx#L220) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
-| [302](../frontend/src/pages/AssessmentDetail.jsx#L302) | `PATCH /api/assessments/${a.id}/schedule` | `schedule()` — [assessments.py:644](../backend/app/routers/assessments.py#L644) |
-| [319](../frontend/src/pages/AssessmentDetail.jsx#L319) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
-| [330](../frontend/src/pages/AssessmentDetail.jsx#L330) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
+| [33](../frontend/src/pages/AssessmentDetail.jsx#L33) | `GET /api/assessments/${id}` | `get_one()` — [assessments.py:619](../backend/app/routers/assessments.py#L619) |
+| [34](../frontend/src/pages/AssessmentDetail.jsx#L34) | `GET /api/assessments/${id}/results` | `results()` — [assessments.py:813](../backend/app/routers/assessments.py#L813) |
+| [47](../frontend/src/pages/AssessmentDetail.jsx#L47) | `POST /api/assessments/${id}/duplicate` | `duplicate()` — [sessions.py:134](../backend/app/routers/sessions.py#L134) |
+| [50](../frontend/src/pages/AssessmentDetail.jsx#L50) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
+| [81](../frontend/src/pages/AssessmentDetail.jsx#L81) | `GET /api/assessments/${id}/results.csv` | `results_csv()` — [assessments.py:820](../backend/app/routers/assessments.py#L820) |
+| [85](../frontend/src/pages/AssessmentDetail.jsx#L85) | `DELETE /api/assessments/${id}` | `delete()` — [assessments.py:733](../backend/app/routers/assessments.py#L733) |
+| [184](../frontend/src/pages/AssessmentDetail.jsx#L184) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
+| [219](../frontend/src/pages/AssessmentDetail.jsx#L219) | `GET /api/assessments/${a.id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
+| [301](../frontend/src/pages/AssessmentDetail.jsx#L301) | `PATCH /api/assessments/${a.id}/schedule` | `schedule()` — [assessments.py:644](../backend/app/routers/assessments.py#L644) |
+| [318](../frontend/src/pages/AssessmentDetail.jsx#L318) | `GET /api/assessments/${id}/live` | `live_state()` — [assessments.py:1393](../backend/app/routers/assessments.py#L1393) |
+| [329](../frontend/src/pages/AssessmentDetail.jsx#L329) | `POST /api/assessments/${id}/${path}` | one of several actions on this resource, chosen at run time (see the rows for the same file) |
 
 #### [AssessmentEditor.jsx](../frontend/src/pages/AssessmentEditor.jsx) — `AssessmentEditor`
 
@@ -299,9 +299,9 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [22](../frontend/src/pages/Assessments.jsx#L22) | `GET /api/assessments` | `list_assessments()` — [assessments.py:511](../backend/app/routers/assessments.py#L511) |
-| [23](../frontend/src/pages/Assessments.jsx#L23) | `GET /api/rescans/summary` | `rescan_summary()` — [sessions.py:447](../backend/app/routers/sessions.py#L447) |
-| [56](../frontend/src/pages/Assessments.jsx#L56) | `GET /api/assessments` | `list_assessments()` — [assessments.py:511](../backend/app/routers/assessments.py#L511) |
+| [23](../frontend/src/pages/Assessments.jsx#L23) | `GET /api/assessments` | `list_assessments()` — [assessments.py:511](../backend/app/routers/assessments.py#L511) |
+| [24](../frontend/src/pages/Assessments.jsx#L24) | `GET /api/rescans/summary` | `rescan_summary()` — [sessions.py:447](../backend/app/routers/sessions.py#L447) |
+| [57](../frontend/src/pages/Assessments.jsx#L57) | `GET /api/assessments` | `list_assessments()` — [assessments.py:511](../backend/app/routers/assessments.py#L511) |
 
 #### [Attendance.jsx](../frontend/src/pages/Attendance.jsx) — `Attendance`
 
@@ -746,8 +746,8 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [54](../frontend/src/components/LensScanner.jsx#L54) | `POST /api/qr/resolve` | `resolve()` — [misc.py:375](../backend/app/routers/misc.py#L375) |
-| [63](../frontend/src/components/LensScanner.jsx#L63) | `POST /api/assessments/scan/identify` | `identify()` — [assessments.py:961](../backend/app/routers/assessments.py#L961) |
+| [58](../frontend/src/components/LensScanner.jsx#L58) | `POST /api/qr/resolve` | `resolve()` — [misc.py:375](../backend/app/routers/misc.py#L375) |
+| [67](../frontend/src/components/LensScanner.jsx#L67) | `POST /api/assessments/scan/identify` | `identify()` — [assessments.py:961](../backend/app/routers/assessments.py#L961) |
 
 #### [LiveBar.jsx](../frontend/src/components/LiveBar.jsx)
 
@@ -783,6 +783,12 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 |---:|---|---|
 | [45](../frontend/src/components/ProposalReview.jsx#L45) | `POST /api/company/ai/proposals/${proposal.id}/apply` | `apply()` — [company.py:282](../backend/app/routers/company.py#L282) |
 | [49](../frontend/src/components/ProposalReview.jsx#L49) | `POST /api/company/ai/proposals/${proposal.id}/reject` | `reject()` — [company.py:303](../backend/app/routers/company.py#L303) |
+
+#### [ResultsAction.jsx](../frontend/src/components/ResultsAction.jsx)
+
+| Line | Request | Backend function |
+|---:|---|---|
+| [23](../frontend/src/components/ResultsAction.jsx#L23) | `POST /api/assessments/${a.id}/release` | `release()` — [assessments.py:715](../backend/app/routers/assessments.py#L715) |
 
 #### [SignInHelp.jsx](../frontend/src/components/SignInHelp.jsx)
 
@@ -918,4 +924,4 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [15](../frontend/src/lib/rtc.js#L15) | `GET /api/exam/ice` | `ice()` — [exam.py:229](../backend/app/routers/exam.py#L229) |
+| [22](../frontend/src/lib/rtc.js#L22) | `GET /api/exam/ice` | `ice()` — [exam.py:229](../backend/app/routers/exam.py#L229) |

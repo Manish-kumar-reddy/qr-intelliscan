@@ -606,6 +606,7 @@ AUTH_TIMEOUT_S = 10
 RECHECK_S = 60
 MAX_VIEWERS = 3                 # a phone sends its camera separately to every viewer
 RTC_MAX = {"offer": 24000, "answer": 24000, "frame": 60000}       # characters; every other message: 2000
+RTC_QUALITY = ("low", "high", "360", "480", "720", "1080")           # low, high: pages opened before version 2.4.3
 RTC_TRAINER, RTC_PHONE = ("view", "answer", "quality", "still", "bye"), ("offer", "frame", "bye", "failed")
 
 
@@ -634,7 +635,7 @@ def _camera_signal(conn: Conn, msg: dict, aid: int) -> None:
             return
         for p in phones:
             p.push({"type": "rtc", "op": op, "assessment_id": aid, "viewer": conn.id, "sdp": msg.get("sdp"),
-                    "quality": "high" if msg.get("quality") == "high" else "low", "on": bool(msg.get("on"))})
+                    "quality": msg.get("quality") if msg.get("quality") in RTC_QUALITY else "low", "on": bool(msg.get("on"))})
         return
     viewer = hub.get(str(msg.get("viewer") or ""))
     if op not in RTC_PHONE or conn.camera != aid or viewer is None or (aid, conn.user_id) not in viewer.viewing:

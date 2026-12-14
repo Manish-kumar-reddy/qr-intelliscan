@@ -239,8 +239,9 @@ statements to 5.
 
 - **2.4.2:** a limit for suspected overlays (Circle to Search, floating windows), enforced by the server; joining after
   "Not now"; Run again with changed settings; a QR-Only scanner; "Scan first, reveal later" with an optional front camera;
-  a separate projector window with only the exam, and a floating live preview on every trainer and admin page. Intern ID
-  cards are red.
+  a separate projector window with only the exam, and a floating live preview on every trainer and admin page.
+- **2.4.3:** camera quality that follows the phone and the connection (up to Full HD for one enlarged participant), with the really received
+  size on the screen; scanning from greater distances; release and hide results in the assessment list; intern ID cards in royal purple.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

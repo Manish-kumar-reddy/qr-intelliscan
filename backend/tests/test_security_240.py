@@ -349,6 +349,11 @@ def test_camera_signalling_is_only_for_the_authorised_trainer(client, trainer, a
         assert until(tr, type="rtc", op="offer")["user_id"] == e
         tr.send_json({**view, "op": "answer", "sdp": "v=0 answer"})
         assert until(phone, type="rtc", op="answer")["viewer"] == req["viewer"]
+        # only known quality names reach the phone; anything else is the smallest picture
+        for sent, got in [("1080", "1080"), ("720", "720"), ("480", "480"), ("360", "360"), ("high", "high"), ("4320", "low"),
+                          (1080, "low"), (["1080"], "low"), ({"a": 1}, "low"), (None, "low")]:
+            tr.send_json({**view, "op": "quality", "quality": sent})
+            assert until(phone, type="rtc", op="quality")["quality"] == got
         phone.send_json({"type": "rtc", "assessment_id": aid, "op": "frame", "viewer": req["viewer"], "jpeg": "javascript:x"})
         phone.send_json({"type": "rtc", "assessment_id": aid, "op": "offer", "viewer": "made-up", "sdp": "x"})
         sync(phone)

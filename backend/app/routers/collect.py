@@ -758,7 +758,7 @@ def export_ids(fid: int, kind: Literal["qr", "id-cards"], request: Request, ids:
     site = card_site(c.website)
     badge, label = ("EMPLOYEE", "Employee ID") if who == "employee" else ("INTERN", "Intern ID")
     return _file(cards_zip(people, c.name, url, site, badge=badge, id_label=label, logo=card_logo(c),
-                           theme="navy" if who == "employee" else "red"),
+                           theme="navy" if who == "employee" else "purple"),
                  f"{who}-id-cards-form-{f.id}.zip", "application/zip")
 
 

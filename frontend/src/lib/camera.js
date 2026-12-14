@@ -5,9 +5,12 @@ import { FaceRules } from './faceRules'
 import { useLive } from './live'
 import { quiet } from './proctor'
 import { CameraSender } from './rtc'
+import { tuneCamera } from './cameraTune'
+import { capture, captureSide } from './videoQuality'
 
 const LOOK_MS = 1000
-const WANTED = { audio: false, video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } } }
+const WANTED = { audio: false, video: { facingMode: { ideal: 'user' }, ...capture(480) } }
+const DOWN_MS = 6000                                  // go back to the small size only when nobody needs HD for this long
 
 /**
  * on: the camera should run (checking before the exam, or while it runs).
@@ -26,8 +29,31 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
   const why = useRef(null)
   const reportRef = useRef(report)
   reportRef.current = report
+  const size = useRef({ now: 480, want: 480, most: 1080, job: null, down: null, at: 0, fails: 0 })      // what the camera films in (short side)
+
+  /** Filming in HD costs battery and heat, so the camera does it only while a trainer looks at this person in HD. */
+  const film = useCallback((level) => {
+    const z = size.current
+    z.want = Math.min(z.most, captureSide(level))
+    if (z.want >= z.now) { clearTimeout(z.down); z.down = null }
+    const change = async () => {
+      const t = stream.current?.getVideoTracks()[0]
+      const to = z.want
+      if (!t || t.readyState !== 'live' || to === z.now) return
+      z.now = to
+      z.at = Date.now()
+      await t.applyConstraints(capture(to)).catch(() => {})      // a camera that cannot do it keeps its size
+      await tuneCamera(t)
+      await sender.current?.retune()
+    }
+    const run = () => { z.down = null; z.job = (z.job || Promise.resolve()).then(change).catch(() => {}) }
+    if (z.want > z.now) run()
+    else if (z.want < z.now && !z.down) z.down = setTimeout(run, DOWN_MS)
+  }, [])
 
   const stop = useCallback(() => {
+    clearTimeout(size.current.down)
+    Object.assign(size.current, { now: 480, want: 480, down: null })
     stream.current?.getTracks().forEach((t) => { t.onended = t.onmute = t.onunmute = null; t.stop() })
     stream.current = null
     if (video.current) video.current.srcObject = null
@@ -44,8 +70,11 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
       stop()
       stream.current = s
       const t = s.getVideoTracks()[0]
-      t.onended = () => { why.current = 'ended'; setState('interrupted') }
-      t.onmute = () => { why.current = document.hidden ? 'page_hidden' : 'muted'; setState('interrupted') }
+      tuneCamera(t)
+      // Stopped twice right after a change to HD: this phone cannot do it and stays with the small size. Once may be a call.
+      t.onended = () => { const z = size.current; if (z.now > 480 && Date.now() - z.at < 8000 && ++z.fails > 1) z.most = 480; why.current = 'ended'; setState('interrupted') }
+      const muted = () => { if (t.muted && stream.current === s) { why.current = document.hidden ? 'page_hidden' : 'muted'; setState('interrupted') } }
+      t.onmute = () => { if (Date.now() - size.current.at < 2500) setTimeout(muted, 2500); else muted() }      // a change of size may mute for a moment
       t.onunmute = () => setState('live')
       if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}) }
       why.current = null
@@ -124,11 +153,11 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
   const filming = on && !!report && ['live', 'interrupted'].includes(state)
   useEffect(() => {
     if (!filming || !connected) return undefined
-    sender.current = new CameraSender({ aid, send, stream: () => stream.current, video: () => video.current })
+    sender.current = new CameraSender({ aid, send, stream: () => stream.current, video: () => video.current, film })
     const off = subscribe((m) => sender.current?.on(m))
     send({ type: 'camera', assessment_id: aid, on: true })
     return () => { off(); sender.current?.stop(); sender.current = null; send({ type: 'camera', assessment_id: aid, on: false }) }
-  }, [filming, connected, aid, send, subscribe])
+  }, [filming, connected, aid, send, subscribe, film])
 
   const attach = useCallback((el) => {
     video.current = el

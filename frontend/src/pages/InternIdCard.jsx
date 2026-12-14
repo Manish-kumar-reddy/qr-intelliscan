@@ -8,7 +8,7 @@ import { Button, Callout, Card, CardBody, CardHeader, EmptyState, ErrorState, Ke
 import { IdCard, IdCardActions } from '../components/IdCard'
 import { CopyButton } from '../components/Qr'
 
-/** The signed-in intern's red ID card: PNG / print from the browser, or the server-rendered PDF. */
+/** The signed-in intern's purple ID card: PNG / print from the browser, or the server-rendered PDF. */
 export default function InternIdCard() {
   const me = useApi('/api/interns/me')
   const company = useApi('/api/public/company')

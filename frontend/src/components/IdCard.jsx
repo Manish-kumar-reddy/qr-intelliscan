@@ -19,12 +19,12 @@ export function cardSite(website) {
 
 const THEME = {
   employee: { head: 'bg-navy-900', glow: 'radial-gradient(circle at 85% 20%, #818cf8 0, transparent 45%), radial-gradient(circle at 10% 120%, #4f46e5 0, transparent 50%)', tag: 'bg-brand-50 text-brand-700', bar: 'from-brand-600 via-indigo-400 to-brand-600', pill: 'bg-white/10 px-2 py-0.5 text-[10px] font-medium', badge: 'Employee', idLabel: 'Employee ID' },
-  intern: { head: 'bg-[#B91C1C]', glow: 'radial-gradient(circle at 85% 20%, #ffffff 0, transparent 45%), radial-gradient(circle at 10% 120%, #7f1d1d 0, transparent 50%)', tag: 'bg-red-50 text-[#B91C1C]', bar: 'from-[#B91C1C] via-red-400 to-[#B91C1C]', pill: 'bg-white px-2.5 py-1 text-[12px] font-bold text-[#B91C1C]', qr: 'contrast-[4]', badge: 'Intern', idLabel: 'Intern ID' },
+  intern: { head: 'bg-[#7C3AED]', glow: 'radial-gradient(circle at 85% 20%, #ffffff 0, transparent 45%), radial-gradient(circle at 10% 120%, #4c1d95 0, transparent 50%)', tag: 'bg-violet-50 text-[#6D28D9]', bar: 'from-[#7C3AED] via-violet-400 to-[#7C3AED]', pill: 'bg-[#4C1D95] px-2.5 py-1 text-[12px] font-bold text-white ring-1 ring-white', qr: 'contrast-[4]', badge: 'Intern', idLabel: 'Intern ID' },
 }
 
 /**
  * Digital ID card (CR80 proportions) rendered in HTML so it can be exported as a crisp PNG.
- * kind="employee" (navy, default) or kind="intern" (red; also shows the internship end date). For an intern pass
+ * kind="employee" (navy, default) or kind="intern" (purple; also shows the internship end date). For an intern pass
  * the record with employee_code set to the intern ID.
  */
 export const IdCard = forwardRef(function IdCard({ employee, company, kind = 'employee' }, ref) {

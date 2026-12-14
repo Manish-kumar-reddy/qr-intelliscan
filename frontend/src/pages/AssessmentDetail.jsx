@@ -12,6 +12,7 @@ import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
 import { cn, fmtDateTime, pct, relativeTime, toLocalInput } from '../lib/utils'
 import { Avatar, Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, ErrorState, Field, Input, PageHeader, Progress, Skeleton, StatCard, Tabs } from '../components/ui/primitives'
+import { releaseQuestion } from '../components/ResultsAction'
 import { DataTable } from '../components/ui/table'
 import { Dialog, useConfirm } from '../components/ui/dialog'
 import { AssessmentState } from '../components/status'
@@ -62,9 +63,7 @@ export default function AssessmentDetail() {
           {can('monitor') && <Button variant={d.mode === 'mobile' && d.state !== 'ended' ? 'primary' : 'secondary'} icon={MonitorCheck} onClick={() => navigate(`/assessments/${id}/monitor`)}>{d.state === 'ended' ? 'Review' : 'Monitor live'}</Button>}
           {d.mode !== 'mobile' && <Button variant="secondary" icon={Maximize2} onClick={() => (d.exam_settings?.qr_format === 'single' && d.exam_settings.presentation === 'scan_first' ? navigate(`/assessments/${id}/live`) : setPresent(0))}>Present QR</Button>}
           <Button variant="secondary" icon={d.results_released ? EyeOff : Eye} onClick={() => confirm({
-            title: d.results_released ? 'Hide results from interns?' : 'Release results to interns?',
-            description: d.results_released ? 'Interns will no longer see scores or correct answers.' : d.exam_settings && d.exam_settings.show_answers === false ? 'Participants will see their score. Correct answers stay hidden (exam settings).' : `Participants will see their score, the correct answers and explanations.${d.mode === 'mobile' ? '' : ' Rescans are no longer possible once results are released.'}`,
-            confirmLabel: d.results_released ? 'Hide results' : 'Release results', action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
+            ...releaseQuestion(d), action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
           })}>{d.results_released ? 'Hide results' : 'Release results'}</Button>
           {can('close') && <Button variant="secondary" icon={Lock} onClick={() => confirm({ title: 'Close assessment now?', description: 'Interns will no longer be able to submit answers. You can run it again later as a new session.', danger: true, confirmLabel: 'Close assessment', action: () => act('close', 'Assessment closed') })}>Close assessment</Button>}
         </>} />

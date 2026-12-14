@@ -6,6 +6,8 @@ import { classify, refine } from '../lib/qrLabel'
 import { enterFullscreen, fullscreenRequired, leaveFullscreen, quiet } from '../lib/proctor'
 import { choices, guidance, placeLetters } from '../lib/scanGuide'
 import { onCorners, qrPath } from '../lib/qrPath'
+import { capabilities, tuneCamera } from '../lib/cameraTune'
+import { canFilmMore, Escalation, FarSearch, rear } from '../lib/farSearch'
 
 /*
  * Full-screen "Lens" QR scanner used by every camera workflow in IntelliScan.
@@ -13,6 +15,8 @@ import { onCorners, qrPath } from '../lib/qrPath'
  * Detection   native BarcodeDetector (Chrome / Edge / Android: many codes per frame, with corner points) or, where it
  *             is missing (Safari, Firefox), a Web Worker running zxing-wasm (ZXing C++ in WebAssembly, multi-symbol).
  *             Frames are processed on this device only; nothing is uploaded.
+ * Distance    between two looks at the whole frame, one part of it is read in full camera resolution; while nothing is found
+ *             the camera goes up to 4K, and with one code per question it tries its own zoom (lib/farSearch.js).
  * Mapping     each frame is cropped to exactly what is visible on screen (object-fit: cover + digital zoom), so a
  *             point in the detection canvas maps to the screen by one scale factor (mirrored for the front camera).
  * Overlays    every detected code gets a white rounded outline on its real corners and a dark pill. Tracks are
@@ -155,6 +159,10 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const hwRef = useRef(null)            // hardware zoom capability {min, max} or null
   const sizeRef = useRef({ w: 0, h: 0 })
   const frozenRef = useRef(null)
+  const farRef = useRef(new FarSearch())
+  const moreRef = useRef(null)          // Escalation of the open camera
+  const farAt = useRef(0)               // a code was last found in full resolution only
+  const noMore = useRef(false)          // this camera stopped when it was asked for 4K
   const stopRef = useRef(false)
   const [status, setStatus] = useState('starting')
   const [error, setError] = useState(null)
@@ -229,7 +237,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     })
   }, [intent])
 
-  const ingest = useCallback((codes, toScreen, { replace = false } = {}) => {
+  const ingest = useCallback((codes, toScreen, { replace = false, far = false } = {}) => {
     const now = performance.now()
     const map = tracksRef.current
     if (replace) map.clear()
@@ -242,10 +250,10 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     }
     for (const [data, { pts }] of best) {
       const t = map.get(data)
-      if (t) { t.target = pts; t.seen = now; if (t.askAt < now) ask(t) } else {
+      if (t) { t.target = pts; t.seen = now; t.far = far; if (t.askAt < now) ask(t) } else {
         const base = classify(data)
         const info = door ? (base.kind === 'ticket' ? base : { ...base, ...NOT_TICKET }) : auto && !base.app ? { ...base, ...NOT_ID } : base
-        const nt = { key: data, data, target: pts, disp: pts, seen: now, born: now, info }
+        const nt = { key: data, data, target: pts, disp: pts, seen: now, born: now, info, far }
         map.set(data, nt)
         if (door) { if (info.kind === 'ticket') fire(data, info) }          // verified by the server, no tap needed
         else if (intent === 'answer' && resolve) { if (info.app) ask(nt); else { nt.info = { ...info, checked: true, valid: false } } }
@@ -272,7 +280,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
       const map = tracksRef.current
       let changed = false
       for (const [k, t] of map) {
-        if (!frozenRef.current && now - t.seen > ttl) { map.delete(k); changed = true; continue }
+        if (!frozenRef.current && now - t.seen > (t.far ? 1800 : ttl)) { map.delete(k); changed = true; continue }
         const d = t.disp.map((p, i) => ({ x: p.x + (t.target[i].x - p.x) * 0.45, y: p.y + (t.target[i].y - p.y) * 0.45 }))
         if (d.some((p, i) => Math.abs(p.x - t.disp[i].x) > 0.3 || Math.abs(p.y - t.disp[i].y) > 0.3)) changed = true
         t.disp = d
@@ -286,7 +294,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const tracksRefLen = useRef(0)
 
   // ---------------------------------------------------------------- frame grab: exactly the visible region
-  const grab = useCallback((maxSide = 1280) => {
+  const grab = useCallback((maxSide = 1280, choosePart = null) => {       // choosePart(w, h): a part to read in full resolution, or null
     const v = videoRef.current
     const { w: cw, h: ch } = sizeRef.current
     if (!v || !v.videoWidth || !cw) return null
@@ -296,13 +304,22 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     const s0 = (whole ? Math.min : Math.max)(cw / v.videoWidth, ch / v.videoHeight) * zd
     const sw = whole ? v.videoWidth / zd : cw / s0; const sh = whole ? v.videoHeight / zd : ch / s0
     const sx = (v.videoWidth - sw) / 2; const sy = (v.videoHeight - sh) / 2
+    const part = choosePart?.(sw, sh) || null
+    const mirror = facing === 'user'
+    if (part) {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round(part.w); canvas.height = Math.round(part.h)
+      canvas.getContext('2d', { willReadFrequently: true }).drawImage(v, sx + part.x, sy + part.y, part.w, part.h, 0, 0, canvas.width, canvas.height)
+      const left = whole ? (cw - sw * s0) / 2 : 0; const top = whole ? (ch - sh * s0) / 2 : 0
+      const x = (p) => left + (part.x + p.x) * s0
+      return { canvas, part, toScreen: (p) => ({ x: mirror ? cw - x(p) : x(p), y: top + (part.y + p.y) * s0 }) }
+    }
     const k = Math.min(1, maxSide / Math.max(sw, sh))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(sw * k)); canvas.height = Math.max(1, Math.round(sh * k))
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
     const scale = whole ? Math.min(cw / canvas.width, ch / canvas.height) : cw / canvas.width
     const ox = whole ? (cw - canvas.width * scale) / 2 : 0; const oy = whole ? (ch - canvas.height * scale) / 2 : 0
-    const mirror = facing === 'user'
     return { canvas, toScreen: (p) => ({ x: mirror ? cw - ox - p.x * scale : ox + p.x * scale, y: oy + p.y * scale }) }
   }, [facing])
 
@@ -339,15 +356,19 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     setTorch(null)
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('error'); startingRef.current = false; setError(`Camera needs HTTPS (or localhost) and a supported browser.${lockedRef.current ? ' Tell your trainer.' : ' You can still upload a photo.'}`); return }
     try {
-      const stream = await quiet(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, width: { ideal: 1920 }, height: { ideal: 1080 } } }))
+      const stream = await quiet(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, ...rear(false) } }))
       if (stopRef.current) { stream.getTracks().forEach((t) => t.stop()); return }
       streamRef.current = stream
       const track = stream.getVideoTracks()[0]
-      const caps = track.getCapabilities?.() || {}
-      if (caps.focusMode?.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {})
+      const caps = capabilities(track)
       hwRef.current = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null
       zoomRef.current = 1; setZoom(1)
-      if (hwRef.current) track.applyConstraints({ advanced: [{ zoom: clamp(1, hwRef.current.min, hwRef.current.max) }] }).catch(() => {})
+      tuneCamera(track, hwRef.current ? { zoom: 1 } : {})                   // and continuous focus, exposure and white balance
+      const now = performance.now()
+      farRef.current = new FarSearch(); farAt.current = now; lastSeen.current = now
+      moreRef.current = new Escalation({ more: !noMore.current && face === 'environment' && canFilmMore(caps, navigator.deviceMemory), zoom: singleRef.current ? hwRef.current : null, now })
+      // Stopped right after the change to 4K: this phone cannot do it.
+      track.addEventListener('ended', () => { const m = moreRef.current; if (m?.high && performance.now() - m.at < 8000) noMore.current = true })
       setTorch(caps.torch ? false : null)
       const v = videoRef.current
       v.srcObject = stream
@@ -442,27 +463,8 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     return () => ro.disconnect()
   }, [open])
 
-  // Live detection loop (paused while frozen, hidden or not live). Backpressure: one frame in flight at a time.
-  useEffect(() => {
-    if (!open || status !== 'live' || !engine) return undefined
-    let timer; let alive = true; let looked = 0
-    const loop = async () => {
-      if (!alive) return
-      if (!frozenRef.current && !document.hidden) {
-        const g = grab(singleRef.current ? 1600 : engine === 'native' ? 1280 : 1100)
-        if (g && privacyRef.current && performance.now() - looked > 1000) { looked = performance.now(); setDark(tooDark(g.canvas)); setTick((n) => n + 1) }
-        if (g) {
-          try { const codes = await detectCanvas(g.canvas); if (alive && !frozenRef.current) ingest(codes, g.toScreen) } catch { /* next frame */ }
-        }
-      }
-      timer = setTimeout(loop, engine === 'native' ? 110 : 60)
-    }
-    loop()
-    return () => { alive = false; clearTimeout(timer) }
-  }, [open, status, engine, grab, detectCanvas, ingest])
-
   // ---------------------------------------------------------------- zoom
-  const applyZoom = useCallback((z) => {
+  const setZoomTo = useCallback((z) => {
     const hw = hwRef.current
     const max = hw ? hw.max : MAX_DIGITAL
     const next = clamp(z, Math.max(MIN_Z, hw ? hw.min : MIN_Z), max)
@@ -477,8 +479,46 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
       const m = (p) => ({ x: w / 2 + (p.x - w / 2) * f, y: h / 2 + (p.y - h / 2) * f })
       t.target = t.target.map(m); t.disp = t.disp.map(m)
     }
-    if (hw) streamRef.current?.getVideoTracks()[0]?.applyConstraints({ advanced: [{ zoom: next }] }).catch(() => {})
+    if (hw) tuneCamera(streamRef.current?.getVideoTracks()[0], { zoom: next })
   }, [])
+  const applyZoom = useCallback((z) => { if (moreRef.current) moreRef.current.zoom = null; setZoomTo(z) }, [setZoomTo])       // by hand: no more steps by itself
+
+  /** Nothing found for a while: a sharper picture, or the camera's own zoom. */
+  const tryMore = useCallback((now) => {
+    const track = streamRef.current?.getVideoTracks()[0]
+    const r = track && moreRef.current?.push({ now, idle: now - lastSeen.current, farIdle: now - farAt.current, slow: farRef.current.slow })
+    if (!r) return
+    if (r.zoom) { setZoomTo(r.zoom); return }
+    track.applyConstraints(rear(r.high)).catch(() => {}).then(() => tuneCamera(track))
+  }, [setZoomTo])
+
+  // Live detection loop (paused while frozen, hidden or not live). Backpressure: one frame in flight at a time.
+  useEffect(() => {
+    if (!open || status !== 'live' || !engine) return undefined
+    let timer; let alive = true; let looked = 0
+    const loop = async () => {
+      if (!alive) return
+      const search = farRef.current
+      if (!frozenRef.current && !document.hidden) {
+        const from = performance.now()
+        const whole = singleRef.current ? 1600 : engine === 'native' ? 1280 : 1100
+        const g = grab(whole, (w, h) => search.next(w, h, whole, engine === 'native' ? 1280 : 960, performance.now()))
+        if (g && !g.part && privacyRef.current && performance.now() - looked > 1000) { looked = performance.now(); setDark(tooDark(g.canvas)); setTick((n) => n + 1) }
+        if (g) {
+          try {
+            const codes = await detectCanvas(g.canvas)
+            const now = performance.now()
+            search.saw(g.part, codes, now - from, now)
+            if (codes.length && g.part) farAt.current = now
+            if (alive && !frozenRef.current) { ingest(codes, g.toScreen, { far: !!g.part }); tryMore(now) }
+          } catch { /* next frame */ }
+        }
+      }
+      timer = setTimeout(loop, search.rest(engine === 'native' ? 110 : 60))
+    }
+    loop()
+    return () => { alive = false; clearTimeout(timer) }
+  }, [open, status, engine, grab, detectCanvas, ingest, tryMore])
 
   // Optional full screen on laptops; keep the state in step with Esc / browser controls.
   useEffect(() => {
@@ -579,7 +619,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
   const toggleTorch = () => {
     const t = streamRef.current?.getVideoTracks()[0]
     if (!t || torch === null) return
-    t.applyConstraints({ advanced: [{ torch: !torch }] }).then(() => setTorch(!torch)).catch(() => setTorch(null))
+    tuneCamera(t, { torch: !torch }, { strict: true }).then(() => setTorch(!torch)).catch(() => setTorch(null))
   }
   const switchCam = () => { const f = facing === 'environment' ? 'user' : 'environment'; setFacing(f); resume(); tracksRef.current.clear(); startCamera(f) }
 

@@ -127,7 +127,7 @@ def export_qr(request: Request, ids: str | None = None, admin: User = Depends(re
     return _file(qr_zip(people, lambda p: qr_url("s", p.qr_token, request)), "intern-qr-codes.zip", "application/zip")
 
 
-@router.get("/exports/id-cards.zip", summary="Intern ID cards: red PNG per intern + print-ready A4 PDF")
+@router.get("/exports/id-cards.zip", summary="Intern ID cards: purple PNG per intern + print-ready A4 PDF")
 def export_cards(request: Request, ids: str | None = None, admin: User = Depends(require_admin),
                  db: Session = Depends(get_db)):
     people = [intern_card(p) for p in _chosen(db, ids)]
@@ -135,7 +135,7 @@ def export_cards(request: Request, ids: str | None = None, admin: User = Depends
     audit(db, admin, "interns.cards_exported", f"Downloaded {len(people)} intern ID card(s)", request=request)
     db.commit()
     return _file(cards_zip(people, c.name, lambda p: qr_url("s", p.qr_token, request), card_site(c.website),
-                           badge="INTERN", id_label="Intern ID", logo=card_logo(c), theme="red"),
+                           badge="INTERN", id_label="Intern ID", logo=card_logo(c), theme="purple"),
                  "intern-id-cards.zip", "application/zip")
 
 

@@ -107,6 +107,11 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back from 2.4.3 to 2.4.2
+
+Deploy the tag `production-2.4.2-projector-20261214` (or **Rollback** in Render, frontend and backend). The database did not change.
+Phones and trainer pages that are still open keep working: both sides accept the quality names of the other version.
+
 ## Going back to 2.4.2 without the projector window
 
 Deploy the tag `production-2.4.2-20261214` (or **Rollback** in Render). Nothing else is needed: the one new column,

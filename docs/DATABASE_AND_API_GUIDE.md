@@ -385,7 +385,7 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | GET | `/api/interns/me/id-card.{fmt}` | [`my_card`](../backend/app/routers/interns.py#L80) | My intern ID card (server-rendered PNG or print-ready PDF) |
 | GET | `/api/interns` | [`list_interns`](../backend/app/routers/interns.py#L94) | All interns (admin) |
 | GET | `/api/interns/exports/qr.zip` | [`export_qr`](../backend/app/routers/interns.py#L122) | Intern QR codes as a ZIP (all active, or chosen ids) |
-| GET | `/api/interns/exports/id-cards.zip` | [`export_cards`](../backend/app/routers/interns.py#L131) | Intern ID cards: red PNG per intern + print-ready A4 PDF |
+| GET | `/api/interns/exports/id-cards.zip` | [`export_cards`](../backend/app/routers/interns.py#L131) | Intern ID cards: purple PNG per intern + print-ready A4 PDF |
 | GET | `/api/interns/unlinked` | [`unlinked`](../backend/app/routers/interns.py#L196) | Intern accounts that have no intern record yet (admin) |
 | POST | `/api/interns/link` | [`link_existing`](../backend/app/routers/interns.py#L206) | Create the intern record for an existing intern account (admin) |
 | POST | `/api/interns` | [`create_intern`](../backend/app/routers/interns.py#L230) | Add an intern: account + intern record + QR identity (admin) |
@@ -681,3 +681,9 @@ The upgrade only adds these. Everything else uses the existing JSON fields.
   `ping`. The trainer's own WebSocket gets the same hint with the assessment id, for everybody who watches it.
 - **`POST /api/assessments/{id}/projector/show`** `{question_id, show, answer}`: choose a released question, release or hide its answer
   (only when the question is closed).
+
+## 15. Camera quality (2.4.3)
+
+No database change. In the live-camera messages of `WS /api/live/ws`, `quality` is one of `360`, `480`, `720`, `1080` (text), or `low` and
+`high` from pages that were opened before 2.4.3. The server passes only these names on; anything else becomes `low`. The sizes, data rates and the
+rules for changing them are in `frontend/src/lib/videoQuality.js`; the server never sees the video.

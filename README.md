@@ -71,7 +71,7 @@ Once everything is running:
 | `trainer` | Trainer | `Demo12345` |
 | `intern` | Intern | `Demo12345` |
 
-The demo intern (`intern`, "Demo Intern") has a complete red intern ID card with an AISINT ID and its own QR
+The demo intern (`intern`, "Demo Intern") has a complete purple intern ID card with an AISINT ID and its own QR
 code; its college reads "Demo data - not a real person". Databases seeded before the Intern module had this account
 as `student` / "Demo Student": it is renamed in place on start-up (same password, answers and history), and signing
 in as `student` still works.
@@ -1189,8 +1189,8 @@ Old API values (`role: "student"`, `audience: "student"`, session mode `"student
 
 - **Intern onboarding forms** collect: date of joining, internship end date, department, designation, college,
   roll number, e-mail, phone, photo and an optional blood group. On approval the account is created and the welcome
-  e-mail carries the red intern ID card PDF, the credential slip PDF and an activation link (no passwords).
-- **ID cards:** employees are navy, interns deep red. Interns' cards show joining and end dates. Cards come as PNG, PDF
+  e-mail carries the purple intern ID card PDF, the credential slip PDF and an activation link (no passwords).
+- **ID cards:** employees are navy, interns royal purple (#7C3AED). Interns' cards show joining and end dates. Cards come as PNG, PDF
   and bulk ZIP with an A4 print sheet (Interns page and the onboarding table).
 - **Intern attendance** (`/intern-attendance`, API `/api/intern-attendance`): QR, GPS and server-time check-ins in a
   separate table. Interns follow office timings or a separate internship schedule. The page has a daily register,

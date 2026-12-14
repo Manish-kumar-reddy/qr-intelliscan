@@ -411,14 +411,47 @@ The on-screen keyboard, zooming, turning the phone, the browser's own permission
   blocks direct connections, which is common on mobile data and in company networks. None is configured, because a reliable one costs
   money or needs your own server. The still pictures cover that case. `WEBRTC_TURN_URLS` and `WEBRTC_TURN_SECRET` are ready.
 - **How many:** each phone sends its picture once per viewer (at most 3 viewers). A trainer's browser shows at most 9 cameras
-  at a time, at about 150 kbit/s each, so roughly 1.4 Mbit/s; one enlarged picture uses up to 600 kbit/s. These are the
-  limits set in the program. **Only single phones were tested, in a browser simulation.** Try it with your own class and network first.
+  at a time. With "Auto" that is up to 800 kbit/s each for 4 cameras (480p) or 350 kbit/s each for more (360p), so roughly 3 Mbit/s; one
+  enlarged picture uses up to 4.5 Mbit/s (about 30 MB per minute on that phone). These are the limits set in the program. **Up to four phones
+  at once were tested, in a browser simulation.** Try it with your own class and network first.
 - **This setup is not meant for watching 100 cameras at once.** All 100 people can write and be monitored by events and face
   counters, while cameras are shown for the cards on the screen.
 
+### Camera quality (2.4.3)
+
+Choose it above the camera cards. The choice is remembered in that browser.
+
+| Choice | Cards | Enlarged picture |
+|---|---|---|
+| Auto (default) | 480p for up to 4 cameras, 360p for more | Up to Full HD, 30 pictures per second |
+| Data Saver: 360p | 360p | 360p |
+| Standard: 480p | 480p | 480p |
+| HD: 720p | 720p for 1 or 2 cameras, otherwise 480p | 720p |
+| Full HD: 1080p | As HD: Full HD on a small card would only cost battery and data | Up to 1080p |
+
+- The phone films in 480 lines. Only while you enlarge somebody does that one phone switch its camera to HD or Full HD. A few seconds
+  after you close the picture it films small again. The connection stays the same; the other cards use 360p meanwhile.
+- **The numbers on a picture are measured in your browser** (size, pictures per second, connection). "HD" and "Full HD" appear only when
+  that many lines really arrive. If less arrives than was requested, the enlarged view says so.
+- The phone checks every 3 seconds what its processor and connection can keep up with. It sends a lower step after about 6 seconds of
+  trouble and tries a higher one after about 15 good seconds (later each time it fails). Data saver, 2G/3G, a battery under 20 %
+  without a charger and 2 to 4 GB of memory limit the highest step, where the browser tells it (iPhones tell little).
+- Continuous focus, exposure and white balance are requested when the camera offers them. The picture is never stretched or enlarged.
+- A web page gets the video picture of the browser, not the photo quality of the phone's own camera app. What a certain phone
+  delivers can only be seen on that phone.
+- **Still pictures:** the page tries live video again after 30 s, then less often.
+
+### Scanning from the back row (2.4.3)
+
+- The scanner asks for Full HD and reads the whole picture and, in between, parts of it in full camera resolution. If nothing is found for
+  2.5 s and the camera offers it, it films in up to 4K for at most 20 s at a time. Phones with less than 4 GB stay at Full HD.
+- With one QR code per question and a camera with its own zoom, the scanner tries 2× and 3× by itself after 4 s. Zooming by hand stops that.
+- On slow phones it looks less often, so that the page stays usable.
+- All of this happens on the phone, in the Normal, Privacy and QR-Only scanner alike. No rear-camera picture is sent anywhere.
+
 **If you need more**, the usual way is a media server (SFU) such as mediasoup, Janus or LiveKit (open source): every phone
 sends one stream to the server, which passes the needed quality to each trainer. It needs an always-on server with a public
-address and enough bandwidth (100 phones at 150 kbit/s are about 15 Mbit/s in), which the free hosting does not
+address and enough bandwidth (100 phones at 350 kbit/s are about 35 Mbit/s in), which the free hosting does not
 offer. Login, rights, events and the grid would stay as they are; only `rtc.js` and the connection messages change.
 
 ## 7. When a website is not enough (not built, for your decision)
@@ -595,3 +628,14 @@ The automatic tests used Chrome on a computer with simulated cameras. These rows
 | 73 | Close the laptop's projector window in the middle of a question, then Reopen Projector | Same question, same code, time has continued | |
 | 74 | Switch off the laptop's Wi-Fi for 30 seconds | "Reconnecting", then the present question | |
 | 75 | Control the assessment from a second computer or a tablet | Projector and preview follow within about a second | |
+
+### Additional checks for 2.4.3 (not yet performed on real phones)
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 76 | Enlarge the camera of a strong phone (for example Galaxy S25 Ultra), then close it | Note the size and pictures per second shown; small again after closing | |
+| 77 | The same with an inexpensive Android phone and an iPhone | Runs without stopping; note the size | |
+| 78 | Keep one phone enlarged for 10 minutes | Note heat and battery; the quality may go down by itself | |
+| 79 | Walk out of the Wi-Fi range with an enlarged camera and come back | Lower quality or still pictures, then better again | |
+| 80 | Scan one projected code from the last row with each scanner, without touching the zoom | Is read; note distance, code size and seconds | |
+| 81 | The same with an inexpensive phone | Is read or asks to come closer; the page stays usable | |
