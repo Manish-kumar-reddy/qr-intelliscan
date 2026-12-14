@@ -439,6 +439,41 @@ photographing the screen defeats every option. References:
 [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities),
 [lock task mode](https://developer.android.com/work/dpc/dedicated-devices/lock-task-mode).
 
+## Projector window and floating preview (2.4.2)
+
+For QR assessments. The projector shows only the exam; the trainer uses the rest of the application privately.
+
+1. Connect the projector and choose **Extend**, not mirror (Windows: Win + P; Mac: System Settings, Displays).
+2. Open the assessment's live page and press **Open Projector View**. If the browser blocks the window, allow pop-ups.
+3. Drag the new window to the projector and press **F** or **Fullscreen Projector**.
+4. Go to any other page. The running assessment stays in a corner as a small live window.
+
+**What the projector shows:** title, question number, QR codes, released question and answers, countdown, general status.
+It never receives names, counts, results, cameras, warnings or trainer controls. With "scan first, reveal later" it shows
+only the number and the code until the reveal. The correct answer appears only after **Show answer on the projector**;
+**Reveal answer** stays on the trainer's page.
+
+**The small window** (240 × 135 plus a title bar; 168 wide on a phone): drag it to a corner, drag its inner corner to
+resize it, **Hide Preview**, **Restore Preview**, or click it (**Expand Assessment**) for all controls. **Minimize
+Assessment** on the live page returns to the page before. Size and corner are remembered in the browser. It disappears
+when the assessment ends.
+
+**Live Monitoring** shows the running question too: number, text, countdown, how many have answered, −15 s / +15 s / +1 min,
+End question, Reveal Question and the next question. A mobile exam shows the progress of all answers instead, because there
+everybody has their own time.
+
+**The assessment runs on the server.** Closing the projector, refreshing, hiding the preview, losing the connection or
+signing in on another device changes nothing: question, code and deadline stay. **Reopen Projector** shows the present
+state. Only **End Assessment** (or the normal end) ends it. An offline projector keeps the last picture and the correct
+countdown, says "Reconnecting" and catches up by itself.
+
+**Access:** the projector window has its own key for one assessment, read-only and valid for 12 hours at most. It stops
+working when the person who opened it is deactivated, changes the password or loses the right to manage the assessment.
+After the end only the title is left.
+
+**Limits:** a mobile exam has no projector view, because its questions are on the phones. The projector window must be on
+a device that is on and connected; the computer must not sleep. On an iPhone there is no real full screen.
+
 ## 8. Manual test on real devices (not yet performed)
 
 Use one computer for the trainer and at least two phones (one Android with Chrome, one iPhone with Safari), over
@@ -554,3 +589,9 @@ The automatic tests used Chrome on a computer with simulated cameras. These rows
 | 67 | Front camera after scanning: rear to front and back over 3 questions | Changes by itself, no violation; note how long it takes | |
 | 68 | Refuse the front camera; have it used by another app | Clear message and another try; answering still works | |
 | 69 | An inexpensive Android phone: QR-Only, then front camera for 20 minutes | Scanning stays usable; note heat and battery | |
+| 70 | Extended display with a real projector: move the window, press F | Only the exam on the projector, at full size | |
+| 71 | Use Dashboard, cameras, results and Employees on the laptop for 10 minutes | Projector never changes to another page; preview stays in the corner | |
+| 72 | Scan the projected code from the first and the last row, all layouts | Codes are read; note distance and projector brightness | |
+| 73 | Close the laptop's projector window in the middle of a question, then Reopen Projector | Same question, same code, time has continued | |
+| 74 | Switch off the laptop's Wi-Fi for 30 seconds | "Reconnecting", then the present question | |
+| 75 | Control the assessment from a second computer or a tablet | Projector and preview follow within about a second | |

@@ -18,13 +18,13 @@ export function cardSite(website) {
 }
 
 const THEME = {
-  employee: { head: 'bg-navy-900', glow: 'radial-gradient(circle at 85% 20%, #818cf8 0, transparent 45%), radial-gradient(circle at 10% 120%, #4f46e5 0, transparent 50%)', tag: 'bg-brand-50 text-brand-700', bar: 'from-brand-600 via-indigo-400 to-brand-600', badge: 'Employee', idLabel: 'Employee ID' },
-  intern: { head: 'bg-emerald-900', glow: 'radial-gradient(circle at 85% 20%, #34d399 0, transparent 45%), radial-gradient(circle at 10% 120%, #059669 0, transparent 50%)', tag: 'bg-emerald-50 text-emerald-700', bar: 'from-emerald-600 via-emerald-400 to-emerald-600', badge: 'Intern', idLabel: 'Intern ID' },
+  employee: { head: 'bg-navy-900', glow: 'radial-gradient(circle at 85% 20%, #818cf8 0, transparent 45%), radial-gradient(circle at 10% 120%, #4f46e5 0, transparent 50%)', tag: 'bg-brand-50 text-brand-700', bar: 'from-brand-600 via-indigo-400 to-brand-600', pill: 'bg-white/10 px-2 py-0.5 text-[10px] font-medium', badge: 'Employee', idLabel: 'Employee ID' },
+  intern: { head: 'bg-[#B91C1C]', glow: 'radial-gradient(circle at 85% 20%, #ffffff 0, transparent 45%), radial-gradient(circle at 10% 120%, #7f1d1d 0, transparent 50%)', tag: 'bg-red-50 text-[#B91C1C]', bar: 'from-[#B91C1C] via-red-400 to-[#B91C1C]', pill: 'bg-white px-2.5 py-1 text-[12px] font-bold text-[#B91C1C]', qr: 'contrast-[4]', badge: 'Intern', idLabel: 'Intern ID' },
 }
 
 /**
  * Digital ID card (CR80 proportions) rendered in HTML so it can be exported as a crisp PNG.
- * kind="employee" (navy, default) or kind="intern" (emerald; also shows the internship end date). For an intern pass
+ * kind="employee" (navy, default) or kind="intern" (red; also shows the internship end date). For an intern pass
  * the record with employee_code set to the intern ID.
  */
 export const IdCard = forwardRef(function IdCard({ employee, company, kind = 'employee' }, ref) {
@@ -35,7 +35,7 @@ export const IdCard = forwardRef(function IdCard({ employee, company, kind = 'em
         <div className="absolute inset-0 opacity-[0.18]" style={{ backgroundImage: t.glow }} />
         <div className="relative flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center" data-testid="card-brand"><BrandLogo variant="dark" brand={company?.logo_url || company?.logo_dark_url ? company : undefined} className="h-[34px]" crossOrigin="anonymous" /></div>
-          <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider">{t.badge}</span>
+          <span className={`shrink-0 rounded-full uppercase tracking-wider ${t.pill}`} data-testid="card-badge">{t.badge}</span>
         </div>
       </div>
       <div className="relative z-10 -mt-12 flex flex-col items-center px-6 pb-5">
@@ -46,7 +46,7 @@ export const IdCard = forwardRef(function IdCard({ employee, company, kind = 'em
         <p className="mt-0.5 text-center text-[13px] text-navy-500">{employee.designation}</p>
         {employee.department && <span className={`mt-2 rounded-md px-2 py-0.5 text-[11px] font-medium ${t.tag}`}>{employee.department}</span>}
         <div className="mt-4 rounded-2xl bg-white p-2 ring-1 ring-navy-100">
-          <img src={assetUrl(`${employee.qr_image}?size=8`)} crossOrigin="anonymous" alt={`${t.badge} QR`} className="size-[148px]" />
+          <img src={assetUrl(`${employee.qr_image}?size=8`)} crossOrigin="anonymous" alt={`${t.badge} QR`} className={`size-[148px] ${t.qr || ''}`} />
         </div>
         <div className="mt-3 flex w-full items-center justify-between border-t border-dashed border-navy-100 pt-3 text-[11px]">
           <div className="min-w-0"><p className="text-navy-400">{t.idLabel}</p><p className="font-mono text-[13px] font-semibold tracking-wide">{employee.employee_code}</p>

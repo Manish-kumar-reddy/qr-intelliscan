@@ -52,7 +52,7 @@ on the backend; PostgreSQL 17 on Supabase.
 ₹0. Every service is on a free plan and no billing is enabled.
 
 **11. How big is the code base?**
-About 23,000 lines of Python in `backend/app`, 43 database tables, 313 API endpoints, about 30 pages, and a 552-test
+About 23,000 lines of Python in `backend/app`, 43 database tables, 317 API endpoints, about 30 pages, and a 567-test
 suite.
 
 **12. What did you build in the final release?**
@@ -399,7 +399,7 @@ double-tap on it resets to 1×.
 
 **89e. How does a new intern get their password?**
 They never receive one. Onboarding approval and **Add intern** both create a single-use, expiring activation link
-(stored only as a hash). The welcome e-mail contains the link, the emerald ID card PDF and a credential slip PDF; the
+(stored only as a hash). The welcome e-mail contains the link, the red ID card PDF and a credential slip PDF; the
 intern sets their own password. A temporary password is used only if the administrator explicitly chooses it.
 
 **89b. Why is attendance automatic but answers are not?**
@@ -551,8 +551,13 @@ It polls `GET …/live` every 1 s while a question runs and every 3 s otherwise,
 A custom hook that fetches data with loading and error state. It shows the last cached response at once and then
 refreshes it (stale-while-revalidate).
 
-**112. How is projector mode made full screen?**
-`document.documentElement.requestFullscreen()` plus a fixed full-window layout. Escape or leaving the page exits.
+**112. How does the projector show only the exam while the trainer uses the dashboard?**
+The projector is a second browser window with its own route, outside the signed-in application. It holds a short JWT with
+another issuer, so every normal endpoint refuses it, and it can only read `GET /api/projector`. One server function
+builds that answer and leaves out people, counts, unreleased questions and unreleased answers. A WebSocket only says
+"ask again". The small preview in the trainer's pages draws the same data with the same component, shrunk with a CSS
+transform, so it is live and not a screen recording. Time and state are on the server, so closing a window changes nothing.
+Full screen uses `document.documentElement.requestFullscreen()`, plus a fixed full-window layout. Escape or leaving the page exits.
 Where the browser refuses full screen (iPhone Safari), the layout still fills the window.
 
 **113. How do you show errors to users?**

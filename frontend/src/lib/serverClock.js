@@ -65,9 +65,9 @@ export function useServerPoll(path, { interval = 2000, enabled = true } = {}) {
 
 /**
  * Remaining milliseconds until `closesAt` (ISO), on the synchronised clock. Re-renders every animation frame
- * while running (smooth ring), and calls onExpire once when it reaches zero.
+ * while running (smooth ring), or only every `every` ms, and calls onExpire once when it reaches zero.
  */
-export function useCountdown(closesAt, { running = true, onExpire } = {}) {
+export function useCountdown(closesAt, { running = true, onExpire, every } = {}) {
   const deadline = closesAt ? Date.parse(closesAt) : null
   const calc = () => (deadline == null ? null : Math.max(0, deadline - serverNow()))
   const [remaining, setRemaining] = useState(calc)
@@ -78,6 +78,7 @@ export function useCountdown(closesAt, { running = true, onExpire } = {}) {
   useEffect(() => {
     if (deadline == null) { setRemaining(null); return undefined }
     let raf
+    let timer
     const tick = () => {
       const r = Math.max(0, deadline - serverNow())
       setRemaining(r)
@@ -85,15 +86,16 @@ export function useCountdown(closesAt, { running = true, onExpire } = {}) {
         if (fired.current !== deadline) { fired.current = deadline; expireRef.current?.() }
         return
       }
-      raf = requestAnimationFrame(tick)
+      if (every) timer = setTimeout(tick, every)
+      else raf = requestAnimationFrame(tick)
     }
     if (running) tick()
     else setRemaining(Math.max(0, deadline - serverNow()))
     // Background tabs throttle rAF; resync instantly when the tab becomes visible again.
-    const onVis = () => { if (document.visibilityState === 'visible' && running) { cancelAnimationFrame(raf); tick() } }
+    const onVis = () => { if (document.visibilityState === 'visible' && running) { cancelAnimationFrame(raf); clearTimeout(timer); tick() } }
     document.addEventListener('visibilitychange', onVis)
-    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', onVis) }
-  }, [deadline, running])
+    return () => { cancelAnimationFrame(raf); clearTimeout(timer); document.removeEventListener('visibilitychange', onVis) }
+  }, [deadline, running, every])
 
   return remaining
 }

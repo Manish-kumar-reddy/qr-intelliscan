@@ -25,7 +25,8 @@ function QuestionCode({ src, size, locked }) {
 }
 
 /**
- * "Scan first, reveal later", phase 1: the number, the code and how many people are ready. No question, no answers (the
+ * "Scan first, reveal later", phase 1: the number, the code and how many people are ready (ready null, on the
+ * projector: without numbers of people). No question, no answers (the
  * server does not send them before the reveal).
  */
 export function ScanStage({ code, number, total, ready = 0, enrolled = 0, waiting = false }) {
@@ -48,7 +49,7 @@ export function ScanStage({ code, number, total, ready = 0, enrolled = 0, waitin
         <p className="font-semibold tracking-tight" style={{ fontSize: wide ? Math.max(30, Math.min(92, (size.w - qr - 40) * 0.17)) : 34, lineHeight: 1.05 }}>Question {number}</p>
         <p className="mt-1 text-[15px] text-muted">of {total}</p>
         <p className={cn('mx-auto mt-4 max-w-md font-medium', wide ? 'text-[20px]' : 'text-[14px]')}>{waiting ? 'The question stays hidden until it is revealed. First everybody scans the code.' : 'Scan the code now. The question appears when your trainer reveals it.'}</p>
-        {!waiting && <dl className="mx-auto mt-5 grid max-w-sm grid-cols-3 gap-2 text-center" aria-live="polite">
+        {!waiting && ready != null && <dl className="mx-auto mt-5 grid max-w-sm grid-cols-3 gap-2 text-center" aria-live="polite">
           {[['Ready', ready, 'text-emerald-600 dark:text-emerald-400'], ['Pending', left, left ? 'text-amber-600 dark:text-amber-400' : ''], ['Total', enrolled, '']].map(([k, v, c]) => <div key={k} className="rounded-xl border border-line px-2 py-2"><dt className="text-xs text-muted">{k}</dt><dd className={cn('text-2xl font-semibold tabular', c)} data-testid={`scan-${k.toLowerCase()}`}>{v}</dd></div>)}
         </dl>}
       </div>

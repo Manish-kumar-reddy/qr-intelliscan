@@ -70,7 +70,7 @@ def _card(db: Session, person: Person):
     url = qr_url("e" if person.kind == "employee" else "s", r.qr_token)
     badge, label = ("EMPLOYEE", "Employee ID") if person.kind == "employee" else ("INTERN", "Intern ID")
     img = card_image(obj, c.name, url, card_site(c.website), badge=badge, id_label=label, logo=card_logo(c),
-                     theme="navy" if person.kind == "employee" else "emerald")
+                     theme="navy" if person.kind == "employee" else "red")
     return c, img
 
 

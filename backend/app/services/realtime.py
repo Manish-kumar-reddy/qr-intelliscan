@@ -10,10 +10,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import secrets
+import time
 from collections import defaultdict
 
 log = logging.getLogger("qr_intelliscan.realtime")
 QUEUE_MAX = 200
+PROJECTOR_ALIVE_S = 30
 
 
 class Conn:
@@ -41,6 +43,9 @@ class Conn:
 class Hub:
     def __init__(self):
         self.by_user: dict[int, set[Conn]] = defaultdict(set)
+        # Projector windows, by assessment. Never in by_user: they must not get a single private message.
+        self.projectors: dict[int, set[Conn]] = defaultdict(set)
+        self._seen: dict[int, dict[str, float]] = defaultdict(dict)
 
     def add(self, c: Conn) -> None:
         self.by_user[c.user_id].add(c)
@@ -74,6 +79,29 @@ class Hub:
         for c in self._all():
             if assessment_id in c.watching:
                 c.push(msg)
+
+    def stage_changed(self, assessment_id: int) -> None:
+        """The presentation changed (question, phase, time). No content: every screen asks for what it may show."""
+        for c in list(self.projectors.get(assessment_id, ())):
+            c.push({"type": "stage"})
+        self.to_watchers(assessment_id, {"type": "stage", "assessment_id": assessment_id})
+
+    def projector_seen(self, aid: int, sid: str) -> None:
+        new = sid not in self._seen[aid]
+        self._seen[aid][sid] = time.monotonic()
+        if new:                                           # "Projector connected" on the trainer's pages
+            self.to_watchers(aid, {"type": "stage", "assessment_id": aid})
+
+    def projector_gone(self, aid: int, sid: str) -> None:
+        self._seen[aid].pop(sid, None)
+        self.to_watchers(aid, {"type": "stage", "assessment_id": aid})
+
+    def projector_count(self, aid: int) -> int:
+        """Projector windows that asked for the presentation within the last half minute (they ask every 10 s)."""
+        now, seen = time.monotonic(), self._seen.get(aid, {})
+        for sid in [s for s, t in list(seen.items()) if now - t > PROJECTOR_ALIVE_S]:
+            seen.pop(sid, None)
+        return len(seen)
 
     def get(self, conn_id: str) -> Conn | None:
         return next((c for c in self._all() if c.id == conn_id), None)

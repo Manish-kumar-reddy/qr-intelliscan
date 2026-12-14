@@ -559,7 +559,7 @@ def identities(db: Session, form: CollectionForm, ids: list[int] | None = None):
 
 
 def intern_card(p: InternProfile) -> SimpleNamespace:
-    """Adapter so the ID-card renderer can draw an intern card (emerald theme)."""
+    """Adapter so the ID-card renderer can draw an intern card (red theme)."""
     dept = p.department or " · ".join(x for x in (p.batch, p.institution) if x) or "Internship"
     return SimpleNamespace(employee_code=p.intern_code, full_name=p.full_name,
                            designation=p.designation or p.program or "Intern", department=dept,

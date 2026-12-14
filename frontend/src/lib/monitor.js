@@ -12,6 +12,7 @@ const clip = (s, n) => (s == null ? undefined : String(s).slice(0, n))
 const cleanPath = (p) => (p ? String(p).split(/[?#]/)[0].replace(/\/[A-Za-z0-9_-]{16,}/g, '/:token').replace(/\/\d+(?=\/|$)/g, '/:id') : undefined)
 
 function token() {
+  if (window.location.pathname.startsWith('/projector/')) return null       // has no sign-in (lib/projector.js)
   try { return localStorage.getItem('qris-token') } catch { return null }
 }
 

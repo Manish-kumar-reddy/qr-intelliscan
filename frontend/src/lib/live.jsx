@@ -193,9 +193,9 @@ export function LiveProvider({ children }) {
   const watch = useCallback((id) => {
     const n = Number(id)
     const send = (type) => socket.current?.readyState === 1 && socket.current.send(JSON.stringify({ type, assessment_id: n }))
-    watching.current.set(n, true)
-    send('watch')
-    return () => { watching.current.delete(n); send('unwatch') }
+    const add = (by) => { const c = (watching.current.get(n) || 0) + by; if (c > 0) watching.current.set(n, c); else watching.current.delete(n); return c }
+    if (add(1) === 1) send('watch')                       // a page and the floating preview may watch the same one
+    return () => { if (add(-1) <= 0) send('unwatch') }
   }, [])
   /** Send a message over the socket; false while it is down. */
   const send = useCallback((m) => { if (socket.current?.readyState !== 1) return false; socket.current.send(JSON.stringify(m)); return true }, [])

@@ -16,6 +16,7 @@ import { BrandIcon, Wordmark } from '../Brand'
 import { UniversalScan } from './UniversalScan'
 import { ErrorBoundary } from '../ErrorBoundary'
 import { NotificationBell } from '../support'
+import { FloatingAssessment } from '../FloatingAssessment'
 
 const HELP = { to: '/help', label: 'Help & Support', icon: LifeBuoy }
 const DESK = { to: '/support', label: 'Support Desk', icon: Headset }
@@ -202,6 +203,8 @@ function FullShell() {
   useEffect(() => { setMobileOpen(false); mainRef.current?.scrollTo?.(0, 0); window.scrollTo(0, 0) }, [location.pathname])
   // Remember the last non-help page so the support assistant knows where the user had the problem.
   useEffect(() => { if (!location.pathname.startsWith('/help')) sessionStorage.setItem('qris-last-page', location.pathname) }, [location.pathname])
+  // "Minimize Assessment" goes back to the page before the live assessment.
+  useEffect(() => { if (!/^\/assessments\/\d+\/live$/.test(location.pathname)) sessionStorage.setItem('qris-before-live', location.pathname + location.search) }, [location.pathname, location.search])
 
   const current = items.find((i) => i.to && (i.end ? location.pathname === i.to : location.pathname.startsWith(i.to)))
 
@@ -261,6 +264,7 @@ function FullShell() {
           </motion.div>
         </main>
       </div>
+      <FloatingAssessment left={collapsed ? 72 : 248} />
       <UniversalScan open={scanOpen} onClose={() => setScanOpen(false)} />
     </div>
   )

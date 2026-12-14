@@ -71,7 +71,7 @@ Once everything is running:
 | `trainer` | Trainer | `Demo12345` |
 | `intern` | Intern | `Demo12345` |
 
-The demo intern (`intern`, "Demo Intern") has a complete emerald intern ID card with an AISINT ID and its own QR
+The demo intern (`intern`, "Demo Intern") has a complete red intern ID card with an AISINT ID and its own QR
 code; its college reads "Demo data - not a real person". Databases seeded before the Intern module had this account
 as `student` / "Demo Student": it is renamed in place on start-up (same password, answers and history), and signing
 in as `student` still works.
@@ -98,7 +98,7 @@ qr-intelliscan/
 │   │   ├── migrate_legacy.py   # one-time import from the original prototype DB
 │   │   ├── seed.py             # development demo data
 │   │   └── manage.py           # CLI: create-admin, reset-password, list-users
-│   └── tests/                  # pytest suite (552 tests, SQLite and PostgreSQL)
+│   └── tests/                  # pytest suite (567 tests, SQLite and PostgreSQL)
 └── frontend/
     ├── vite.config.js          # /api and /uploads proxy, optional HTTPS
     └── src/
@@ -316,7 +316,10 @@ generated — generating remaining 2"*, and has a **Stop** button.
 
 The live stage (**Run Live**) and **Present** are designed for classrooms where interns sit far from the screen.
 
-- **Projector mode** opens the stage in full screen with no scrolling. Press **Exit** or Esc to leave.
+- **Open Projector View** opens a separate window with only the assessment. This is the way to use a projector; see
+  [Projector window and floating preview](docs/MOBILE_EXAM_GUIDE.md#projector-window-and-floating-preview-242).
+- **Full screen** shows the control page's own stage in full screen, for a laptop without a second screen. Press
+  **Exit** or Esc to leave.
 - **Answer text** is bold and high-contrast, about 28–32 px depending on the screen (31 px at 1920×1080, 32 px
   at 4K). Text wraps across lines and is never truncated. Code answers use a monospace font and keep their line breaks.
 - **Beside QR** cards: each card is as wide as its answer needs. Every QR code is the same size, the codes sit on the
@@ -1045,7 +1048,7 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 ## 10. Tests
 
 ```sh
-cd backend && source .venv/bin/activate && pytest -q      # 552 tests
+cd backend && source .venv/bin/activate && pytest -q      # 567 tests
 cd frontend && node --test tests/*.test.mjs                  # rules of the face check (14 tests)
 cd frontend && npm run build                              # production build / compile check
 ```
@@ -1186,8 +1189,8 @@ Old API values (`role: "student"`, `audience: "student"`, session mode `"student
 
 - **Intern onboarding forms** collect: date of joining, internship end date, department, designation, college,
   roll number, e-mail, phone, photo and an optional blood group. On approval the account is created and the welcome
-  e-mail carries the emerald intern ID card PDF, the credential slip PDF and an activation link (no passwords).
-- **ID cards:** employees are navy, interns emerald. Interns' cards show joining and end dates. Cards come as PNG, PDF
+  e-mail carries the red intern ID card PDF, the credential slip PDF and an activation link (no passwords).
+- **ID cards:** employees are navy, interns deep red. Interns' cards show joining and end dates. Cards come as PNG, PDF
   and bulk ZIP with an A4 print sheet (Interns page and the onboarding table).
 - **Intern attendance** (`/intern-attendance`, API `/api/intern-attendance`): QR, GPS and server-time check-ins in a
   separate table. Interns follow office timings or a separate internship schedule. The page has a daily register,

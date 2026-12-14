@@ -13,12 +13,13 @@ from .qr import make_png
 
 W, H = 638, 1012                     # CR80 card (54 x 85.6 mm) at ~300 dpi
 NAVY, NAVY_500, BRAND, BRAND_50, BRAND_700, LINE = "#0B1530", "#5B6B8C", "#4F46E5", "#EEF2FF", "#4338CA", "#DCE3F0"
-# Employee cards are navy blue, intern cards emerald green (same layout, so both read as one company's cards).
+# Employee cards are navy blue, intern cards deep red (same layout, so both read as one company's cards). badge_bg and
+# badge_fg: on the red card INTERN is printed in red on a white label, so that it is read at a glance.
 THEMES = {
-    "navy": dict(head=NAVY, orb="#1B2A63", pill="#26346B", ink=NAVY, ink_soft=NAVY_500, accent=BRAND,
+    "navy": dict(head=NAVY, orb="#1B2A63", badge_bg="#26346B", badge_fg="white", badge_size=20, ink=NAVY, ink_soft=NAVY_500, accent=BRAND,
                  tag_bg=BRAND_50, tag_fg=BRAND_700, label="#8A97B4", line=LINE),
-    "emerald": dict(head="#064E3B", orb="#065F46", pill="#047857", ink="#052E22", ink_soft="#3F6B5C",
-                    accent="#059669", tag_bg="#ECFDF5", tag_fg="#047857", label="#7FA597", line="#CFE8DE"),
+    "red": dict(head="#B91C1C", orb="#991B1B", badge_bg="white", badge_fg="#B91C1C", badge_size=26, qr="#000000", ink="#2B0B0B",
+                ink_soft="#6B4A4A", accent="#B91C1C", tag_bg="#FEF2F2", tag_fg="#B91C1C", label="#8F6F6F", line="#F1D3D3"),
 }
 
 
@@ -61,8 +62,8 @@ def _photo(e: Employee, size: int, fill: str = BRAND) -> Image.Image:
     return out
 
 
-def qr_png(url: str) -> bytes:
-    return make_png(url, box_size=10, border=2, level="Q")
+def qr_png(url: str, fill: str = NAVY) -> bytes:
+    return make_png(url, box_size=10, border=2, level="Q", fill=fill)
 
 
 def _paste_logo(card: Image.Image, logo: Image.Image, box: tuple[int, int, int, int]) -> None:
@@ -77,7 +78,7 @@ def _paste_logo(card: Image.Image, logo: Image.Image, box: tuple[int, int, int, 
 def card_image(e: Employee, company_name: str, profile_url: str, site: str = "", *, badge: str = "EMPLOYEE",
                id_label: str = "Employee ID", logo: Image.Image | None = None, theme: str = "navy") -> Image.Image:
     """One CR80 card. `logo` is the company logo for dark backgrounds (the header is dark); without one the company
-    name is printed instead. `theme`: navy (employees) or emerald (interns). An intern card also prints the
+    name is printed instead. `theme`: navy (employees) or red (interns). An intern card also prints the
     internship end date (`end_on`) under the date of joining."""
     t_ = THEMES.get(theme, THEMES["navy"])
     ink, soft, lab, line = t_["ink"], t_["ink_soft"], t_["label"], t_["line"]
@@ -90,8 +91,10 @@ def card_image(e: Employee, company_name: str, profile_url: str, site: str = "",
     else:
         name, f = _fit(d, company_name or "Company", 34, W - 230)
         d.text((40, 52), name, font=f, fill="white", anchor="lm")
-    d.rounded_rectangle((W - 186, 34, W - 36, 72), radius=19, fill=t_["pill"])
-    d.text((W - 111, 53), badge, font=_font(20), fill="white", anchor="mm")
+    d.rounded_rectangle((W - 186, 34, W - 36, 72), radius=19, fill=t_["badge_bg"])
+    big = t_["badge_size"] > 20
+    d.text((W - 111, 53), badge, font=_font(t_["badge_size"]), fill=t_["badge_fg"], anchor="mm", stroke_width=int(big),
+           stroke_fill=t_["badge_fg"])
     ph = 196
     d.ellipse(((W - ph) / 2 - 10, 140 - 10, (W + ph) / 2 + 10, 140 + ph + 10), fill="white")
     photo = _photo(e, ph, t_["accent"])
@@ -106,7 +109,7 @@ def card_image(e: Employee, company_name: str, profile_url: str, site: str = "",
         tw = d.textlength(dept, font=f)
         d.rounded_rectangle((W / 2 - tw / 2 - 16, y + 80, W / 2 + tw / 2 + 16, y + 118), radius=10, fill=t_["tag_bg"])
         d.text((W / 2, y + 99), dept, font=f, fill=t_["tag_fg"], anchor="mm")
-    qr = Image.open(io.BytesIO(qr_png(profile_url))).convert("RGB").resize((300, 300), Image.NEAREST)
+    qr = Image.open(io.BytesIO(qr_png(profile_url, t_.get("qr", NAVY)))).convert("RGB").resize((300, 300), Image.NEAREST)
     qy = y + 140
     d.rounded_rectangle(((W - 330) / 2, qy - 15, (W + 330) / 2, qy + 315), radius=26, outline=line, width=3)
     card.paste(qr, ((W - 300) // 2, qy))

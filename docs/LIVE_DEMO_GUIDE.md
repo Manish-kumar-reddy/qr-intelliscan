@@ -17,14 +17,14 @@ what to do if something goes wrong, and the checks to run on real phones beforeh
       sleeps after about 15 minutes without use, and the first load can take 15–20 s or more. A "waking the server"
       message is normal.
 - [ ] Sign in on the intern phone(s) and allow camera access once.
-- [ ] Laptop: set the projector display to mirror or extend. Turn screen brightness up; turn notifications off.
+- [ ] Laptop: set the projector display to **extend**, not mirror (Windows: Win + P, Mac: System Settings, Displays). Turn screen brightness up; turn notifications off.
 - [ ] Keep these tabs open on the laptop: Dashboard (admin), the demo assessment's detail page (trainer), and
       Rescans.
 - [ ] Have the local copy ready as a backup (section 5).
 
 ## 1b. Intern onboarding e-mail (optional)
 Approve an intern onboarding submission (or use **Add intern** with "Activation link"), then **E-mail ID card &
-account details**. The e-mail holds the emerald ID card PDF, the credential slip PDF and an activation link, and no
+account details**. The e-mail holds the red ID card PDF, the credential slip PDF and an activation link, and no
 password. Use only your own test address.
 
 ## 2. Accounts used in the demo
@@ -33,7 +33,7 @@ password. Use only your own test address.
 |---|---|
 | Admin (`admin`) | Dashboard, employees, interns (Add intern, Complete details), attendance reports, rooms, System Health |
 | Trainer (`trainer`) | Assessments, live projector, rescans, intern attendance (if allowed) |
-| Intern (`intern`, "Demo Intern", phone) | Scanning answers, requesting a rescan, My ID Card (emerald), intern attendance, Assessment Results |
+| Intern (`intern`, "Demo Intern", phone) | Scanning answers, requesting a rescan, My ID Card (red), intern attendance, Assessment Results |
 | Employee (`employee`, optional) | QR + GPS attendance (works only inside an attendance window and near the office location) |
 
 The demo intern's details are demo data (college "Demo data - not a real person"). `student` still signs in to the
@@ -97,7 +97,8 @@ The parts below are a suggestion. Assign them among yourselves; times are approx
    automatically.
 
 ### 4.5 Live session on the projector
-1. Open the demo assessment and click **Run live**, then turn on **projector mode** (full screen).
+1. Open the demo assessment, click **Run live**, then **Open Projector View**. Drag the new window to the projector and
+   press **F**. Use the rest of the application on the laptop: the assessment stays in the corner as a small window.
 2. Start question 1. Each option shows its own QR code and a countdown.
 3. On the intern phone, follow these steps:
    - Tap **Scan**. The full-screen camera opens.
@@ -148,7 +149,7 @@ Device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md), section 6.
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.
 - Quote the measured numbers:
-  - 552 automated tests pass on both SQLite and PostgreSQL;
+  - 567 automated tests pass on both SQLite and PostgreSQL;
   - the admin dashboard went from 15.7 s to about 1.2–1.7 s.
 - State the limitations honestly: free-tier cold start; Gemini overload is outside our control; camera behaviour
   varies by phone.
@@ -186,7 +187,7 @@ a physical phone yet. Tick each item on one Android phone (Chrome) and one iPhon
        normally offers no hardware zoom or torch, so those buttons may not appear. The scanner fills the window.
 3. [ ] Several codes give several pills; Cancel and Confirm behave as on Android.
 4. [ ] The camera is released when leaving the page.
-5. [ ] On an iPad or iPhone used as the projector screen: projector mode fills the browser window, because Safari
+5. [ ] On an iPad or iPhone used as the projector screen: the full-screen view fills the browser window, because Safari
        blocks real full-screen for web pages. Check that the countdown and End now dialog are fully visible.
 
 **Laptop (Chrome or Edge, built-in webcam)**
@@ -194,7 +195,7 @@ a physical phone yet. Tick each item on one Android phone (Chrome) and one iPhon
        clicking its pill.
 2. [ ] Trackpad pinch and the mouse wheel zoom the camera, not the page; double-clicking the zoom indicator resets.
 3. [ ] A USB/Bluetooth scanner in the **Scanner** tab types the payload and it is accepted.
-4. [ ] Projector mode enters full screen and Escape leaves it.
+4. [ ] The projector window enters full screen with F and Escape leaves it.
 
 Record which phone models and browsers were used and any failures. Do not describe the scanner as tested on phones
 until these checks are done.

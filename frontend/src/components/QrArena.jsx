@@ -17,6 +17,11 @@ export function useAnswerLayout() {
   const [mode, setMode] = useState(() => {
     try { return MODES.some((m) => m.value === localStorage.getItem(MODE_KEY)) ? localStorage.getItem(MODE_KEY) : 'auto' } catch { return 'auto' }
   })
+  useEffect(() => {                                      // chosen on the live page, followed by the projector window
+    const f = (e) => { if (e.key === MODE_KEY && MODES.some((m) => m.value === e.newValue)) setMode(e.newValue) }
+    window.addEventListener('storage', f)
+    return () => window.removeEventListener('storage', f)
+  }, [])
   const set = useCallback((m) => { setMode(m); try { localStorage.setItem(MODE_KEY, m) } catch { /* private mode */ } }, [])
   return [mode, set]
 }

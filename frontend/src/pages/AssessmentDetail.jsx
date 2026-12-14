@@ -248,7 +248,7 @@ function PresentMode({ a, index, setIndex, live }) {
         <div className="flex min-w-0 items-center gap-3"><BrandLogo className="h-6 shrink-0" fallbackText={false} /><AssessmentState state={a.state} /><p className="truncate font-semibold">{a.title}</p></div>
         <div className="flex items-center gap-2">
           {!single && <AnswerLayoutSwitch value={layoutMode} onChange={setLayoutMode} className="hidden sm:inline-flex" />}
-          <Button variant="ghost" size="sm" icon={isFull ? Minimize2 : Maximize2} onClick={toggleFull}>{isFull ? 'Exit full screen' : 'Projector mode'}</Button>
+          <Button variant="ghost" size="sm" icon={isFull ? Minimize2 : Maximize2} onClick={toggleFull}>{isFull ? 'Exit full screen' : 'Full screen'}</Button>
           <Button variant="ghost" size="icon" onClick={() => setIndex(null)} aria-label="Exit"><X className="size-5" /></Button>
         </div>
       </div>

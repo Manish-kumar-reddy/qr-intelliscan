@@ -1,4 +1,4 @@
-"""Intern module: Student -> Intern migration, intern onboarding fields, emerald ID cards, intern attendance (own
+"""Intern module: Student -> Intern migration, intern onboarding fields, red ID cards, intern attendance (own
 table and schedule), My ID Card, assessment results, bulk exports and backward compatibility with 'student'."""
 import io
 import zipfile
@@ -139,14 +139,14 @@ def test_intern_form_fields_and_approval(client, admin):
     assert any(n.startswith(f"id-cards/{res['code']}") for n in names) and "id-cards-print-A4.pdf" in names
 
 
-def test_intern_card_is_emerald_and_employee_card_is_navy():
+def test_intern_card_is_red_and_employee_card_is_navy():
     from types import SimpleNamespace as N
     from app.services.id_cards import card_image
     base = dict(full_name="Dummy Person", designation="Role", department="Dept", photo_path=None, qr_token="x")
     intern = card_image(N(employee_code="AISINT1", joined_on=date(2026, 12, 1), end_on=date(2027, 5, 31), **base),
-                        "Co", "https://x.test/s/x", theme="emerald")
+                        "Co", "https://x.test/s/x", theme="red")
     emp = card_image(N(employee_code="AISEMP1", joined_on=None, **base), "Co", "https://x.test/e/x")
-    assert intern.getpixel((10, 10)) == (6, 78, 59)          # #064E3B emerald header
+    assert intern.getpixel((10, 10)) == (185, 28, 28)        # #B91C1C red header
     assert emp.getpixel((10, 10)) == (11, 21, 48)            # #0B1530 navy header
 
 
@@ -158,7 +158,7 @@ def test_my_intern_id_card(client, intern, employee):
     pdf = client.get("/api/interns/me/id-card.pdf", headers=intern)
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
     png = client.get("/api/interns/me/id-card.png", headers=intern)
-    assert Image.open(io.BytesIO(png.content)).getpixel((10, 10)) == (6, 78, 59)
+    assert Image.open(io.BytesIO(png.content)).getpixel((10, 10)) == (185, 28, 28)
     assert client.get("/api/interns/me", headers=employee).status_code == 404
 
 

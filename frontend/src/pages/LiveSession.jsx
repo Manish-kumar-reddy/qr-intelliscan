@@ -2,19 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeft, CheckCircle2, ChevronRight, Eye, EyeOff, Maximize2, Minimize2, Play, Radio, RotateCcw, Square, Timer, Users,
+  ArrowLeft, CheckCircle2, ChevronRight, Eye, EyeOff, Maximize2, Minimize2, OctagonX, PictureInPicture2, Play, Projector, Radio, RotateCcw, ScreenShare, Square, Timer, Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn, fmtDateTime, pct } from '../lib/utils'
+import { api } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { useLive, useLiveReload } from '../lib/live'
+import { followAssessment, setMini, unfollow } from '../lib/mini'
+import { openProjector } from '../lib/projector'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
-import { Badge, Button, Callout, Card, CardBody, CardHeader, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
+import { Badge, Button, Callout, Card, CardBody, CardHeader, ErrorState, PageHeader, Progress, Skeleton, Tabs } from '../components/ui/primitives'
 import { useConfirm } from '../components/ui/dialog'
 import { AssessmentState } from '../components/status'
 import { ScanStage, SingleQrStage } from '../components/SingleQrStage'
 import { AnswerLayoutSwitch, QrArena, useAnswerLayout } from '../components/QrArena'
 import { AdjustTime, CountdownRing, DurationButton, DurationPicker, TimerPill } from '../components/timer'
 import { BrandLogo } from '../components/Brand'
-import { RunAgainDialog, SessionBadge } from '../components/sessions'
+import { RescanManager, RunAgainDialog, SessionBadge } from '../components/sessions'
+import Monitor from './Monitor'
 
 const PHASE = { pending: { label: 'Not started', tone: 'gray' }, scanning: { label: 'Scanning', tone: 'amber' }, running: { label: 'Live', tone: 'brand' }, ended: { label: 'Closed', tone: 'green' } }
 
@@ -33,6 +39,14 @@ export default function LiveSession() {
   const [layoutMode, setLayoutMode] = useAnswerLayout()
   const [runAgain, setRunAgain] = useState(false)
   const stage = useRef(null)
+  const { user } = useAuth()
+  const { watch } = useLive()
+  const [tab, setTab] = useState('people')
+  useEffect(() => watch(id), [watch, id])                 // started, revealed or closed on another device: show it at once
+  useLiveReload((m) => m.type === 'stage' && m.assessment_id === Number(id), live.reload, 30)
+  // The small preview on the other pages follows an assessment that is running or on the projector.
+  const going = d?.state === 'active' && (d.projector?.connected > 0 || d.questions.some((x) => x.phase !== 'pending'))
+  useEffect(() => { if (going) followAssessment(user.id, id); else if (d?.state === 'ended') unfollow(user.id, id) }, [going, d?.state, user.id, id])
 
   const first = d?.presentation === 'scan_first'          // scan, then reveal: the trainer decides when the time starts
   const running = d?.questions.find((q) => q.phase === 'running' || q.phase === 'scanning')
@@ -67,7 +81,7 @@ export default function LiveSession() {
     setTimeout(() => live.reload(), 1200)
   }, [live])
 
-  // Projector mode puts the whole page in full screen and lets the stage cover it. (Making only the stage element
+  // Full screen puts the whole page in full screen and lets the stage cover it. (Making only the stage element
   // full screen hid every dialog and toast - they render at the end of <body> - so "End now", whose confirmation
   // is a dialog, appeared to do nothing.) Browsers without the Fullscreen API (iPhone Safari) still get the overlay.
   useEffect(() => {
@@ -101,6 +115,10 @@ export default function LiveSession() {
   const revealQuestion = () => (q.ready > 0 ? show() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: show }))
   const stop = () => confirm({ title: `End question ${q.number} now?`, description: auto ? 'Answers for this question close now and the next question opens immediately.' : 'The countdown stops and no more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })
   const setDuration = (seconds) => call(`questions/${q.id}/duration`, { seconds }, `Question ${q.number} timer set to ${fmtDuration(seconds)}`, 'PATCH')
+  const minimize = () => { setMini(user.id, { id: Number(id), hidden: false }); navigate(sessionStorage.getItem('qris-before-live') || '/assessments') }
+  const endAll = () => confirm({ title: 'End the whole assessment?', danger: true, confirmLabel: 'End Assessment',
+    description: 'Saved answers are submitted now, nobody can answer any more, and the projector shows only that the assessment has ended.',
+    action: async () => { try { await api(`/api/assessments/${id}/close`, { method: 'POST' }); toast.success('Assessment ended'); live.reload() } catch (e) { toast.error(e.message); throw e } } })
   const applyAll = (seconds) => call('durations', { seconds }, (r) => `${r.updated} question${r.updated === 1 ? '' : 's'} set to ${fmtDuration(seconds)}`)
 
   return (
@@ -109,7 +127,9 @@ export default function LiveSession() {
         description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} /><SessionBadge a={d} />{d.questions.length} questions · {d.audience_summary} · {d.enrolled} assigned · {auto ? `automatic · ${fmtDuration(d.total_duration_s)} in total` : first ? 'scan first, reveal later' : 'trainer-paced'} · timers run on the server, so this page is optional</span>}
         actions={<>
           <Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(`/assessments/${id}`)}>Results</Button>
-          <Button variant="secondary" icon={full ? Minimize2 : Maximize2} onClick={toggleFull}>{full ? 'Exit full screen' : 'Projector mode'}</Button>
+          <Button variant="secondary" icon={full ? Minimize2 : Maximize2} onClick={toggleFull}>{full ? 'Exit full screen' : 'Full screen'}</Button>
+          {canRun && <Button variant="secondary" icon={PictureInPicture2} onClick={minimize} title="Keep it as a small window in the corner of every page">Minimize Assessment</Button>}
+          {canRun && <Button variant="danger" icon={OctagonX} onClick={endAll}>End Assessment</Button>}
         </>} />
 
       {!canRun && (
@@ -172,6 +192,7 @@ export default function LiveSession() {
 
         {/* ---------------------------------------------------------------- rail */}
         <div className="space-y-4 xl:sticky xl:top-20 xl:h-fit">
+          {canRun && <ProjectorCard d={d} q={q} self={!['live', 'timed'].includes(d.delivery)} running={running} busy={busy === 'projector/show'} onShow={(body, msg) => call('projector/show', { question_id: q.id, ...body }, msg)} onOpened={() => followAssessment(user.id, id)} />}
           {q.phase === 'pending' && (
             <Card>
               <CardHeader title={`Question ${q.number} timer`} description="Type or scroll — any duration" icon={Timer} />
@@ -196,8 +217,45 @@ export default function LiveSession() {
           {idx >= 0 && !['pending', 'scanning'].includes(q.phase) && <p className="px-1 text-[12px] text-faint">Started {fmtDateTime(q.opened_at)} · {fmtDuration(q.duration_s)} timer{q.phase === 'ended' && ` · ${pct(q.participation_pct)} took part`}</p>}
         </div>
       </div>
+      {d.state !== 'draft' && !full && (
+        <section className="mt-6" data-testid="private-area">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <Tabs value={tab} onChange={setTab} items={[{ value: 'people', label: 'Participants & cameras' }, { value: 'rescans', label: 'Rescan requests' }]} />
+            <p className="text-[12.5px] text-muted">Only you see this. It is never on the projector.</p>
+          </div>
+          {tab === 'people' ? <Monitor embedded /> : <Card><CardBody><RescanManager assessmentId={d.id} compact /></CardBody></Card>}
+        </section>
+      )}
       <RunAgainDialog open={runAgain} a={{ ...d, question_count: d.questions.length }} onClose={() => setRunAgain(false)} />
     </>
+  )
+}
+
+/** Opens the projector window, and says what is on it besides the running question. */
+function ProjectorCard({ d, q, self, running, busy, onShow, onOpened }) {
+  const [opening, setOpening] = useState(false)
+  const mark = `qris-projector-opened-${d.id}`
+  const [opened, setOpened] = useState(() => !!sessionStorage.getItem(mark))
+  const p = d.projector || { connected: 0, question: null, answers: [] }       // an older server during an update
+  const n = p.connected
+  const open = async () => {
+    setOpening(true)
+    try { await openProjector(d.id); sessionStorage.setItem(mark, '1'); setOpened(true); onOpened() } catch (e) { toast.error(e.message) } finally { setOpening(false) }
+  }
+  const free = !running && (self || q.phase === 'ended')
+  const shown = p.answers.includes(q.id)
+  return (
+    <Card data-testid="projector-card">
+      <CardHeader title="Projector" description={n ? `${n === 1 ? 'Connected' : `${n} windows connected`}. It shows only the assessment.` : opened ? 'Not connected. The assessment keeps running.' : 'A separate window with only the assessment'} icon={Projector} action={n > 0 && <Badge tone="green" dot>On</Badge>} />
+      <CardBody className="space-y-3">
+        <Button className="w-full" variant={n ? 'secondary' : 'primary'} icon={ScreenShare} loading={opening} onClick={open}>{n || opened ? 'Reopen Projector' : 'Open Projector View'}</Button>
+        {free && <div className="grid gap-2">
+          {p.question !== q.id && <Button size="sm" variant="secondary" loading={busy} onClick={() => onShow({}, `Question ${q.number} is on the projector`)}>Show question {q.number} on the projector</Button>}
+          {!self && <Button size="sm" variant="secondary" icon={shown ? EyeOff : Eye} loading={busy} onClick={() => onShow({ answer: !shown }, shown ? 'Answer hidden on the projector' : `The answer of question ${q.number} is on the projector`)}>{shown ? 'Hide answer on the projector' : 'Show answer on the projector'}</Button>}
+        </div>}
+        <p className="text-[12.5px] leading-relaxed text-muted">Use the projector as a second screen: <b className="font-medium text-fg">Extend</b>, not mirror (Windows: Win + P, Mac: System Settings, Displays). Move the window there and press F. You can then use every other page privately.</p>
+      </CardBody>
+    </Card>
   )
 }
 

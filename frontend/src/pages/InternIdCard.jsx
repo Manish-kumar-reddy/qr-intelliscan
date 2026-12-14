@@ -8,7 +8,7 @@ import { Button, Callout, Card, CardBody, CardHeader, EmptyState, ErrorState, Ke
 import { IdCard, IdCardActions } from '../components/IdCard'
 import { CopyButton } from '../components/Qr'
 
-/** The signed-in intern's emerald ID card: PNG / print from the browser, or the server-rendered PDF. */
+/** The signed-in intern's red ID card: PNG / print from the browser, or the server-rendered PDF. */
 export default function InternIdCard() {
   const me = useApi('/api/interns/me')
   const company = useApi('/api/public/company')
@@ -26,7 +26,7 @@ export default function InternIdCard() {
           {p.missing?.length ? (
             <Card className="lg:w-[360px]" data-testid="card-incomplete">
               <CardBody className="space-y-3 text-center">
-                <IdIcon className="mx-auto size-8 text-emerald-600" />
+                <IdIcon className="mx-auto size-8 text-brand-600" />
                 <p className="font-semibold">Your ID card is almost ready</p>
                 <p className="text-[13px] text-muted">An administrator still needs to add: <span className="font-medium text-fg">{p.missing.join(', ')}</span>. Your card appears here as soon as they do.</p>
               </CardBody>

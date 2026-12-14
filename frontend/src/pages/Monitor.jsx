@@ -11,6 +11,7 @@ import { Avatar, Badge, Button, Callout, Card, EmptyState, ErrorState, Field, In
 import { DataTable } from '../components/ui/table'
 import { Dialog, useConfirm } from '../components/ui/dialog'
 import { AssessmentState } from '../components/status'
+import { LiveBar } from '../components/LiveBar'
 import { CameraGrid, COUNTER_LABEL, OVERLAY_LABEL } from '../components/CameraGrid'
 
 export const PERSON_STATUS = {
@@ -34,8 +35,8 @@ export function ReportButtons({ id, size = 'sm' }) {
   return <div className="flex flex-wrap gap-1.5">{[['pdf', 'PDF'], ['xlsx', 'Excel'], ['csv', 'CSV']].map(([f, l]) => <Button key={f} size={size} variant="secondary" icon={FileDown} loading={busy === f} disabled={!!busy} onClick={() => get(f)}>{l} report</Button>)}</div>
 }
 
-/** Live dashboard of one running (or finished) assessment. */
-export default function Monitor() {
+/** Live dashboard of one running (or finished) assessment. embedded: as a part of the live assessment page. */
+export default function Monitor({ embedded = false }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const confirm = useConfirm()
@@ -66,6 +67,8 @@ export default function Monitor() {
   if (!d) return <Skeleton className="h-96" />
   const t = d.totals
   const running = d.state === 'active'
+  const answered = d.people.reduce((n, p) => n + p.answered, 0)
+  const total = d.people.reduce((n, p) => n + p.total, 0)
   const count = (k) => d.people.filter(FILTERS[k]).length
   const sec = d.settings.security
   const filmed = d.camera_on
@@ -89,11 +92,13 @@ export default function Monitor() {
   ]
   return (
     <>
-      <PageHeader eyebrow="Live monitoring" title={d.title}
+      {!embedded && <PageHeader eyebrow="Live monitoring" title={d.title}
         description={<span className="flex flex-wrap items-center gap-2"><AssessmentState state={d.state} />{d.mode === 'mobile' ? 'Mobile exam' : 'QR assessment'} · {d.audience_summary} · {LEVELS[sec.level] || LEVELS.basic}, {MODES[sec.mode].toLowerCase()}{sec.limit && sec.mode !== 'off' ? `, limit ${sec.limit}` : ''} · overlays {MODES[overMode].toLowerCase()}{overLimit ? `, limit ${overLimit}` : ''}<Badge tone={connected ? 'green' : 'amber'}><Radio className="size-3" />{connected ? 'Live' : 'Refreshing every 4 s'}</Badge></span>}
         actions={<><Button variant="ghost" icon={ArrowLeft} onClick={() => navigate(`/assessments/${id}`)}>Assessment</Button>
           {running && <Button variant="secondary" icon={BellRing} onClick={call} title="Open the assessment on the phones of assigned people who are signed in">Call participants</Button>}
-          {running && <Button variant="danger" icon={OctagonX} onClick={endAll}>End assessment</Button>}</>} />
+          {running && <Button variant="danger" icon={OctagonX} onClick={endAll}>End assessment</Button>}</>} />}
+      {!embedded && running && d.mode !== 'mobile' && <LiveBar id={id} />}
+      {!embedded && running && total > 0 && <div className="mb-4 flex items-center gap-3 text-[13px] text-muted" data-testid="all-answers"><span className="shrink-0 tabular">All answers: {answered} of {total}</span><Progress className="flex-1" value={(100 * answered) / total} /></div>}
       <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
         {cards.map(([label, value, cls]) => <Card key={label} className="px-4 py-3"><p className="text-xs text-muted">{label}</p><p className={cn('mt-0.5 text-xl font-semibold tabular', cls)} data-testid={`total-${label.toLowerCase().replace(/[“”]/g, '').replaceAll(' ', '-')}`}>{value}</p></Card>)}
       </div>

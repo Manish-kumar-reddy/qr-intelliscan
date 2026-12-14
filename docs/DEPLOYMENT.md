@@ -107,10 +107,15 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back to 2.4.2 without the projector window
+
+Deploy the tag `production-2.4.2-20261214` (or **Rollback** in Render). Nothing else is needed: the one new column,
+`assessments.projector_view`, is ignored by that version. Open projector windows then show that they are not connected.
+
 ## Going back from 2.4.2 to 2.4.1
 
 1. In Render, open each service → **Events** → the last 2.4.1 deployment → **Rollback**; or deploy the tag `production-2.4.1-20261214`.
-2. The database needs no restore: 2.4.2 only added one table and one column, which 2.4.1 ignores.
+2. The database needs no restore: 2.4.2 only added one table and two columns, which 2.4.1 ignores.
 3. 2.4.1 does not know the QR-Only scanner. If an assessment was created with it, run this once **before** going back:
    ```sql
    UPDATE assessments SET exam_settings = jsonb_set(exam_settings::jsonb, '{scanner}', '"privacy"')::json

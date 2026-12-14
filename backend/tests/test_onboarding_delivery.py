@@ -386,7 +386,7 @@ def test_interns_get_ids_and_email_too(client, admin):
     m = last_mail_to(v["email"])
     text = body_text(m)
     assert "Intern ID" in text and r["code"] in text and r["username"] in text
-    # One e-mail: emerald intern ID card PDF + credential slip PDF + a single-use activation link, and no password.
+    # One e-mail: red intern ID card PDF + credential slip PDF + a single-use activation link, and no password.
     atts = {p.get_filename(): p.get_content() for p in m.iter_attachments()}
     assert sorted(n.split("_")[-1] for n in atts) == ["ID-card.pdf", "credentials.pdf"]
     assert all(n.startswith(r["code"]) and b[:4] == b"%PDF" for n, b in atts.items())

@@ -26,7 +26,7 @@ from .database import SessionLocal, create_schema
 from .models import User
 from .routers import (
     assessments, attendance, auth, collect, company, employee_import, employees, exam, groups, help, intern_attendance, interns, misc,
-    onboarding, public, room_entry, rooms, sessions, support, system, users,
+    onboarding, projector, public, room_entry, rooms, sessions, support, system, users,
 )
 from .security import verify_password
 from .services import health as health_svc
@@ -299,7 +299,7 @@ async def ai_error(_: Request, exc: AIError):
 
 # --------------------------------------------------------------------------- routes
 for r in (auth, users, employees, employee_import, collect, onboarding, public, company, attendance,
-          intern_attendance, interns, groups, sessions, assessments, exam, rooms, room_entry, misc, support, help, system):
+          intern_attendance, interns, groups, sessions, assessments, exam, projector, rooms, room_entry, misc, support, help, system):
     app.include_router(r.router)
 app.include_router(collect.public_router)
 

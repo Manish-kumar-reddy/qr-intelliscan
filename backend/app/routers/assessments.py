@@ -308,7 +308,9 @@ def call_participants(db: Session, a: Assessment, *, again: bool = False) -> int
 
 
 def tell_question(db: Session, a: Assessment) -> None:
-    """One code per question: the phones open or close the scanner with the question. Only a hint to ask again."""
+    """The running question changed. Only hints to ask again: the projector and the trainer's screens always, and with
+    one code per question also the phones, which open or close their scanner with it."""
+    after_commit(db, lambda i=a.id: hub.stage_changed(i))
     if xs.single(a):
         ids, aid = sess.assigned_ids(db, a), a.id
         after_commit(db, lambda: hub.to_users(ids, {"type": "question", "assessment_id": aid}))
@@ -1331,6 +1333,12 @@ def _managed(db: Session, aid: int, user: User) -> Assessment:
     return a
 
 
+def projector_view(a: Assessment) -> dict:
+    """The trainer's choices for the projector: a question to go back to, and the answers released for the big screen."""
+    v = a.projector_view or {}
+    return {"question": v.get("question"), "answers": list(v.get("answers") or [])}
+
+
 def live_out(db: Session, a: Assessment, request: Request | None, at: datetime | None = None) -> dict:
     at = at or now_utc()
     per_option = dict(db.execute(select(Submission.option_id, func.count(Submission.id))
@@ -1376,6 +1384,7 @@ def live_out(db: Session, a: Assessment, request: Request | None, at: datetime |
                                                                             and (running or not any(q["phase"] == "ended" for q in questions))) else None,
         "total_duration_s": sum(q.time_limit_s for q in a.questions), "enrolled": enrolled, "running_question_id": running.id if running else None,
         "next_pending_id": pending[0]["id"] if pending else None, "max_duration_s": MAX_DURATION_S,
+        "projector": {"connected": hub.projector_count(a.id), **projector_view(a)},
         "questions": questions,
     }
 
@@ -1471,6 +1480,8 @@ def live_start(aid: int, body: StartIn, request: Request, user: User = Depends(r
     if body.seconds:
         q.time_limit_s = body.seconds
     a.delivery = "live"
+    if a.projector_view:                              # the projector follows the question that starts now
+        a.projector_view = {**projector_view(a), "question": None}
     if first := xs.scan_first(a):
         q.scan_opened_at = at                         # only the code now; the time starts with live/reveal
     else:
@@ -1570,6 +1581,10 @@ def live_reset(aid: int, body: QuestionRef, request: Request, user: User = Depen
                                   "message": "Interns have already answered this question, so it cannot be reset."})
     q.opened_at = q.closes_at = None
     _forget_scans(db, q)
+    if a.projector_view:                              # its answer must not be on the projector when it runs again
+        v = projector_view(a)
+        a.projector_view = {"question": None if v["question"] == q.id else v["question"],
+                            "answers": [i for i in v["answers"] if i != q.id]}
     audit(db, user, "assessment.question_reset", f"Reset Q{q.position + 1} of “{a.title}”", entity_type="assessment",
           entity_id=a.id, request=request)
     tell_question(db, a)

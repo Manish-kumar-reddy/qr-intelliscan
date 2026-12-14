@@ -8,7 +8,7 @@ assistance.
 |---|---|
 | This guide | What the system does, how it is built and how to run it |
 | [SOURCE_CODE_MAP.md](SOURCE_CODE_MAP.md) | Where each screen's code lives, down to the function and line |
-| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 313 API endpoints |
+| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 317 API endpoints |
 | [PROGRAMMING_CONCEPTS.md](PROGRAMMING_CONCEPTS.md) | The concepts used, each tied to real code |
 | [TECHNICAL_VIVA.md](TECHNICAL_VIVA.md) | Questions and answers to prepare for the viva |
 | [LIVE_DEMO_GUIDE.md](LIVE_DEMO_GUIDE.md) | Step-by-step demonstration script |
@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 552 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 567 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -96,8 +96,13 @@ request.
 - A live session **closes itself** when its last question ends, so it no longer stays "Live" for ever. The status
   is the same everywhere, because every screen reads it from the server.
 
-### 4.2 Projector mode
-- Fullscreen covers the whole screen, and Escape leaves it.
+### 4.2 Projector window, floating preview and full screen
+- **Open Projector View** opens a separate window that shows only the assessment. It has its own read-only key and
+  cannot reach any private page or data. The trainer uses the rest of the application at the same time.
+- A **small live preview** stays in a corner of every trainer and admin page while an assessment runs: drag it, resize
+  it, hide it, or click it to open all controls. Closing or hiding any window never stops the assessment.
+- Details: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md#projector-window-and-floating-preview-242).
+- **Full screen** (one screen only): it covers the whole screen, and Escape leaves it.
 - **End now** asks for confirmation in a dialog that appears above the projector view, then stops the timer and
   closes answers on the server.
 - **−15 s / +15 s / +1 min** change the deadline on the server, which every phone follows.
@@ -233,7 +238,9 @@ statements to 5.
   code per question as the default for new QR assessments (the earlier format with one code per answer remains).
 
 - **2.4.2:** a limit for suspected overlays (Circle to Search, floating windows), enforced by the server; joining after
-  "Not now"; Run again with changed settings; a QR-Only scanner; "Scan first, reveal later" with an optional front camera.
+  "Not now"; Run again with changed settings; a QR-Only scanner; "Scan first, reveal later" with an optional front camera;
+  a separate projector window with only the exam, and a floating live preview on every trainer and admin page. Intern ID
+  cards are red.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 
@@ -296,7 +303,7 @@ message. Open the site a minute before presenting.
   fake-camera feed. Safari, Firefox, trackpads and hardware scanners were not tested on real devices.
   - Torch and hardware zoom depend on the phone and browser. iPhone Safari usually offers neither, so the digital
     zoom is used.
-  - iPhone Safari does not allow full-screen for a normal web page. Projector mode then fills the browser window
+  - iPhone Safari does not allow full-screen for a normal web page. The full-screen view then fills the browser window
     instead.
 - **Room entry:** software only, with no door hardware or lock, and no physical unlocking. A granted scan is not proof
   of occupancy. Ticket display and the door console were tested in headless Chrome, with a synthetic camera feed and a

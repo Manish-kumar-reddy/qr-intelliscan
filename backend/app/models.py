@@ -228,6 +228,9 @@ class Assessment(Base):
     # Set when the participant list was fixed (on publishing). From then on assessment_participants decides who takes
     # part, so later changes to a group, class or department do not alter a running assessment. NULL = resolved live.
     participants_frozen_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # What the trainer chose to show on the projector: {"question": id or null, "answers": [ids whose correct answer may be
+    # shown]}. NULL = nothing chosen: the projector follows the running question.
+    projector_view: Mapped[dict | None] = mapped_column(JSON)
 
     questions: Mapped[list["Question"]] = relationship(
         back_populates="assessment", cascade="all, delete-orphan", order_by="Question.position"

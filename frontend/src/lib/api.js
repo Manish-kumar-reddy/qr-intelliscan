@@ -4,12 +4,15 @@ import { noteApiError, reportClientError, reportRecovery } from './monitor'
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const TOKEN_KEY = 'qris-token'
 
+/** The projector window has its own key (lib/projector.js) and never uses the sign-in of the person who opened it. */
+export const IS_PROJECTOR = window.location.pathname.startsWith('/projector/')
+
 /** Last response per GET key, kept in memory only for this tab (never written to storage) so a page you return to
  * shows instantly while it refreshes. Emptied whenever the signed-in user changes or signs out. */
 export const responseCache = new Map()
 
 export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY),
+  get: () => (IS_PROJECTOR ? null : localStorage.getItem(TOKEN_KEY)),
   set: (t) => { responseCache.clear(); localStorage.setItem(TOKEN_KEY, t) },
   clear: () => { responseCache.clear(); localStorage.removeItem(TOKEN_KEY) },
 }
