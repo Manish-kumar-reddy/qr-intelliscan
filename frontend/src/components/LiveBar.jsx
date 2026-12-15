@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { useAuth } from '../lib/auth'
 import { useLive, useLiveReload } from '../lib/live'
 import { followAssessment } from '../lib/mini'
+import { outcome, sendSafely } from '../lib/liveControl'
 import { fmtClock, fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { cn } from '../lib/utils'
 import { Badge, Button, Card, Progress } from './ui/primitives'
@@ -43,11 +44,19 @@ export function LiveBar({ id }) {
   const q = now || [...d.questions].reverse().find((x) => x.phase === 'ended') || next
   if (!q) return null
   const first = d.presentation === 'scan_first'
-  const call = async (path, body, msg) => {
+  const call = async (path, body, msg, safe) => {
     setBusy(true)
-    try { live.setData(await timedApi(`/api/assessments/${id}/${path}`, { method: 'POST', body })); if (msg) toast.success(msg) } catch (e) { toast.error(e.message); reload() } finally { setBusy(false) }
+    try {
+      live.setData(await (safe ? sendSafely(`/api/assessments/${id}/${path}`, body) : timedApi(`/api/assessments/${id}/${path}`, { method: 'POST', body })))
+      if (msg) toast.success(msg)
+    } catch (e) {
+      if (!safe) { toast.error(e.message); reload(); return }
+      const o = outcome(e, await reload(), safe)           // it may have arrived after all: the server's state decides
+      if (o.ok) { if (msg) toast.success(msg) } else toast.error(o.title, { description: o.description, duration: 15000, action: { label: 'Try again', onClick: () => call(path, body, msg, safe) } })
+    } finally { setBusy(false) }
   }
-  const reveal = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed`)
+  const phaseOf = (r, qid) => r?.questions?.find((x) => x.id === qid)?.phase
+  const reveal = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed`, { label: `Question ${q.number} was not revealed`, done: (r) => ['running', 'ended'].includes(phaseOf(r, q.id)) })
   const scanning = q.phase === 'scanning'
   const done = scanning ? q.ready : q.responses
   const [tone, label] = PHASE[q.phase]
@@ -66,7 +75,7 @@ export function LiveBar({ id }) {
             <Button size="sm" variant="danger" icon={Square} disabled={busy} onClick={() => confirm({ title: `End question ${q.number} now?`, description: 'No more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })}>End question</Button>
           </>}
           {scanning && <Button size="sm" icon={Eye} loading={busy} onClick={() => (q.ready > 0 ? reveal() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: reveal }))}>Reveal Question</Button>}
-          {!now && next && d.delivery === 'live' && <Button size="sm" icon={Play} loading={busy} onClick={() => call('live/start', { question_id: next.id, seconds: next.duration_s }, first ? `Scanning is open for question ${next.number}` : `Question ${next.number} started · ${fmtDuration(next.duration_s)}`)}>{first ? 'Open scanning for' : 'Start'} question {next.number}</Button>}
+          {!now && next && d.delivery === 'live' && <Button size="sm" icon={Play} loading={busy} onClick={() => call('live/start', { question_id: next.id, seconds: next.duration_s }, first ? `Scanning is open for question ${next.number}` : `Question ${next.number} started · ${fmtDuration(next.duration_s)}`, { label: `Question ${next.number}`, done: (r) => ['scanning', 'running', 'ended'].includes(phaseOf(r, next.id)) })}>{first ? 'Open scanning for' : 'Start'} question {next.number}</Button>}
           <Button size="sm" variant="secondary" onClick={() => navigate(`/assessments/${id}/live`)}>All controls <ChevronRight className="size-4" /></Button>
         </div>
       </div>

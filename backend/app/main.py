@@ -20,9 +20,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from .config import APP_VERSION, BACKEND_DIR, get_settings
-from .database import SessionLocal, create_schema
+from .database import ServerBusy, SessionLocal, create_schema
 from .models import User
 from .routers import (
     assessments, attendance, auth, collect, company, employee_import, employees, exam, groups, help, intern_attendance, interns, misc,
@@ -224,13 +225,6 @@ app = FastAPI(
                 "Authenticate via POST /api/auth/login and use the token with the Authorize button.",
     lifespan=lifespan,
 )
-app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=False,
-                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Authorization",
-                                                                                         "Content-Type",
-                                                                                         "X-App-Origin",
-                                                                                         "X-Request-ID"],
-                   expose_headers=["X-Request-ID"])
-
 _RID = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
 
 
@@ -272,7 +266,23 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+# Added last, so it is the outermost layer: error answers made by the layers above need these headers as well. Without
+# them a browser hides the answer, and the website can only say "cannot reach the server" about a server that answered.
+app.add_middleware(CORSMiddleware, allow_origins=settings.origins, allow_credentials=False,
+                   allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type", "X-App-Origin", "X-Request-ID"],
+                   expose_headers=["X-Request-ID", "Retry-After"])
+
+
 # --------------------------------------------------------------------------- consistent error format
+@app.exception_handler(ServerBusy)
+@app.exception_handler(PoolTimeout)
+async def busy(request: Request, exc: Exception):
+    log.warning("Busy: %s %s (%s)", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse({"detail": "The server is very busy right now. Please try again in a moment.", "reason": "busy"},
+                        status_code=503, headers={"Retry-After": "2"})
+
+
 @app.exception_handler(HTTPException)
 async def http_error(_: Request, exc: HTTPException):
     if isinstance(exc.detail, dict):

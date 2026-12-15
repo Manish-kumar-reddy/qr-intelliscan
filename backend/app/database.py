@@ -1,17 +1,25 @@
 """SQLAlchemy engine/session setup with SQLite hardening."""
 from __future__ import annotations
 
+import asyncio
 import re
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from weakref import WeakKeyDictionary
 
+import anyio
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from starlette.requests import HTTPConnection
 
 from .config import get_settings
 
 
 class Base(DeclarativeBase):
     pass
+
+
+POOL_WAIT_S = 10
 
 
 def make_engine(url: str):
@@ -26,7 +34,7 @@ def make_engine(url: str):
         engine = create_engine(
             url,
             pool_size=s.db_pool_size, max_overflow=s.db_max_overflow, pool_recycle=280, pool_pre_ping=True,
-            pool_timeout=30,
+            pool_timeout=POOL_WAIT_S,
             connect_args={"connect_timeout": 15, "prepare_threshold": None, "application_name": "qr-intelliscan"},
         )
     if is_sqlite:
@@ -44,12 +52,63 @@ engine = make_engine(get_settings().db_url)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-def get_db() -> Iterator[Session]:
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
+class ServerBusy(Exception):
+    """Too many requests at once. Answered as 503 with Retry-After (main.py); the request did nothing yet."""
+
+
+class RequestGate:
+    """Limits how many requests work with the database at the same time.
+
+    Endpoints run in 40 worker threads and share a few database connections. A request keeps its connection while it
+    waits for its next thread. So once 40 others occupied every thread waiting for a connection, nobody could finish
+    and the whole website stood still until the pool gave up. Requests above the limit now wait here, where waiting
+    costs no thread, and one client (one sign-in) can never take all places, whatever its browser does.
+    """
+    TOTAL = 24            # well below the 40 worker threads, so a request that has a connection always gets a thread
+    PER_CLIENT = 5        # below the size of the connection pool
+    WAIT_S = 20.0
+
+    def __init__(self):
+        self._loops: WeakKeyDictionary = WeakKeyDictionary()      # a lock belongs to one event loop (tests use several)
+
+    @asynccontextmanager
+    async def place(self, client: str | None) -> AsyncIterator[None]:
+        loop = asyncio.get_running_loop()
+        total, clients = self._loops.setdefault(loop, (asyncio.Semaphore(self.TOTAL), {}))
+        until = loop.time() + self.WAIT_S
+        own = clients.setdefault(client, [asyncio.Semaphore(self.PER_CLIENT), 0]) if client else None
+        if own:
+            own[1] += 1
+        held: list[asyncio.Semaphore] = []
+        try:
+            for sem in ([own[0]] if own else []) + [total]:
+                try:
+                    async with asyncio.timeout_at(until):
+                        await sem.acquire()
+                except TimeoutError:
+                    raise ServerBusy from None
+                held.append(sem)
+            yield
+        finally:
+            for sem in reversed(held):
+                sem.release()
+            if own:
+                own[1] -= 1
+                if not own[1]:
+                    clients.pop(client, None)
+
+
+gate = RequestGate()
+
+
+async def get_db(conn: HTTPConnection) -> AsyncIterator[Session]:
+    async with gate.place(conn.headers.get("authorization")):
+        db = SessionLocal()
+        try:
+            yield db
+        finally:
+            with anyio.CancelScope(shield=True):          # also when the browser hung up: the connection goes back
+                await anyio.to_thread.run_sync(db.close)
 
 
 # Database-level guarantees that hold even under concurrent requests.

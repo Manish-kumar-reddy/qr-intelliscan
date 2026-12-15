@@ -5,8 +5,9 @@
 // round-trip in the last minute wins, so a slow response never skews the clock. Countdowns are then
 // derived from the server's absolute `closes_at`, which means every phone, laptop and projector shows
 // the same remaining time, and a page refresh cannot reset or extend a timer.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './api'
+import { newer, oneAtATime } from './flight'
 
 let offsetMs = 0
 let best = null // { rtt, at }
@@ -41,21 +42,25 @@ export function useServerPoll(path, { interval = 2000, enabled = true } = {}) {
   const [error, setError] = useState(null)
   const pathRef = useRef(path)
   pathRef.current = path
-  const load = useCallback(async () => {
-    if (!enabled || !path) return null
-    try {
-      const r = await timedApi(path)
-      if (pathRef.current === path) { setData(r); setError(null) }
-      return r
-    } catch (e) {
-      if (pathRef.current === path) setError(e)
-      return null
-    }
+  // One request at a time: messages, timers and countdowns that ask together cause one more request, never a pile.
+  // (Without this a phone once sent hundreds per second and the server stood still for everybody.)
+  const load = useMemo(() => {
+    const one = oneAtATime(async () => {
+      try {
+        const r = await timedApi(path)
+        if (pathRef.current === path) { setData((d) => newer(d, r)); setError(null) }
+        return r
+      } catch (e) {
+        if (pathRef.current === path) setError(e)
+        return null
+      }
+    })
+    return (opts) => (enabled && path ? one(opts?.idle ? opts : undefined) : Promise.resolve(null))
   }, [path, enabled])
   useEffect(() => { load() }, [load])
   useEffect(() => {
     if (!enabled || !interval) return
-    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, interval)
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load({ idle: true }) }, interval)
     const onVis = () => { if (document.visibilityState === 'visible') load() }
     document.addEventListener('visibilitychange', onVis)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis) }

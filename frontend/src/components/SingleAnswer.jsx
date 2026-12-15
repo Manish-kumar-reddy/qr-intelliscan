@@ -3,7 +3,7 @@ import { CheckCircle2, EyeOff, Hourglass, KeyRound, Lock, ScanLine, TimerOff, XC
 import { cn, fmtTime } from '../lib/utils'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { useLive } from '../lib/live'
-import { revealed, screenFor, stillOpen } from '../lib/singleQr'
+import { lettersKey, revealed, screenFor, stillOpen } from '../lib/singleQr'
 import { useExamCamera } from '../lib/camera'
 import { useQrSession } from '../lib/qrSession'
 import { CameraStrip, ScanCameraConsent } from './ExamCamera'
@@ -36,7 +36,14 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   const { p } = useQrSession()
 
   useEffect(() => subscribe((m) => { if (['question', 'attempt', 'assessment_started'].includes(m.type) || m.type?.startsWith('rescan')) reload() }), [subscribe, reload])
-  const soon = useCallback(() => { setTimeout(reload, 300 + Math.random() * 600) }, [reload])       // not every phone at once
+  const later = useRef(null)
+  const soon = useCallback(() => {                        // not every phone at once, and one waiting reload at most
+    if (!later.current) later.current = setTimeout(() => { later.current = null; reload() }, 300 + Math.random() * 600)
+  }, [reload])
+  useEffect(() => () => clearTimeout(later.current), [])
+  // Letters closed because their time ran out. Until the server's next answer, the old state still offers them, and
+  // opening them again (with a time already over) closed them again at once: an endless loop of reloads.
+  const [closed, setClosed] = useState(null)
   const closesAt = s?.timed ? s.current?.closes_at || s.next?.opens_at : null
   useCountdown(closesAt, { onExpire: soon })
 
@@ -85,12 +92,13 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   }
 
   const back = () => { setLetter(null); setView({ phase: 'idle' }) }
-  const missed = (n) => { setLetter(null); setView({ phase: 'idle' }); setNote(`Time is up for question ${n}. Nothing was submitted.`); soon() }
+  const missed = (n) => { setClosed(lettersKey(view.q)); setLetter(null); setView({ phase: 'idle' }); setNote(`Time is up for question ${n}. Nothing was submitted.`); soon() }
   // The trainer ended the question, or the next one runs: leave the old letters.
   const gone = view.phase === 'choose' && !stillOpen(view.q, s)
   const screen = screenFor(s, aid)
   // After the reveal the server sends the permission to answer with the state. The newest one is always used.
-  const given = screen === 'answer' ? revealed(s) : null
+  const offered = screen === 'answer' ? revealed(s) : null
+  const given = offered && lettersKey(offered) !== closed ? offered : null
   const fresh = view.fixed && given?.question.id === view.q?.question.id ? given : view.q
   // The trainer may add or take away time while the letters are on the screen.
   const q = fresh?.timing && !fresh.rescan && s?.current?.id === fresh.question.id && s.current.closes_at ? { ...fresh, timing: { ...fresh.timing, closes_at: s.current.closes_at, duration_s: s.current.duration_s } } : fresh
@@ -132,7 +140,8 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   else if (view.phase === 'error') body = <Info icon={XCircle} tone="red" title={view.title} text={view.message} action={<Button icon={ScanLine} onClick={back}>Continue</Button>} />
   else if (view.phase === 'done') body = <Info icon={CheckCircle2} tone="green" title={view.r.replaced ? 'Answer replaced' : 'Answer submitted'} text={`Question ${view.r.question_number}: ${view.r.option.letter}. This answer is final.`} extra={<Done s={view.r.progress} />}
     action={timed || view.r.progress.answered >= view.r.progress.total ? null : <Button icon={ScanLine} onClick={back}>Next question</Button>} />
-  else if (screen === 'answer') body = <Busy text="One moment…" />
+  else if (screen === 'answer' && !offered) body = <Busy text="One moment…" />
+  else if (screen === 'answer') body = <Waiting s={s} screen="wait" note={note} onRescan={setAsking} onResults={onResults} />
   else if (screen === 'ready') body = <div data-testid="ready"><Info icon={CheckCircle2} tone="green" title={`Question ${s.current.number}: you are ready`} text="Your scan is recorded. Keep this page open. The letters appear here as soon as your trainer reveals the question on the big screen." extra={<Done s={s} />} /></div>
   else if (screen === 'missed') body = <div data-testid="missed"><Info icon={EyeOff} tone="amber" title={`Question ${s.current.number} was not scanned in time`} text="Scanning ended when the question was revealed, so you cannot answer it. Please wait: the scanner opens by itself for the next question." extra={<Done s={s} />} /></div>
   else if (screen === 'scan') {

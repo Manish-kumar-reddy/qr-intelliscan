@@ -1305,6 +1305,7 @@ class DurationIn(BaseModel):
 class StartIn(BaseModel):
     question_id: int
     seconds: int | None = Field(None, ge=1, le=MAX_DURATION_S, description="Optional duration override for this question")
+    repeat: bool = Field(False, description="Sent again because no answer arrived: if the first one did, change nothing")
 
 
 class QuestionRef(BaseModel):
@@ -1471,6 +1472,8 @@ def live_start(aid: int, body: StartIn, request: Request, user: User = Depends(r
             "ended": "This assessment has ended."}.get(st, "This assessment is not open.")})
     q = _question(a, body.question_id)
     running = _running_question(a, at) or _scanning_question(a, at)
+    if running and running.id == q.id and body.repeat:          # the first try arrived, only its answer was lost
+        return live_out(db, a, request, at)
     if running and running.id != q.id:
         raise HTTPException(409, {"reason": "question_running", "running_question_id": running.id,
                                   "message": f"Question {running.position + 1} is still running. End it first."})
@@ -1502,6 +1505,10 @@ def live_reveal(aid: int, body: QuestionRef, request: Request, user: User = Depe
     a = _managed(db, aid, user)
     at = now_utc()
     q = _question(a, body.question_id)
+    # Already revealed and still running: a second click, or a repeat because the first answer was lost on the way.
+    # The time and everything else stay as they are.
+    if xs.scan_first(a) and question_phase(q, at) == "running":
+        return live_out(db, a, request, at)
     if not xs.scan_first(a) or state_of(a, at) != "active" or question_phase(q, at) != "scanning":
         raise HTTPException(409, {"reason": "not_scanning", "message": f"Question {q.position + 1} is not waiting to be "
                                   "revealed."})

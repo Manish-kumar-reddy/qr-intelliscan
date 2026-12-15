@@ -325,7 +325,8 @@ def test_scan_first_full_cycle(client, trainer, employee, intern, freeze):
     q = r.json()["questions"][0]
     assert q["phase"] == "running" and q["text"] == "Question number 0?" and q["code"] is None and q["remaining_ms"] == 30000
     assert r.json()["questions"][1]["text"] is None
-    assert reveal(client, trainer, aid, 0).status_code == 409
+    again = reveal(client, trainer, aid, 0)                          # a second click changes nothing (2.4.4)
+    assert again.status_code == 200 and again.json()["questions"][0]["closes_at"] == q["closes_at"]
     # The code is dead for everybody.
     late = open_q(client, intern, url, aid)
     assert late.status_code == 409 and late.json()["reason"] == "scan_closed"

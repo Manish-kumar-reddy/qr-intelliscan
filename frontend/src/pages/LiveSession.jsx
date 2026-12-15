@@ -12,6 +12,7 @@ import { useLive, useLiveReload } from '../lib/live'
 import { followAssessment, setMini, unfollow } from '../lib/mini'
 import { openProjector } from '../lib/projector'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
+import { outcome, sendSafely } from '../lib/liveControl'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, ErrorState, PageHeader, Progress, Skeleton, Tabs } from '../components/ui/primitives'
 import { useConfirm } from '../components/ui/dialog'
 import { AssessmentState } from '../components/status'
@@ -61,16 +62,23 @@ export default function LiveSession() {
   const select = useCallback((qid) => { setReveal(false); setParams((p) => { p.set('q', qid); return p }, { replace: true }) }, [setParams])
   useEffect(() => { if (running && selectedId !== running.id) select(running.id) }, [running, selectedId, select])
 
-  const call = async (path, body, msg, method = 'POST') => {
+  const call = async (path, body, msg, method = 'POST', safe) => {
     setBusy(path)
     try {
-      const r = await timedApi(`/api/assessments/${id}/${path}`, { method, body })
+      const r = safe ? await sendSafely(`/api/assessments/${id}/${path}`, body, { onRetry: () => toast.loading('No answer yet, trying again…', { id: 'live-retry' }) })
+        : await timedApi(`/api/assessments/${id}/${path}`, { method, body })
+      toast.dismiss('live-retry')
       live.setData(r)
       if (msg) toast.success(typeof msg === 'function' ? msg(r) : msg)
       return r
     } catch (e) {
-      toast.error(e.message)
-      live.reload()
+      toast.dismiss('live-retry')
+      if (!safe) { toast.error(e.message); live.reload(); return null }
+      // Did it arrive after all? The server's state decides what the trainer is told.
+      const now = await live.reload()
+      const o = outcome(e, now, safe)
+      if (o.ok) { if (msg) toast.success(typeof msg === 'function' ? msg(now) : msg); return now }
+      toast.error(o.title, { description: o.description, duration: 15000, action: { label: 'Try again', onClick: () => call(path, body, msg, method, safe) } })
       return null
     } finally { setBusy(null) }
   }
@@ -110,8 +118,12 @@ export default function LiveSession() {
   const canRun = d.state === 'active'
   const auto = d.auto
   const adjust = (body, msg) => call('live/adjust', body, msg)
-  const start = () => call('live/start', { question_id: q.id, seconds: q.duration_s }, first ? `Scanning is open for question ${q.number}` : `Question ${q.number} started · ${fmtDuration(q.duration_s)}`)
-  const show = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed · ${fmtDuration(q.duration_s)}`)
+  const qid = q.id
+  const phaseOf = (r) => r?.questions?.find((x) => x.id === qid)?.phase
+  const start = () => call('live/start', { question_id: q.id, seconds: q.duration_s }, first ? `Scanning is open for question ${q.number}` : `Question ${q.number} started · ${fmtDuration(q.duration_s)}`, 'POST',
+    { label: first ? `Scanning for question ${q.number}` : `Question ${q.number}`, done: (r) => ['scanning', 'running', 'ended'].includes(phaseOf(r)) })
+  const show = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed · ${fmtDuration(q.duration_s)}`, 'POST',
+    { label: `Question ${q.number} was not revealed`, done: (r) => ['running', 'ended'].includes(phaseOf(r)) })
   const revealQuestion = () => (q.ready > 0 ? show() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: show }))
   const stop = () => confirm({ title: `End question ${q.number} now?`, description: auto ? 'Answers for this question close now and the next question opens immediately.' : 'The countdown stops and no more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })
   const setDuration = (seconds) => call(`questions/${q.id}/duration`, { seconds }, `Question ${q.number} timer set to ${fmtDuration(seconds)}`, 'PATCH')

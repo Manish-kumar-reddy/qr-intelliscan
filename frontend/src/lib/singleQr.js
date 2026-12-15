@@ -28,6 +28,10 @@ export function revealed(s) {
     question: { id: a.id, number: a.number, total: a.total } } : null
 }
 
+/** Which letters these are, with their time: letters closed because the time ran out stay closed until the server
+ *  gives this question a new time (the trainer added time) or a rescan. */
+export const lettersKey = (q) => (q ? `${q.question.id}|${q.rescan?.id ?? ''}|${q.timing?.closes_at ?? ''}` : null)
+
 /** An opened question is still the one to answer. Without a timer, or with a rescan, only the server decides. */
 export function stillOpen(opened, s) {
   if (!opened || !s || opened.rescan || !s.timed) return true

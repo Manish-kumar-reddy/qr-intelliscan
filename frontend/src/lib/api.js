@@ -141,7 +141,8 @@ export async function api(path, { method = 'GET', body, form, params, signal, ti
       message: r.failure === 'timeout' ? `No answer within ${Math.round(limit / 1000)} s` : 'Network request failed' })
     throw new ApiError(r.failure === 'timeout'
       ? 'The server is taking too long to answer. Please try again in a moment.'
-      : 'Cannot reach the server. Check that the backend is running and you are online.', 0, { reason: r.failure }, r.rid)
+      : typeof navigator !== 'undefined' && navigator.onLine === false ? 'You are offline. Check the Wi-Fi or mobile data, then try again.'
+        : 'No answer from the server. It may be busy or restarting. Please try again in a moment.', 0, { reason: r.failure }, r.rid)
   }
   const res = r.res
   // Our API stamps every response with X-Request-ID and records its own 5xx errors. A 5xx without it came from a
