@@ -19,7 +19,7 @@ shown here; it will still be correct even if the line has moved.
 | `backend/app/utils.py` | Time zones, audit log, settings store, QR URL building and parsing |
 | `backend/app/routers/` | One file per area; each function is one HTTP endpoint |
 | `backend/app/services/` | Business logic used by the routers (attendance, rooms, AI, distractors, sessions, …) |
-| `backend/tests/` | pytest suite (567 tests, run on SQLite and on PostgreSQL) |
+| `backend/tests/` | pytest suite (573 tests, run on SQLite and on PostgreSQL) |
 | `frontend/src/App.jsx` | All page routes and role guards |
 | `frontend/src/pages/` | One file per screen |
 | `frontend/src/components/` | Reusable parts: Lens QR scanner (attendance / assessment / general modes), timers, dialogs, session/rescan UI, layout |

@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 567 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 573 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -242,6 +242,8 @@ statements to 5.
   a separate projector window with only the exam, and a floating live preview on every trainer and admin page.
 - **2.4.3:** camera quality that follows the phone and the connection (up to Full HD for one enlarged participant), with the really received
   size on the screen; scanning from greater distances; release and hide results in the assessment list; intern ID cards in royal purple.
+- **2.4.4:** Reveal Question works again under load: a phone whose letters ran out of time no longer floods the server, the server
+  never stands still when many requests arrive at once (it answers "busy" instead), and starting or revealing a question can be repeated safely.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

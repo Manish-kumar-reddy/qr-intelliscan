@@ -149,7 +149,7 @@ Device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md), section 6.
 ### 4.9 System Health and testing (closing)
 - Open **System Health**: checks, recent errors and incidents.
 - Quote the measured numbers:
-  - 567 automated tests pass on both SQLite and PostgreSQL;
+  - 573 automated tests pass on both SQLite and PostgreSQL;
   - the admin dashboard went from 15.7 s to about 1.2–1.7 s.
 - State the limitations honestly: free-tier cold start; Gemini overload is outside our control; camera behaviour
   varies by phone.

@@ -107,6 +107,18 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back from 2.4.4 to 2.4.3
+
+Deploy the tag `production-2.4.3-20261215` (or **Rollback** in Render, frontend and backend). The database did not change.
+Note that 2.4.3 still has the fault 2.4.4 fixes: a phone whose letters ran out of time could flood the server with
+requests until no page, including Reveal Question, got an answer. Go back only if 2.4.4 itself fails.
+
+**What 2.4.4 changed.** Phones ask for the state one request at a time and never reopen letters whose time is over. The
+server lets at most 24 requests (5 per sign-in) work with the database at once; the others wait without occupying a
+worker thread and get `503` with `Retry-After` after 20 s. Every error answer carries the CORS headers, so the website
+can show the real message. Starting and revealing a question can be repeated safely; the trainer's page does so by
+itself and then says what really happened.
+
 ## Going back from 2.4.3 to 2.4.2
 
 Deploy the tag `production-2.4.2-projector-20261214` (or **Rollback** in Render, frontend and backend). The database did not change.
