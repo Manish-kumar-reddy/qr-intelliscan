@@ -119,8 +119,9 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   const [askCamera, setAskCamera] = useState(false)            // the server asked for it before this page knew
   const [joining, setJoining] = useState(false)
   const scanning = view.phase === 'opening' || (['idle', 'error'].includes(view.phase) && ['scan', 'loading'].includes(screen))
-  const settling = s?.presentation === 'scan_first' && !exam && !p?.error           // first know whether a camera notice is needed
-  const consent = filmed && !agreed && (scanning || askCamera) && !['opening', 'error'].includes(view.phase) && screen !== 'loading'
+  const noQr = s?.presentation === 'projector'            // projector assessment: no code, the camera notice comes first
+  const settling = ['scan_first', 'projector'].includes(s?.presentation) && !exam && !p?.error           // first know whether a camera notice is needed
+  const consent = filmed && !agreed && (scanning || askCamera || noQr) && !['opening', 'error'].includes(view.phase) && screen !== 'loading'
   const filming = filmed && agreed && !scanning && !['before', 'ended', 'finished'].includes(screen)
   const cam = useExamCamera({ aid: Number(aid), on: filming, cfg, report: filming ? p.report : null, onStatus: p?.setCamera })
   useEffect(() => { if (filmed && agreed && scanning) p.setCamera({ state: 'scanning', faces: null }) }, [filmed, agreed, scanning]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -136,7 +137,7 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   let body
   if (consent) body = <ScanCameraConsent camera={cfg} busy={joining} error={p.error?.message} onAgree={agree} />
   else if (view.phase === 'opening' || (view.phase === 'idle' && (screen === 'loading' || (settling && screen === 'scan')))) body = st.error && !s ? <Info icon={XCircle} tone="red" title="Not loaded" text={st.error.message} action={<Button onClick={reload}>Try again</Button>} /> : <Busy text={view.phase === 'opening' ? 'Opening the question…' : 'One moment…'} />
-  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={{ ...view, q }} letter={letter} setLetter={setLetter} submit={submit} back={back} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
+  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={{ ...view, q }} letter={letter} setLetter={setLetter} submit={submit} back={back} untimed={!!s?.untimed} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
   else if (view.phase === 'error') body = <Info icon={XCircle} tone="red" title={view.title} text={view.message} action={<Button icon={ScanLine} onClick={back}>Continue</Button>} />
   else if (view.phase === 'done') body = <Info icon={CheckCircle2} tone="green" title={view.r.replaced ? 'Answer replaced' : 'Answer submitted'} text={`Question ${view.r.question_number}: ${view.r.option.letter}. This answer is final.`} extra={<Done s={view.r.progress} />}
     action={timed || view.r.progress.answered >= view.r.progress.total ? null : <Button icon={ScanLine} onClick={back}>Next question</Button>} />
@@ -185,7 +186,7 @@ function Info({ icon: Icon, tone, title, text, extra, action }) {
 }
 
 /** Only letters: choose one, then confirm it. */
-function Letters({ view, letter, setLetter, submit, back, onExpire }) {
+function Letters({ view, letter, setLetter, submit, back, onExpire, untimed }) {
   const { q, phase, problem } = view
   const remaining = useCountdown(q.timing?.closes_at, { onExpire })
   const sending = phase === 'submitting'
@@ -197,7 +198,7 @@ function Letters({ view, letter, setLetter, submit, back, onExpire }) {
           <p className="text-lg font-semibold">Question {q.question.number} of {q.question.total}</p>
           <p className="text-[13.5px] text-muted">Read the question and the answers on the big screen. Then choose your letter.</p>
         </div>
-        {q.timing && <CountdownRing totalMs={q.timing.duration_s * 1000} remainingMs={remaining} phase={over ? 'ended' : 'running'} size={84} label="" />}
+        {q.timing && !untimed && <CountdownRing totalMs={q.timing.duration_s * 1000} remainingMs={remaining} phase={over ? 'ended' : 'running'} size={84} label="" />}
       </div>
       {q.rescan && <Callout tone="sky" icon={KeyRound} title="Authorised rescan">{q.already_answered ? <>This replaces your earlier answer <b>{q.already_answered.letter}</b>. </> : null}Your trainer allowed exactly one more answer for this question.</Callout>}
       <div className={cn('grid gap-3', q.letters.length > 4 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="Your answer">
@@ -218,7 +219,8 @@ function Waiting({ s, screen, note, onRescan, onResults }) {
   const left = useCountdown(s.next?.opens_at)
   const a = s.last_answer
   const cur = s.current?.answered && a && a.number === s.current.number
-  const next = s.next ? (s.auto && left ? `Question ${s.next.number} opens in ${fmtDuration(Math.ceil(left / 1000))}. The scanner opens by itself.` : `The scanner opens by itself when question ${s.next.number} starts.`) : 'This was the last question. Please wait until your trainer ends the assessment.'
+  const next = s.next ? (s.presentation === 'projector' ? `Your letters appear here by themselves when your trainer starts question ${s.next.number}. Keep this page open.`
+    : s.auto && left ? `Question ${s.next.number} opens in ${fmtDuration(Math.ceil(left / 1000))}. The scanner opens by itself.` : `The scanner opens by itself when question ${s.next.number} starts.`) : 'This was the last question. Please wait until your trainer ends the assessment.'
   const t = { before: ['brand', Hourglass, 'Not started yet', 'Keep this page open. The scanner opens by itself when the first question starts.'],
     ended: ['green', CheckCircle2, 'Assessment ended', `You answered ${s.answered} of ${s.total} questions. Your answers are saved.`],
     finished: ['green', CheckCircle2, 'All questions answered', 'Your confirmed answers are saved and final.'] }[screen]

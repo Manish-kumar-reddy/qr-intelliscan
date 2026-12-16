@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 573 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 581 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -244,6 +244,8 @@ statements to 5.
   size on the screen; scanning from greater distances; release and hide results in the assessment list; intern ID cards in royal purple.
 - **2.4.4:** Reveal Question works again under load: a phone whose letters ran out of time no longer floods the server, the server
   never stands still when many requests arrive at once (it answers "busy" instead), and starting or revealing a question can be repeated safely.
+- **2.5.0:** a fifth kind of assessment, **Projector Assessment — No QR**: question and answers only on the projector, only the
+  letters (in each person's own order) on the phones, no codes and no rear camera; timed or untimed questions; the existing kinds are unchanged.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

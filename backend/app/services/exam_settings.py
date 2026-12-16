@@ -73,9 +73,13 @@ class ExamSettingsIn(BaseModel):
     # One code per question only. standard: question, answers and code are shown together. scan_first: first only the
     # number and the code (people scan, the time does not run), then the trainer reveals the question without the code.
     # None = stored before 2.4.2: standard, always with the privacy scanner.
-    presentation: Literal["standard", "scan_first"] | None = None
-    # scan_first only: the front camera (with consent, same rules as `camera`) while waiting and answering.
+    # projector (2.5.0, "Projector Assessment - No QR"): no code at all. The big screen shows the question and its answers,
+    # every assigned phone gets only the letters (in its own order) while the trainer runs the question.
+    presentation: Literal["standard", "scan_first", "projector"] | None = None
+    # scan_first and projector: the front camera (with consent, same rules as `camera`) while waiting and answering.
     front_camera: bool = False
+    # projector only: false = no countdown is shown; a question stays open until the trainer closes it (at most 99:59).
+    question_timer: bool = True
     show_score: Literal["released", "immediate"] = "released"
     show_answers: bool = True                # include correct answers once the trainer releases the results
     security: SecurityIn = Field(default_factory=SecurityIn)
@@ -104,8 +108,10 @@ def of(a) -> dict:
     if s["qr_format"] != "single":
         s["presentation"] = "standard"
     s["presentation"] = s["presentation"] or "standard"
-    if s["presentation"] != "scan_first":
+    if s["presentation"] not in ("scan_first", "projector"):
         s["front_camera"] = False
+    if s["presentation"] != "projector":
+        s["question_timer"] = True
     if overlay(s["security"])["ends"]:
         s["security"]["blackout"] = True         # an attempt is never ended for something that stayed readable
     return s
@@ -165,6 +171,20 @@ def scan_first(a) -> bool:
     return single(a) and of(a)["presentation"] == "scan_first"
 
 
+def no_qr(a) -> bool:
+    """Projector Assessment - No QR: the phones answer without any code."""
+    return single(a) and of(a)["presentation"] == "projector"
+
+
+def trainer_paced(a) -> bool:
+    """The trainer starts every question (and reveals it, with "scan first")."""
+    return scan_first(a) or no_qr(a)
+
+
+def untimed(a) -> bool:
+    return no_qr(a) and not of(a)["question_timer"]
+
+
 def public(a) -> dict:
     """What a participant may know (no trainer-only information in here)."""
     s = of(a)
@@ -175,5 +195,5 @@ def public(a) -> dict:
         "monitored": sec["mode"] != "off", "limit": sec["limit"] if enforces(sec) else None,
         "count_focus_loss": sec["count_focus_loss"], "level": sec["level"], "blackout": sec["blackout"], "locked": locks(a),
         "overlay": {"limit": over["limit"], "ends": over["ends"], "grace_s": sec["overlay_grace_s"]} if over["mode"] not in ("off", "review") else None,
-        "scanner": scanner(a), "presentation": s["presentation"],
+        "scanner": scanner(a), "presentation": s["presentation"], "untimed": untimed(a),
         "qr_format": "single" if single(a) else "multiple", "camera": s["camera"] if camera_on(a) else None}

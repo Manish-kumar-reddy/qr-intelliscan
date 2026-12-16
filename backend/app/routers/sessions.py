@@ -113,7 +113,7 @@ def run_again(aid: int, body: RunAgainIn, request: Request, user: User = Depends
     if a.mode == "mobile":
         a.delivery = "self_paced"
         a.exam_settings = a.exam_settings or xs.ExamSettingsIn().model_dump()
-    elif xs.scan_first(a):
+    elif xs.trainer_paced(a):
         a.delivery = "live"
     for q, seconds in zip(a.questions, body.timers or []):
         q.time_limit_s = seconds

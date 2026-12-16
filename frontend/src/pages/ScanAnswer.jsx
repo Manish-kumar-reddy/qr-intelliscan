@@ -49,6 +49,7 @@ export default function ScanAnswer() {
   const [scanned, setScanned] = useState(null)
   const format = session?.exam?.settings?.qr_format || lock?.qr_format || active.find((x) => x.id === Number(aid))?.qr_format
   const single = byQuestion || !!scanned || format === 'single'
+  const noQr = (session?.exam?.settings?.presentation || lock?.presentation || active.find((x) => x.id === Number(aid))?.presentation) === 'projector'
   const first = useMemo(() => (byQuestion ? { payload: `/q/${token}`, channel: 'link' } : scanned), [byQuestion, token, scanned])
   const known = useCallback((id) => setAid(id), [])
   const over = !!att && att.status !== 'in_progress'
@@ -98,7 +99,7 @@ export default function ScanAnswer() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <PageHeader title="Scan answer" description={single ? 'Scan the QR code of the question, then choose your letter. Nothing is submitted before you confirm; a confirmed answer is final.' : "Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final."} />
+      <PageHeader title={noQr ? 'Your answer' : 'Scan answer'} description={noQr ? 'Read the question on the big screen, then choose your letter here. Nothing is submitted before you confirm; a confirmed answer is final.' : single ? 'Scan the QR code of the question, then choose your letter. Nothing is submitted before you confirm; a confirmed answer is final.' : "Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final."} />
       {aid && <QrProctor />}
       {over ? (
         <Card><CardBody><Result icon={Lock} tone={att.status === 'terminated' ? 'red' : 'amber'} title={att.status === 'terminated' ? 'Assessment ended' : 'Assessment finished'} text="The scanner is closed. Your confirmed answers are saved." primary={<Button icon={ClipboardList} onClick={() => navigate(`/assessments/${aid}`)}>View my answers</Button>} /></CardBody></Card>

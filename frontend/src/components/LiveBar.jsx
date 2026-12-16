@@ -14,7 +14,12 @@ import { AdjustTime } from './timer'
 
 const PHASE = { scanning: ['amber', 'Scanning'], running: ['brand', 'Live'], ended: ['green', 'Closed'], pending: ['gray', 'Not started'] }
 
-function Clock({ q, onExpire }) {
+function Clock({ q, onExpire, untimed }) {
+  if (untimed) return <div className="shrink-0 text-center"><p className="text-[22px] font-semibold leading-none" data-testid="bar-clock">{q.phase === 'running' ? 'Open' : q.phase === 'ended' ? 'Closed' : 'Not started'}</p><p className="mt-1 text-[11px] uppercase tracking-wider text-muted">No timer</p></div>
+  return <TimedClock q={q} onExpire={onExpire} />
+}
+
+function TimedClock({ q, onExpire }) {
   const left = useCountdown(q.phase === 'running' ? q.closes_at : null, { every: 200, onExpire })
   const ms = q.phase === 'running' ? left ?? 0 : q.phase === 'ended' ? 0 : q.duration_s * 1000
   const low = q.phase === 'running' && ms <= 10000
@@ -63,7 +68,7 @@ export function LiveBar({ id }) {
   return (
     <Card className="mb-4 p-4" data-testid="live-bar" data-phase={q.phase}>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Clock q={q} onExpire={onExpire} />
+        <Clock q={q} onExpire={onExpire} untimed={!!d.untimed} />
         <div className="min-w-[220px] flex-1">
           <p className="flex items-center gap-2 text-[13px] text-muted"><Badge tone={tone} dot={!!now}>{label}</Badge>Question {q.number} of {d.questions.length}</p>
           <p className="mt-1 line-clamp-2 text-[15px] font-semibold" data-testid="bar-question">{q.text || 'Hidden until revealed'}</p>
@@ -71,7 +76,7 @@ export function LiveBar({ id }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {q.phase === 'running' && <>
-            <AdjustTime onAdjust={(body, msg) => call('live/adjust', body, msg)} disabled={busy} remainingMs={q.remaining_ms} />
+            {!d.untimed && <AdjustTime onAdjust={(body, msg) => call('live/adjust', body, msg)} disabled={busy} remainingMs={q.remaining_ms} />}
             <Button size="sm" variant="danger" icon={Square} disabled={busy} onClick={() => confirm({ title: `End question ${q.number} now?`, description: 'No more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })}>End question</Button>
           </>}
           {scanning && <Button size="sm" icon={Eye} loading={busy} onClick={() => (q.ready > 0 ? reveal() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: reveal }))}>Reveal Question</Button>}

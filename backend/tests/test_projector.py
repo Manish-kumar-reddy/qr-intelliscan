@@ -13,7 +13,7 @@ from .test_single_qr import code, confirm, delivery, live, open_q, start
 SINGLE = {"mode": "qr", "security": ADV, "qr_format": "single"}
 FIRST = {**SINGLE, "presentation": "scan_first"}
 MULTI = {"mode": "qr", "security": ADV}
-TOP = {"server_now", "title", "state", "total", "format", "presentation", "opens_at", "question"}
+TOP = {"server_now", "title", "state", "total", "format", "presentation", "opens_at", "question", "untimed"}
 ITEM = {"number", "phase", "duration_s", "closes_at", "text", "options", "code", "answer_shown"}
 
 

@@ -56,7 +56,7 @@ export default function InternAssessment() {
         </CardBody>
       </Card>
 
-      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} first={a.settings.presentation === 'scan_first'} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
+      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} first={['scan_first', 'projector'].includes(a.settings.presentation)} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
       {timed && <StatusStrip questions={a.questions} />}
       {timed && a.state === 'ended' && (
         <Callout tone="green" icon={Flag} className="mb-4" title="Assessment completed">

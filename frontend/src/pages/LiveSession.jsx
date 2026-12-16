@@ -171,7 +171,7 @@ export default function LiveSession() {
           <AnimatePresence mode="wait">
             <motion.div key={q.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.25 }}
               className={cn('flex flex-1 flex-col items-center px-3 py-3 sm:px-4', full && 'min-h-0 py-2')}>
-              <Stage first={first} q={q} total={d.questions.length} reveal={reveal} onExpire={onExpire} full={full} enrolled={d.enrolled} single={d.qr_format === 'single'} layoutMode={layoutMode} />
+              <Stage first={first} noQr={d.presentation === 'projector'} untimed={!!d.untimed} joined={d.joined} q={q} total={d.questions.length} reveal={reveal} onExpire={onExpire} full={full} enrolled={d.enrolled} single={d.qr_format === 'single'} layoutMode={layoutMode} />
 
               {/* ---------------------------------------------------- controls */}
               <div className={cn('mt-3 flex w-full max-w-3xl flex-wrap items-center justify-center gap-2', full && 'mt-2 shrink-0')}>
@@ -187,7 +187,7 @@ export default function LiveSession() {
                 </>}
                 {q.phase === 'running' && <>
                   <Button size="lg" variant="danger" icon={Square} loading={busy === 'live/stop'} onClick={stop}>{auto ? 'Close question now' : 'End now'}</Button>
-                  <AdjustTime onAdjust={adjust} disabled={!!busy} remainingMs={q.remaining_ms} />
+                  {!d.untimed && <AdjustTime onAdjust={adjust} disabled={!!busy} remainingMs={q.remaining_ms} />}
                 </>}
                 {q.phase === 'ended' && <>
                   <Button variant="secondary" icon={reveal ? EyeOff : Eye} onClick={() => setReveal((v) => !v)}>{reveal ? 'Hide answer' : 'Reveal answer'}</Button>
@@ -221,7 +221,7 @@ export default function LiveSession() {
                 <button key={x.id} type="button" onClick={() => select(x.id)} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-subtle', x.id === q.id && 'bg-brand-50/60 dark:bg-brand-500/10')}>
                   <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg text-xs font-semibold', x.phase === 'ended' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : ['running', 'scanning'].includes(x.phase) ? 'bg-brand-600 text-white' : 'bg-subtle text-muted')}>{x.number}</span>
                   <span className="min-w-0 flex-1 truncate text-[13px]">{x.text || <span className="text-muted">Hidden until revealed</span>}</span>
-                  {x.phase === 'running' ? <RowTimer x={x} /> : x.phase === 'scanning' ? <span className="text-[12px] font-medium tabular text-amber-600">{x.ready}/{d.enrolled} ready</span> : <span className="text-[12px] tabular text-muted">{x.phase === 'ended' ? `${x.responses} ans` : fmtDuration(x.duration_s)}</span>}
+                  {x.phase === 'running' ? (d.untimed ? <span className="text-[12px] font-medium text-brand-600">Open</span> : <RowTimer x={x} />) : x.phase === 'scanning' ? <span className="text-[12px] font-medium tabular text-amber-600">{x.ready}/{d.enrolled} ready</span> : <span className="text-[12px] tabular text-muted">{x.phase === 'ended' ? `${x.responses} ans` : fmtDuration(x.duration_s)}</span>}
                 </button>
               ))}
             </div>
@@ -292,7 +292,7 @@ function PendingPicker({ value, onSave, onApplyAll, busy }) {
 }
 
 /** Countdown (top centre), question (middle), progress (bottom), answer QR codes spread around the edges. */
-function Stage({ q, total, reveal, onExpire, full, enrolled, layoutMode, single, first }) {
+function Stage({ q, total, reveal, onExpire, full, enrolled, layoutMode, single, first, noQr, untimed, joined }) {
   const remaining = useCountdown(q.phase === 'running' ? q.closes_at : null, { onExpire })
   const shownPhase = q.phase === 'running' && remaining === 0 ? 'ended' : q.phase
   const open = shownPhase === 'running'
@@ -301,13 +301,13 @@ function Stage({ q, total, reveal, onExpire, full, enrolled, layoutMode, single,
   return (
     <div className={cn('w-full', full && 'min-h-0 flex-1')} style={full ? undefined : { height: 'max(520px, calc(100dvh - 340px))' }}>
       <Screen
-        {...(single ? { code: q.code, noCode: first } : { layoutMode })}
+        {...(single ? { code: q.code, noCode: first || noQr } : { layoutMode })}
         options={q.options}
-        renderTimer={(size) => <CountdownRing totalMs={q.duration_s * 1000} remainingMs={remaining} phase={shownPhase} size={size} />}
+        renderTimer={untimed ? null : (size) => <CountdownRing totalMs={q.duration_s * 1000} remainingMs={remaining} phase={shownPhase} size={size} />}
         eyebrow={`Question ${q.number} / ${total}`}
         question={q.text}
-        instructions={open ? (first ? 'Choose your letter on your phone' : single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final') : shownPhase === 'pending' ? (single ? 'The QR code appears when this question starts' : 'QR codes open when this question starts') : 'Time’s up — answers for this question are closed'}
-        footer={<div className="mx-auto flex max-w-sm items-center gap-3 text-[13px] text-muted"><span className="flex items-center gap-1.5 tabular"><Users className="size-4" />{q.responses} / {enrolled} answered{first && ` · ${q.ready} scanned`}</span><Progress className="flex-1" value={q.participation_pct || 0} tone={shownPhase === 'ended' ? 'green' : 'brand'} /></div>}
+        instructions={open ? (first || noQr ? 'Choose your letter on your phone' : single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final') : shownPhase === 'pending' ? (noQr ? 'The letters appear on the phones when this question starts' : single ? 'The QR code appears when this question starts' : 'QR codes open when this question starts') : 'Time’s up — answers for this question are closed'}
+        footer={<div className="mx-auto flex max-w-sm items-center gap-3 text-[13px] text-muted"><span className="flex items-center gap-1.5 tabular"><Users className="size-4" />{q.responses} / {enrolled} answered{first && ` · ${q.ready} scanned`}{noQr && joined != null && ` · ${joined} on their phones`}</span><Progress className="flex-1" value={q.participation_pct || 0} tone={shownPhase === 'ended' ? 'green' : 'brand'} /></div>}
         locked={open ? null : shownPhase === 'pending' ? 'Opens on start' : 'Closed'}
         reveal={reveal}
         showCounts={shownPhase === 'ended'}

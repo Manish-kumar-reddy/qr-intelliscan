@@ -58,7 +58,7 @@ def presentation(a: Assessment, request: Request | None, at=None) -> dict:
     at = at or now_utc()
     state, timed, single = ar.state_of(a, at), a.delivery in ar.TIMED_MODES, xs.single(a)
     out = {"server_now": iso_ms(at), "title": a.title, "state": state, "total": len(a.questions),
-           "format": "single" if single else "multiple", "presentation": xs.of(a)["presentation"],
+           "format": "single" if single else "multiple", "presentation": xs.of(a)["presentation"], "untimed": xs.untimed(a),
            "opens_at": None, "question": None}
     q = _on_stage(a, at)                             # None once the assessment has ended: only its title is left
     if q is None:

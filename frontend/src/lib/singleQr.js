@@ -6,6 +6,7 @@
  * @param aid   the assessment, when it is known
  * @returns 'scan' | 'loading' | 'wait' | 'before' | 'ended' | 'finished', and with "scan first, reveal later" also
  *          'ready' (scanned, the question is still hidden) | 'answer' (revealed: choose a letter) | 'missed' (not scanned)
+ *          With the projector assessment (no QR) only 'answer' while a question runs, otherwise 'wait'.
  */
 export function screenFor(s, aid) {
   if (!aid) return 'scan'                                // opened from the menu: the first code says which assessment it is
@@ -16,6 +17,7 @@ export function screenFor(s, aid) {
   if (s.state !== 'active') return 'ended'
   if (!s.timed) return 'scan'
   if (!s.current || s.current.answered) return 'wait'
+  if (s.presentation === 'projector') return s.current.phase === 'running' && s.answer ? 'answer' : 'wait'   // no code: letters or waiting
   if (s.presentation !== 'scan_first') return 'scan'
   if (s.current.phase === 'scanning') return s.current.ready ? 'ready' : 'scan'
   return s.answer ? 'answer' : 'missed'

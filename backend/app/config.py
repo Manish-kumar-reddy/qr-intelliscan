@@ -10,7 +10,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-APP_VERSION = "2.4.4"          # shown on the health dashboard and in diagnostic reports; bump on each release
+APP_VERSION = "2.5.0"          # shown on the health dashboard and in diagnostic reports; bump on each release
 
 
 # Verified against the model list of a free-tier key (Dec 2026): Flash-Lite models answer in 1-3 s while the full

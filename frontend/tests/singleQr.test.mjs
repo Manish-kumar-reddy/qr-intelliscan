@@ -39,3 +39,12 @@ test('question codes are recognised and described', () => {
 test('the largest font that fits', () => {
   assert.equal(fitFont((p) => p <= 31, 14, 54), 31); assert.equal(fitFont(() => true, 14, 54), 54); assert.equal(fitFont(() => false, 14, 54), 14)
 })
+test('projector assessment: never the scanner, letters only while a question runs', () => {
+  const p = (x) => s({ presentation: 'projector', ...x })
+  assert.equal(screenFor(p({ current: { id: 7, answered: false, phase: 'running' }, answer: { id: 7 } }), '4'), 'answer')
+  assert.equal(screenFor(p({ current: { id: 7, answered: false, phase: 'running' }, answer: null }), '4'), 'wait')
+  assert.equal(screenFor(p({ current: { id: 7, answered: false, phase: 'ended' } }), '4'), 'wait')
+  assert.equal(screenFor(p({ current: null }), '4'), 'wait')
+  assert.equal(screenFor(p({ state: 'ended' }), '4'), 'ended')
+  assert.equal(screenFor(s({ current: { id: 7, answered: false, phase: 'running' } }), '4'), 'scan')          // unchanged for the others
+})

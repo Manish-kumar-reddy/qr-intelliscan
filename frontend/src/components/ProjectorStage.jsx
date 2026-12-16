@@ -45,6 +45,7 @@ export function ProjectorStage({ p, every, onTimeUp, className }) {
   const phase = q?.phase === 'running' && timeUp ? 'ended' : q?.phase
   const single = p.format === 'single'
   const first = p.presentation === 'scan_first'
+  const noQr = p.presentation === 'projector'          // no code at all: question and answers only
   const options = useMemo(() => (q?.options || []).map((o) => ({ ...o, id: `${q.number}${o.letter}`, qr_image: o.image })), [q?.number, JSON.stringify(q?.options)]) // eslint-disable-line react-hooks/exhaustive-deps
   const [tone, label] = STATUS[phase] || []
   const open = phase === 'running' || phase === 'open'
@@ -60,12 +61,12 @@ export function ProjectorStage({ p, every, onTimeUp, className }) {
       <div className="min-h-0 flex-1 p-3">
         {!q ? <Waiting p={p} /> : phase === 'scanning' ? <ScanStage number={q.number} total={p.total} code={{ image: q.code }} ready={null} /> : (
           <Screen key={q.number}
-            {...(single ? { code: q.code && { image: q.code }, noCode: first } : { layoutMode })}
+            {...(single ? { code: q.code && { image: q.code }, noCode: first || noQr } : { layoutMode })}
             options={options}
-            renderTimer={q.duration_s ? (size) => <Ring closesAt={q.closes_at} seconds={q.duration_s} phase={phase} size={size} every={every} /> : null}
+            renderTimer={q.duration_s && !p.untimed ? (size) => <Ring closesAt={q.closes_at} seconds={q.duration_s} phase={phase} size={size} every={every} /> : null}
             eyebrow={`Question ${q.number} / ${p.total}`}
             question={q.text}
-            instructions={q.answer_shown ? 'The correct answer is marked' : !open ? 'Time’s up — answers for this question are closed' : first ? 'Choose your letter on your phone' : single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final'}
+            instructions={q.answer_shown ? 'The correct answer is marked' : !open ? (p.untimed ? 'Answers for this question are closed' : 'Time’s up — answers for this question are closed') : first || noQr ? 'Choose your letter on your phone' : single ? 'Scan the code, then choose your letter on your phone' : 'Scan the QR beside your answer now · first scan is final'}
             locked={open ? null : 'Closed'}
             reveal={q.answer_shown}
           />

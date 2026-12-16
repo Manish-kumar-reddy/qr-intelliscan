@@ -55,7 +55,7 @@ export function RunAgainDialog({ open, a, onClose }) {
     } catch (e) { toast.error(e.message) } finally { setBusy(false) }
   }
   const facts = [
-    ['Type', a.mode === 'mobile' ? 'Secure mobile assessment' : s.qr_format === 'single' ? `One QR code per question${s.presentation === 'scan_first' ? ', scan first and reveal later' : ''}` : 'One QR code per answer'],
+    ['Type', a.mode === 'mobile' ? 'Secure mobile assessment' : s.qr_format === 'single' && s.presentation === 'projector' ? 'Projector assessment, no QR codes' : s.qr_format === 'single' ? `One QR code per question${s.presentation === 'scan_first' ? ', scan first and reveal later' : ''}` : 'One QR code per answer'],
     a.mode === 'mobile' ? s.duration_min && ['Duration', `${s.duration_min} minutes`] : ['Delivery', DELIVERY[a.delivery]],
     a.audience_summary && ['Participants', a.audience_summary],
   ].filter(Boolean)
