@@ -186,6 +186,8 @@ def _current(db: Session, a: Assessment, user: User, tab: str, at) -> Assessment
     if att is None:
         raise HTTPException(409, {"reason": "not_started", "message": "Start the assessment first."})
     att = svc.lock(db, att.id)
+    if att is None:                    # deleted in the meantime (the trainer deleted the assessment)
+        raise HTTPException(404, {"reason": "gone", "message": "This assessment is no longer available."})
     if att.status == "in_progress" and att.deadline_at and at >= att.deadline_at:
         svc.finish(db, a, att.id, "time_up", at)
         commit(db)

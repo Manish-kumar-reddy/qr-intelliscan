@@ -8,6 +8,7 @@ import { followAssessment } from '../lib/mini'
 import { outcome, sendSafely } from '../lib/liveControl'
 import { fmtClock, fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { cn } from '../lib/utils'
+import { waits } from '../lib/singleQr'
 import { Badge, Button, Card, Progress } from './ui/primitives'
 import { useConfirm } from './ui/dialog'
 import { AdjustTime } from './timer'
@@ -48,7 +49,7 @@ export function LiveBar({ id }) {
   const next = d.questions.find((q) => q.phase === 'pending')
   const q = now || [...d.questions].reverse().find((x) => x.phase === 'ended') || next
   if (!q) return null
-  const first = d.presentation === 'scan_first'
+  const first = waits(d.presentation), bare = d.presentation === 'board_letters'
   const call = async (path, body, msg, safe) => {
     setBusy(true)
     try {
@@ -64,7 +65,7 @@ export function LiveBar({ id }) {
   const reveal = () => call('live/reveal', { question_id: q.id }, `Question ${q.number} revealed`, { label: `Question ${q.number} was not revealed`, done: (r) => ['running', 'ended'].includes(phaseOf(r, q.id)) })
   const scanning = q.phase === 'scanning'
   const done = scanning ? q.ready : q.responses
-  const [tone, label] = PHASE[q.phase]
+  const [tone, label] = q.phase === 'scanning' && bare ? ['amber', 'Waiting'] : PHASE[q.phase]
   return (
     <Card className="mb-4 p-4" data-testid="live-bar" data-phase={q.phase}>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -72,15 +73,15 @@ export function LiveBar({ id }) {
         <div className="min-w-[220px] flex-1">
           <p className="flex items-center gap-2 text-[13px] text-muted"><Badge tone={tone} dot={!!now}>{label}</Badge>Question {q.number} of {d.questions.length}</p>
           <p className="mt-1 line-clamp-2 text-[15px] font-semibold" data-testid="bar-question">{q.text || 'Hidden until revealed'}</p>
-          <div className="mt-2 flex items-center gap-3 text-[13px] text-muted"><span className="flex shrink-0 items-center gap-1.5 tabular" data-testid="bar-progress"><Users className="size-4" />{done} of {d.enrolled} {scanning ? 'scanned' : 'answered'}</span><Progress className="max-w-xs flex-1" value={d.enrolled ? (100 * done) / d.enrolled : 0} tone={q.phase === 'ended' ? 'green' : 'brand'} /></div>
+          <div className="mt-2 flex items-center gap-3 text-[13px] text-muted"><span className="flex shrink-0 items-center gap-1.5 tabular" data-testid="bar-progress"><Users className="size-4" />{done} of {d.enrolled} {scanning ? (bare ? 'ready' : 'scanned') : 'answered'}</span><Progress className="max-w-xs flex-1" value={d.enrolled ? (100 * done) / d.enrolled : 0} tone={q.phase === 'ended' ? 'green' : 'brand'} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {q.phase === 'running' && <>
             {!d.untimed && <AdjustTime onAdjust={(body, msg) => call('live/adjust', body, msg)} disabled={busy} remainingMs={q.remaining_ms} />}
             <Button size="sm" variant="danger" icon={Square} disabled={busy} onClick={() => confirm({ title: `End question ${q.number} now?`, description: 'No more answers are accepted for this question.', confirmLabel: 'End now', danger: true, action: () => call('live/stop', null, 'Question closed') })}>End question</Button>
           </>}
-          {scanning && <Button size="sm" icon={Eye} loading={busy} onClick={() => (q.ready > 0 ? reveal() : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: reveal }))}>Reveal Question</Button>}
-          {!now && next && d.delivery === 'live' && <Button size="sm" icon={Play} loading={busy} onClick={() => call('live/start', { question_id: next.id, seconds: next.duration_s }, first ? `Scanning is open for question ${next.number}` : `Question ${next.number} started · ${fmtDuration(next.duration_s)}`, { label: `Question ${next.number}`, done: (r) => ['scanning', 'running', 'ended'].includes(phaseOf(r, next.id)) })}>{first ? 'Open scanning for' : 'Start'} question {next.number}</Button>}
+          {scanning && <Button size="sm" icon={Eye} loading={busy} onClick={() => (q.ready > 0 ? reveal() : bare ? confirm({ title: 'Nobody is ready yet. Reveal anyway?', description: 'Phones that open the assessment while it runs can still answer.', confirmLabel: 'Reveal anyway', action: reveal }) : confirm({ title: 'Nobody has scanned yet. Reveal anyway?', description: 'Scanning ends with the reveal, so nobody could answer this question.', confirmLabel: 'Reveal anyway', danger: true, action: reveal }))}>Reveal Question</Button>}
+          {!now && next && d.delivery === 'live' && <Button size="sm" icon={Play} loading={busy} onClick={() => call('live/start', { question_id: next.id, seconds: next.duration_s }, first ? (bare ? `Question ${next.number} is waiting · reveal it when people are ready` : `Scanning is open for question ${next.number}`) : `Question ${next.number} started · ${fmtDuration(next.duration_s)}`, { label: `Question ${next.number}`, done: (r) => ['scanning', 'running', 'ended'].includes(phaseOf(r, next.id)) })}>{first && !bare ? 'Open scanning for' : 'Start'} question {next.number}</Button>}
           <Button size="sm" variant="secondary" onClick={() => navigate(`/assessments/${id}/live`)}>All controls <ChevronRight className="size-4" /></Button>
         </div>
       </div>

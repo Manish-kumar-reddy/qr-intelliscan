@@ -1,4 +1,4 @@
-import { Camera, EyeOff, Grid2x2, MonitorPlay, Layers, ListOrdered, Presentation, QrCode, ScanLine, ScanQrCode, Shield, ShieldCheck, Smartphone, Timer, Video } from 'lucide-react'
+import { Camera, EyeOff, Grid2x2, MonitorCheck, MonitorPlay, Shuffle, Layers, ListOrdered, Presentation, QrCode, ScanLine, ScanQrCode, Shield, ShieldCheck, Smartphone, Timer, Video } from 'lucide-react'
 import { cn } from '../lib/utils'
 import { Callout, Card, CardBody, CardHeader, Field, Input, Select, Switch } from './ui/primitives'
 
@@ -57,7 +57,15 @@ const FORMATS = [
   { value: 'single', icon: QrCode, title: 'Single QR per question (recommended)', text: 'One large code for each question. After scanning it, people choose A, B, C… on their phone. The code stays the same until the question ends.' },
   { value: 'multiple', icon: Grid2x2, title: 'Multiple QR per question', text: 'One code beside every answer. People scan the code of their answer. These codes can be printed.' },
   { value: 'projector', icon: MonitorPlay, title: 'Projector Assessment — No QR', text: 'No codes. The big screen shows the question and its answers. Every phone shows only the letters, in its own order, when you start the question.' },
+  { value: 'board_question', icon: Shuffle, title: 'Board Question — Mobile Shuffled Answers', text: 'No codes. The big screen shows only the question and the time. Every phone shows the answers in its own order, lettered A, B, C… The correct letter differs from phone to phone.' },
+  { value: 'board_letters', icon: MonitorCheck, title: 'Board Question and Answers — Mobile Option Letters', text: 'No codes. People join and wait; you see who is ready and press Reveal Question. The big screen shows question and answers, the phones only the letters, and the time starts.' },
 ]
+const NO_QR = ['projector', 'board_question', 'board_letters']
+const NO_QR_NOTE = {
+  projector: 'People open the assessment from their dashboard; no camera is needed to answer. Question and answer texts are never sent to the phones while it runs.',
+  board_question: 'People open the assessment from their dashboard; no camera is needed to answer. The question is never sent to the phones; the answers are, in another order on every phone, and answers are scored by the answer itself, not by its letter.',
+  board_letters: 'People open the assessment from their dashboard and wait; no camera is needed to answer. You start each question, see who is ready and reveal it. Question and answer texts are never sent to the phones.',
+}
 const PRESENTATIONS = [
   { value: 'standard', icon: Presentation, title: 'Standard', text: 'Question, answers and code are on the big screen together. People scan, choose and confirm while the time runs.' },
   { value: 'scan_first', icon: ListOrdered, title: 'Scan first, reveal later', text: 'First only the question number and the code. When people are ready you press Reveal Question: the code disappears, the question appears and the time starts.' },
@@ -73,11 +81,11 @@ const overlayPlan = (n) => (n === 1 ? 'The first suspected overlay ends the asse
 const PRESET = ['1', '2', '3', '5']
 
 /** A group of cards of which exactly one is chosen. */
-function Choices({ label, heading, items, value, onChange, testid, columns = 'sm:grid-cols-2' }) {
+function Choices({ label, heading, items, value, onChange, testid, columns = 'sm:grid-cols-2', columnsWide }) {
   return (
     <div role="radiogroup" aria-label={label}>
       {heading && <p className="mb-2 text-[13px] font-medium">{label}</p>}
-      <div className={cn('grid gap-3', columns)}>
+      <div className={cn('grid gap-3', columnsWide ? 'sm:grid-cols-2 xl:grid-cols-3' : columns)}>
         {items.map((x) => (
           <button key={x.value} type="button" role="radio" aria-checked={value === x.value} onClick={() => onChange(x.value)} data-testid={`${testid}-${x.value}`}
             className={cn('rounded-xl border-2 p-3 text-left transition', value === x.value ? 'border-brand-600 bg-brand-50/60 dark:bg-brand-500/10' : 'border-line hover:border-brand-300')}>
@@ -96,10 +104,10 @@ export function ExamSettings({ mode, value: s, onChange }) {
   const cam = s.camera || defaultSettings(mode).camera
   const setCam = (patch) => set({ camera: { ...cam, ...patch } })
   const num = (key, props) => (id) => <Input id={id} type="number" inputMode="decimal" value={s[key]} onChange={(e) => set({ [key]: e.target.value === '' ? '' : Number(e.target.value) })} {...props} />
-  const noQr = s.qr_format === 'single' && s.presentation === 'projector'
+  const noQr = s.qr_format === 'single' && NO_QR.includes(s.presentation)
   const single = s.qr_format === 'single' && !noQr, scanFirst = single && s.presentation === 'scan_first'
-  // Leaving the projector mode returns to the presentation that existed before it.
-  const pickFormat = (v) => set(v === 'projector' ? { qr_format: 'single', presentation: 'projector' } : { qr_format: v, ...(noQr ? { presentation: 'standard', question_timer: true, front_camera: false } : {}) })
+  // Leaving the modes without a code returns to the presentation that existed before them.
+  const pickFormat = (v) => set(NO_QR.includes(v) ? { qr_format: 'single', presentation: v } : { qr_format: v, ...(noQr ? { presentation: 'standard', question_timer: true, front_camera: false } : {}) })
   const overlayMode = sec.overlay_mode || 'before', strict = overlayMode === 'automatic'
   const limit = sec.limit == null ? 'none' : PRESET.includes(String(sec.limit)) ? String(sec.limit) : 'custom'
   const n = sec.limit
@@ -133,11 +141,11 @@ export function ExamSettings({ mode, value: s, onChange }) {
         <CardBody className="space-y-5">
           <Choices label="Security level" columns={mode === 'mobile' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} items={LEVELS.filter((l) => !l.mobile || mode === 'mobile')} value={level} onChange={(v) => setSec({ level: v })} testid="level" />
           {mode !== 'mobile' && <>
-            <Choices label="QR codes on the big screen" heading columns="sm:grid-cols-3" items={FORMATS} value={noQr ? 'projector' : single ? 'single' : 'multiple'} onChange={pickFormat} testid="format" />
+            <Choices label="QR codes on the big screen" heading columns="sm:grid-cols-3" columnsWide items={FORMATS} value={noQr ? s.presentation : single ? 'single' : 'multiple'} onChange={pickFormat} testid="format" />
             {single && <Choices label="How a question is presented" heading items={PRESENTATIONS} value={scanFirst ? 'scan_first' : 'standard'} onChange={(v) => set({ presentation: v })} testid="presentation" />}
             {noQr ? (
               <div className="space-y-3 rounded-xl border border-line p-3" data-testid="projector-settings">
-                <p className="text-[12.5px] text-muted">People open the assessment from their dashboard; no camera is needed to answer. Question and answer texts are never sent to the phones while it runs.</p>
+                <p className="text-[12.5px] text-muted" data-testid="no-qr-note">{NO_QR_NOTE[s.presentation]}</p>
                 <Switch label="Countdown for each question" description="Off: no timer is shown and a question stays open until you close it (at most 99:59)" checked={s.question_timer !== false} onChange={(v) => set({ question_timer: v })} />
                 <Switch label="Front camera" description="The front camera runs while people wait and answer, with their consent, a live picture for you and the automatic face check" checked={!!s.front_camera} onChange={(v) => set({ front_camera: v })} />
                 {s.front_camera && <p className="text-xs text-muted">A browser can use one camera of the phone for this page. It cannot prevent somebody from using another phone, another camera app or another device.</p>}

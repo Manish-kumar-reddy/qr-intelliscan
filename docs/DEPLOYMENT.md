@@ -107,6 +107,13 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back from 2.6.0 to 2.4.4
+
+2.5.0 was never deployed on its own: 2.6.0 contains it. Deploy the tag `production-2.4.4-20261215` (or **Rollback** in
+Render, frontend and backend). The database did not change: the new kinds are stored in the existing `exam_settings` JSON
+(`presentation`: `projector`, `board_question` or `board_letters`; `question_timer`). 2.4.4 does not know these values, so
+close or delete assessments of these three kinds before going back; every other assessment is untouched.
+
 ## Going back from 2.5.0 to 2.4.4
 
 Deploy the tag `production-2.4.4-20261215` (or **Rollback** in Render, frontend and backend). The database did not change:

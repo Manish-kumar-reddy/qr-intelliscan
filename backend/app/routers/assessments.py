@@ -201,7 +201,7 @@ def _running_question(a: Assessment, at: datetime) -> Question | None:
 
 
 def _scanning_question(a: Assessment, at: datetime) -> Question | None:
-    return next((q for q in a.questions if question_phase(q, at) == "scanning"), None) if xs.scan_first(a) else None
+    return next((q for q in a.questions if question_phase(q, at) == "scanning"), None) if xs.waits(a) else None
 
 
 def ready_ids(db: Session, q: Question) -> set[int]:
@@ -470,7 +470,7 @@ def question_run(a: Assessment, q: Question, at: datetime) -> tuple[datetime | N
     """(when this question was started, whether it is over). Only stored times: nothing that changes while it is open.
     "Scan first": the code lives only while people scan. Revealing the question ends it for good."""
     state = state_of(a, at)
-    if xs.scan_first(a) and q.scan_opened_at:
+    if xs.waits(a) and q.scan_opened_at:
         return q.scan_opened_at, state == "ended" or q.opened_at is not None
     if a.delivery in TIMED_MODES:
         return q.opened_at, state == "ended" or question_phase(q, at) == "ended"
@@ -917,10 +917,11 @@ def _question_context(db: Session, q: Question, user: User, at: datetime, *, sca
     grant = _usable_grant(db, user, a, q, at)
     if grant is None:
         _assert_open(a, db, q, at)
-        if not (scanning and xs.scan_first(a) and question_phase(q, at) == "scanning"):
-            if scanning and xs.scan_first(a) and question_phase(q, at) == "running":
-                raise HTTPException(409, {"reason": "scan_closed", "message": f"Scanning for question {q.position + 1} "
-                                          "is closed. Wait for the next question."})
+        if not (scanning and xs.waits(a) and question_phase(q, at) == "scanning"):
+            if scanning and xs.waits(a) and question_phase(q, at) == "running":
+                raise HTTPException(409, {"reason": "scan_closed", "message": f"Question {q.position + 1} has already "
+                                          "been revealed." if xs.board_letters(a) else f"Scanning for question "
+                                          f"{q.position + 1} is closed. Wait for the next question."})
             _assert_question_accepting(a, q, at)
     return q, a, existing, grant
 
@@ -948,11 +949,12 @@ def _timing(q: Question, a: Assessment, grant: RescanGrant | None, at: datetime)
 
 def _duplicate_error(db: Session, user: User, q: Question, existing: Submission) -> HTTPException:
     g = sess.find_open(db, user.id, q.id)
+    letter = shown_letter(q.assessment, user.id, existing.option)
     hint = (" Your rescan request is waiting for your trainer." if g is not None and g.status == "pending" else
             " If you scanned the wrong code by mistake, use “Request rescan” and your trainer can allow one more scan.")
     return HTTPException(409, {"reason": "duplicate",
                                "message": f"You already answered question {q.position + 1} with option "
-                                          f"{existing.option.letter}. Answers cannot be changed.{hint}"})
+                                          f"{letter}. Answers cannot be changed.{hint}"})
 
 
 class IdentifyIn(BaseModel):
@@ -1056,7 +1058,8 @@ def _record(db: Session, request: Request, user: User, o: AnswerOption, q: Quest
                                                                  Submission.assessment_id == a.id))
     return {"ok": True, "assessment": {"id": a.id, "title": a.title}, "question_number": q.position + 1,
             "question_id": q.id, "replaced": grant is not None and existing is not None,
-            "option": {"letter": o.letter, "text": None if xs.private(a) else o.text}, "submitted_at": iso_utc(sub.submitted_at),
+            "option": {"letter": shown_letter(a, user.id, o), "text": None if xs.private(a) else o.text},
+            "submitted_at": iso_utc(sub.submitted_at),
             "progress": {"answered": answered, "total": len(a.questions)}}
 
 
@@ -1078,6 +1081,31 @@ def letter_order(user_id: int, q: Question) -> list[str]:
     seed = hashlib.sha256(f"{get_settings().jwt_secret}|order|{user_id}|{q.id}".encode()).digest()
     random.Random(seed).shuffle(letters)
     return letters
+
+
+def shown_letter(a: Assessment, user_id: int, o: AnswerOption) -> str:
+    """The letter this person saw beside an answer. Board Question: the answers are lettered A, B, C... in the person's
+    own order, so the same answer has another letter on every phone. Everywhere else it is the answer's own letter."""
+    if not xs.board_question(a):
+        return o.letter
+    return chr(65 + letter_order(user_id, o.question).index(o.letter))
+
+
+def option_shown_as(a: Assessment, user_id: int, q: Question, letter: str) -> AnswerOption | None:
+    """The answer behind the letter a person pressed (Board Question: in that person's own order)."""
+    letter = letter.upper()
+    if xs.board_question(a):
+        order, i = letter_order(user_id, q), ord(letter) - 65
+        if not 0 <= i < len(order):
+            return None
+        letter = order[i]
+    return next((o for o in q.options if o.letter == letter), None)
+
+
+def choices_for(user_id: int, q: Question) -> list[dict]:
+    """Board Question: the answer texts for one phone, in that person's own order. Never whether one is correct."""
+    by_letter = {o.letter: o for o in q.options}
+    return [{"letter": chr(65 + i), "text": by_letter[x].text} for i, x in enumerate(letter_order(user_id, q))]
 
 
 def _note_scan(db: Session, a: Assessment, q: Question, user: User, at: datetime) -> dict:
@@ -1176,10 +1204,32 @@ def answer_question(body: AnswerIn, request: Request, user: User = Depends(requi
     if not codes.pass_is_current(found[1], found[2], question_run(a, q, at)[0], a.delivery in TIMED_MODES, at):
         raise HTTPException(409, {"reason": "scan_again", "message": "Too much time has passed since you scanned. "
                                   "Please scan the question's QR code again."})
-    o = next((o for o in q.options if o.letter == body.letter.upper()), None)
+    o = option_shown_as(a, user.id, q, body.letter)
     if o is None:
         raise HTTPException(422, "This question does not have that answer.")
     return _record(db, request, user, o, q, a, existing, grant, at, body.channel)
+
+
+class ReadyIn(BaseModel):
+    assessment_id: int
+    question_id: int
+
+
+@router.post("/scan/ready", summary="Board Question and Answers: I am waiting for this question (no code to scan)")
+def ready(body: ReadyIn, user: User = Depends(require_participant), db: Session = Depends(get_db)):
+    """The phone shows the waiting screen of the question the trainer opened: count this person as ready. Says nothing
+    about the question, not even its letters."""
+    a = _get(db, body.assessment_id)
+    if a.status == "draft" or not xs.board_letters(a):
+        raise HTTPException(409, {"reason": "not_waiting", "message": "This assessment has no waiting step."})
+    q = _question(a, body.question_id)
+    at = now_utc()
+    if question_phase(q, at) != "scanning":
+        sess.assert_participant(db, a, user)
+        raise HTTPException(409, {"reason": "not_waiting", "message": f"Question {q.position + 1} is not waiting to be "
+                                  "revealed."})
+    q, a, existing, grant = _question_context(db, q, user, at, scanning=True)
+    return _note_scan(db, a, q, user, at)
 
 
 @router.get("/scan/status", summary="Which question is open for me now (numbers and letters only)")
@@ -1195,14 +1245,17 @@ def scan_status(assessment_id: int, user: User = Depends(require_participant), d
     subs = {s.question_id: s for s in db.scalars(select(Submission).where(Submission.intern_id == user.id,
                                                                           Submission.assessment_id == a.id))}
     rescan = None
-    first = xs.scan_first(a)
+    first, wait = xs.scan_first(a), xs.waits(a)
     live = state_of(a, at) == "active"
 
     def permission(q: Question, grant: RescanGrant | None) -> dict:
+        shuffled = xs.board_question(a)
         return {"id": q.id, "number": q.position + 1, "total": len(a.questions),
-                "letters": letter_order(user.id, q) if xs.no_qr(a) else [o.letter for o in q.options],
+                "letters": [chr(65 + i) for i in range(len(q.options))] if shuffled else
+                letter_order(user.id, q) if xs.no_qr(a) else [o.letter for o in q.options],
+                "choices": choices_for(user.id, q) if shuffled else None,
                 "answer_pass": codes.pass_for(user.id, q.id, question_run(a, q, at)[0], at), "timing": _timing(q, a, grant, at),
-                "already_answered": {"letter": subs[q.id].option.letter} if q.id in subs else None,
+                "already_answered": {"letter": shown_letter(a, user.id, subs[q.id].option)} if q.id in subs else None,
                 "rescan": {"id": grant.id} if grant else None}
     for q in a.questions:
         if rescan is None and (g := sess.find_open(db, user.id, q.id)) is not None and g.status == "approved" \
@@ -1212,9 +1265,10 @@ def scan_status(assessment_id: int, user: User = Depends(require_participant), d
                 rescan["answer"] = permission(q, g)
     db.commit()
     cur = _running_question(a, at) if a.delivery in TIMED_MODES else None
-    if first and live and cur is None:
+    if wait and live and cur is None:
         cur = _scanning_question(a, at)
-    ready = cur is not None and (xs.no_qr(a) or (first and user.id in ready_ids(db, cur)))
+    waiting = wait and cur is not None and user.id in ready_ids(db, cur)
+    ready = cur is not None and (xs.no_qr(a) or (first and waiting))
     att = att_svc.find(db, a.id, user.id)
     may = live and (att is None or att.status == "in_progress")
     nxt = next((q for q in a.questions if question_phase(q, at) == "pending"), None) if a.delivery in TIMED_MODES else None
@@ -1225,13 +1279,14 @@ def scan_status(assessment_id: int, user: User = Depends(require_participant), d
             "total": len(a.questions),
             "presentation": xs.of(a)["presentation"] if xs.single(a) else "standard", "untimed": xs.untimed(a),
             "current": {"id": cur.id, "number": cur.position + 1, "duration_s": cur.time_limit_s,
-                        "answered": cur.id in subs, **timing_out(cur, at), **({"ready": ready} if first else {})}
+                        "answered": cur.id in subs, **timing_out(cur, at), **({"ready": waiting} if wait else {})}
             if cur else None,
             "answer": permission(cur, None) if ready and may and cur.id not in subs and question_phase(cur, at) == "running"
             else None,
             "next": {"number": nxt.position + 1, "opens_at": iso_ms(opens_at)} if nxt else None,
             "last_answer": {"question_id": last.question_id, "number": last.option.question.position + 1,
-                            "letter": last.option.letter, "submitted_at": iso_utc(last.submitted_at)} if last else None,
+                            "letter": shown_letter(a, user.id, last.option), "submitted_at": iso_utc(last.submitted_at)}
+            if last else None,
             "rescan": rescan}
 
 
@@ -1264,7 +1319,8 @@ def my_assessment(aid: int, user: User = Depends(require_participant), db: Sessi
     for q in (a.questions if a.mode != "mobile" or a.results_released else []):
         s = subs.get(q.id)
         item = {"id": q.id, "number": q.position + 1, "text": None if private else q.text,
-                "answered": bool(s), "your_answer": {"letter": s.option.letter, "text": None if private else s.option.text,
+                "answered": bool(s), "your_answer": {"letter": shown_letter(a, user.id, s.option),
+                                                     "text": None if private else s.option.text,
                                                      "submitted_at": iso_utc(s.submitted_at)} if s else None}
         g = latest_grant.get(q.id)
         item["rescan"] = {"id": g.id, "status": g.status, "window_until": iso_utc(g.window_until),
@@ -1273,7 +1329,8 @@ def my_assessment(aid: int, user: User = Depends(require_participant), db: Sessi
         if released:
             correct = next((o for o in q.options if o.is_correct), None)
             item.update({"is_correct": s.is_correct if s else False,
-                         "correct_answer": {"letter": correct.letter, "text": correct.text} if correct else None,
+                         "correct_answer": {"letter": shown_letter(a, user.id, correct), "text": correct.text}
+                         if correct else None,
                          "explanation": q.explanation})
         questions.append(item)
     score = sum(1 for s in subs.values() if s.is_correct) if show_score else None
@@ -1372,7 +1429,7 @@ def live_out(db: Session, a: Assessment, request: Request | None, at: datetime |
                                  .where(Submission.assessment_id == a.id).group_by(Submission.option_id)).all())
     enrolled = sess.participant_count(db, a)
     running = _running_question(a, at)
-    first, ended = xs.scan_first(a), state_of(a, at) == "ended"
+    first, ended = xs.waits(a), state_of(a, at) == "ended"
     scans = dict(db.execute(select(QuestionScan.question_id, func.count(QuestionScan.id))
                             .where(QuestionScan.assessment_id == a.id).group_by(QuestionScan.question_id)).all()) if first else {}
     questions = []
@@ -1514,14 +1571,14 @@ def live_start(aid: int, body: StartIn, request: Request, user: User = Depends(r
     a.delivery = "live"
     if a.projector_view:                              # the projector follows the question that starts now
         a.projector_view = {**projector_view(a), "question": None}
-    if first := xs.scan_first(a):
-        q.scan_opened_at = at                         # only the code now; the time starts with live/reveal
+    if first := xs.waits(a):
+        q.scan_opened_at = at                         # only the code (or waiting) now; the time starts with live/reveal
     else:
         q.opened_at = at
         # Without a timer the question stays open until the trainer closes it (never longer than the longest timer).
         q.closes_at = at + timedelta(seconds=MAX_DURATION_S if xs.untimed(a) else q.time_limit_s)
     announce(db, a, at)                               # the first question is the start of a trainer-paced session
-    audit(db, user, "assessment.question_started", f"{'Opened scanning for' if first else 'Started'} Q{q.position + 1} of “{a.title}” for {q.time_limit_s}s",
+    audit(db, user, "assessment.question_started", f"{('Opened waiting for' if xs.board_letters(a) else 'Opened scanning for') if first else 'Started'} Q{q.position + 1} of “{a.title}” for {q.time_limit_s}s",
           entity_type="assessment", entity_id=a.id, details={"question_id": q.id, "seconds": q.time_limit_s},
           request=request)
     tell_question(db, a)
@@ -1537,15 +1594,16 @@ def live_reveal(aid: int, body: QuestionRef, request: Request, user: User = Depe
     q = _question(a, body.question_id)
     # Already revealed and still running: a second click, or a repeat because the first answer was lost on the way.
     # The time and everything else stay as they are.
-    if xs.scan_first(a) and question_phase(q, at) == "running":
+    if xs.waits(a) and question_phase(q, at) == "running":
         return live_out(db, a, request, at)
-    if not xs.scan_first(a) or state_of(a, at) != "active" or question_phase(q, at) != "scanning":
+    if not xs.waits(a) or state_of(a, at) != "active" or question_phase(q, at) != "scanning":
         raise HTTPException(409, {"reason": "not_scanning", "message": f"Question {q.position + 1} is not waiting to be "
                                   "revealed."})
     # Two clicks or two trainer screens: the first one sets the time, the second changes nothing.
     done = db.execute(sql_update(Question).where(Question.id == q.id, Question.opened_at.is_(None),
                                                  Question.scan_opened_at.is_not(None))
-                      .values(opened_at=at, closes_at=at + timedelta(seconds=q.time_limit_s))
+                      .values(opened_at=at, closes_at=at + timedelta(
+                          seconds=MAX_DURATION_S if xs.untimed(a) else q.time_limit_s))
                       .execution_options(synchronize_session=False)).rowcount
     db.refresh(q)
     if done:

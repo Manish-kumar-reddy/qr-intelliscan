@@ -6,6 +6,7 @@ import { timedApi, useCountdown } from '../lib/serverClock'
 import { CountdownRing } from '../components/timer'
 import { useWakeLock } from '../lib/wakeLock'
 import { fmtTime } from '../lib/utils'
+import { noCode } from '../lib/singleQr'
 import { Button, Callout, Card, CardBody, PageHeader, Progress, Spinner } from '../components/ui/primitives'
 import { QrScanner } from '../components/QrScanner'
 import { SingleAnswer } from '../components/SingleAnswer'
@@ -49,7 +50,13 @@ export default function ScanAnswer() {
   const [scanned, setScanned] = useState(null)
   const format = session?.exam?.settings?.qr_format || lock?.qr_format || active.find((x) => x.id === Number(aid))?.qr_format
   const single = byQuestion || !!scanned || format === 'single'
-  const noQr = (session?.exam?.settings?.presentation || lock?.presentation || active.find((x) => x.id === Number(aid))?.presentation) === 'projector'
+  const presentation = session?.exam?.settings?.presentation || lock?.presentation || active.find((x) => x.id === Number(aid))?.presentation
+  const noQr = noCode(presentation)
+  // An assessment is open but its kind is not known yet: wait for it, so that no scanner (and no rear camera) starts for
+  // an assessment without codes. After 15 s without an answer the scanner comes as before.
+  const [late, setLate] = useState(false)
+  const unknown = !!aid && !token && !byQuestion && !scanned && !format && !late && (!loaded || !session || (!session.exam && !session.error))
+  useEffect(() => { if (!unknown) return undefined; const t = setTimeout(() => setLate(true), 15000); return () => clearTimeout(t) }, [unknown])
   const first = useMemo(() => (byQuestion ? { payload: `/q/${token}`, channel: 'link' } : scanned), [byQuestion, token, scanned])
   const known = useCallback((id) => setAid(id), [])
   const over = !!att && att.status !== 'in_progress'
@@ -99,12 +106,14 @@ export default function ScanAnswer() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <PageHeader title={noQr ? 'Your answer' : 'Scan answer'} description={noQr ? 'Read the question on the big screen, then choose your letter here. Nothing is submitted before you confirm; a confirmed answer is final.' : single ? 'Scan the QR code of the question, then choose your letter. Nothing is submitted before you confirm; a confirmed answer is final.' : "Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final."} />
+      <PageHeader title={noQr ? 'Your answer' : 'Scan answer'} description={presentation === 'board_question' ? 'Read the question on the big screen, then choose your answer here. Nothing is submitted before you confirm; a confirmed answer is final.' : noQr ? 'Read the question on the big screen, then choose your letter here. Nothing is submitted before you confirm; a confirmed answer is final.' : single ? 'Scan the QR code of the question, then choose your letter. Nothing is submitted before you confirm; a confirmed answer is final.' : "Point at the answer QR codes and tap the one beside your answer. You confirm before anything is submitted; a confirmed answer is final."} />
       {aid && <QrProctor />}
       {over ? (
         <Card><CardBody><Result icon={Lock} tone={att.status === 'terminated' ? 'red' : 'amber'} title={att.status === 'terminated' ? 'Assessment ended' : 'Assessment finished'} text="The scanner is closed. Your confirmed answers are saved." primary={<Button icon={ClipboardList} onClick={() => navigate(`/assessments/${aid}`)}>View my answers</Button>} /></CardBody></Card>
       ) : complete ? (
         <Card><CardBody><Result icon={CheckCircle2} tone="green" title="All questions answered" text="Your confirmed answers are saved and final." primary={<Button icon={ClipboardList} onClick={() => navigate(`/assessments/${aid}`)}>View my answers</Button>} secondary={<Button variant="secondary" icon={ScanLine} onClick={() => setMore(true)}>Open the scanner</Button>} /></CardBody></Card>
+      ) : unknown ? (
+        <Card><CardBody><div className="flex flex-col items-center gap-3 py-16" data-testid="scan-kind-loading"><Spinner className="size-7" /><p className="text-sm text-muted">One moment…</p></div></CardBody></Card>
       ) : single ? (
         <SingleAnswer aid={aid || (locked ? String(lock.id) : null)} first={first} locked={locked} bar={bar} cameraOnly={!!session?.exam?.settings?.fullscreen} scanner={scanner} onKnown={known} onLeave={() => setLeaving(true)} onResults={() => navigate(`/assessments/${aid || lock?.id}`)}
           onAnswered={(r) => { if (r.progress.answered >= r.progress.total) { refresh(); session?.beat() } }} />

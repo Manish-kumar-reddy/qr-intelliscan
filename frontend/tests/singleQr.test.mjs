@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { screenFor, stillOpen } from '../src/lib/singleQr.js'
+import { noCode, revealed, screenFor, stillOpen, trainerPaced, waits } from '../src/lib/singleQr.js'
 import { fitFont } from '../src/lib/fitFont.js'
 import { classify, refine } from '../src/lib/qrLabel.js'
 import { guidance, choices } from '../src/lib/scanGuide.js'
@@ -47,4 +47,23 @@ test('projector assessment: never the scanner, letters only while a question run
   assert.equal(screenFor(p({ current: null }), '4'), 'wait')
   assert.equal(screenFor(p({ state: 'ended' }), '4'), 'ended')
   assert.equal(screenFor(s({ current: { id: 7, answered: false, phase: 'running' } }), '4'), 'scan')          // unchanged for the others
+})
+test('board question and board letters: no scanner; waiting before the reveal, answers or letters after it', () => {
+  const b = (x) => s({ presentation: 'board_question', ...x })
+  const l = (x) => s({ presentation: 'board_letters', ...x })
+  const run = { id: 7, answered: false, phase: 'running' }
+  assert.equal(screenFor(b({ current: run, answer: { id: 7 } }), '4'), 'answer')
+  assert.equal(screenFor(b({ current: run, answer: null }), '4'), 'wait')
+  assert.equal(screenFor(b({ current: null }), '4'), 'wait')
+  assert.equal(screenFor(l({ current: { id: 7, answered: false, phase: 'scanning', ready: false } }), '4'), 'ready')
+  assert.equal(screenFor(l({ current: { id: 7, answered: false, phase: 'scanning', ready: true } }), '4'), 'ready')
+  assert.equal(screenFor(l({ current: run, answer: { id: 7 } }), '4'), 'answer')
+  assert.equal(screenFor(l({ current: { ...run, answered: true }, answered: 1 }), '4'), 'wait')
+  assert.equal(screenFor(s({ presentation: 'scan_first', current: { id: 7, answered: false, phase: 'scanning' } }), '4'), 'scan')   // unchanged
+  const r = revealed(b({ answer: { id: 7, number: 1, total: 3, letters: ['A', 'B'], choices: [{ letter: 'A', text: 'x' }, { letter: 'B', text: 'y' }], answer_pass: 'p' } }))
+  assert.deepEqual(r.choices.map((c) => c.letter), ['A', 'B'])
+  assert.equal(revealed(l({ answer: { id: 7, letters: ['B', 'A'], answer_pass: 'p' } })).choices, null)
+  assert.ok(noCode('board_question') && noCode('board_letters') && noCode('projector') && !noCode('scan_first') && !noCode('standard'))
+  assert.ok(waits('board_letters') && waits('scan_first') && !waits('board_question') && !waits('projector'))
+  assert.ok(trainerPaced('board_question') && !trainerPaced('standard') && !trainerPaced(null))
 })

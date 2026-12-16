@@ -75,10 +75,14 @@ class ExamSettingsIn(BaseModel):
     # None = stored before 2.4.2: standard, always with the privacy scanner.
     # projector (2.5.0, "Projector Assessment - No QR"): no code at all. The big screen shows the question and its answers,
     # every assigned phone gets only the letters (in its own order) while the trainer runs the question.
-    presentation: Literal["standard", "scan_first", "projector"] | None = None
-    # scan_first and projector: the front camera (with consent, same rules as `camera`) while waiting and answering.
+    # board_question (2.6.0, "Board Question - Mobile Shuffled Answers"): no code. The big screen shows only the number,
+    # the question and the time; every phone gets the answer texts in its own order, lettered A, B, C... in that order.
+    # board_letters (2.6.0, "Board Question and Answers - Mobile Option Letters"): "scan first, reveal later" without a
+    # code. People join and wait, the trainer reveals; the big screen shows question and answers, phones only letters.
+    presentation: Literal["standard", "scan_first", "projector", "board_question", "board_letters"] | None = None
+    # scan_first and the three modes without a code: the front camera (with consent, same rules as `camera`) while waiting and answering.
     front_camera: bool = False
-    # projector only: false = no countdown is shown; a question stays open until the trainer closes it (at most 99:59).
+    # without a code only: false = no countdown is shown; a question stays open until the trainer closes it (at most 99:59).
     question_timer: bool = True
     show_score: Literal["released", "immediate"] = "released"
     show_answers: bool = True                # include correct answers once the trainer releases the results
@@ -95,6 +99,7 @@ class ExamSettingsIn(BaseModel):
         return self
 
 
+NO_QR = ("projector", "board_question", "board_letters")   # one question at a time, no code to scan
 LEGACY = ExamSettingsIn(auto_open=False, security=SecurityIn(mode="off", limit=None)).model_dump()
 
 
@@ -108,9 +113,9 @@ def of(a) -> dict:
     if s["qr_format"] != "single":
         s["presentation"] = "standard"
     s["presentation"] = s["presentation"] or "standard"
-    if s["presentation"] not in ("scan_first", "projector"):
+    if s["presentation"] not in ("scan_first", *NO_QR):
         s["front_camera"] = False
-    if s["presentation"] != "projector":
+    if s["presentation"] not in NO_QR:
         s["question_timer"] = True
     if overlay(s["security"])["ends"]:
         s["security"]["blackout"] = True         # an attempt is never ended for something that stayed readable
@@ -172,8 +177,24 @@ def scan_first(a) -> bool:
 
 
 def no_qr(a) -> bool:
-    """Projector Assessment - No QR: the phones answer without any code."""
-    return single(a) and of(a)["presentation"] == "projector"
+    """The phones answer without any code: Projector Assessment, Board Question and Board Question and Answers."""
+    return single(a) and of(a)["presentation"] in NO_QR
+
+
+def board_question(a) -> bool:
+    """Board Question - Mobile Shuffled Answers: the answer texts are on the phones, in every person's own order."""
+    return single(a) and of(a)["presentation"] == "board_question"
+
+
+def board_letters(a) -> bool:
+    """Board Question and Answers - Mobile Option Letters: people wait, the trainer reveals, phones get only letters."""
+    return single(a) and of(a)["presentation"] == "board_letters"
+
+
+def waits(a) -> bool:
+    """Two phases per question: people get ready (scan the code, or simply wait) while no time runs, then the trainer
+    reveals the question and its countdown starts."""
+    return scan_first(a) or board_letters(a)
 
 
 def trainer_paced(a) -> bool:

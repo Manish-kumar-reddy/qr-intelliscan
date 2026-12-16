@@ -3,7 +3,7 @@ import { CheckCircle2, EyeOff, Hourglass, KeyRound, Lock, ScanLine, TimerOff, XC
 import { cn, fmtTime } from '../lib/utils'
 import { fmtDuration, timedApi, useCountdown, useServerPoll } from '../lib/serverClock'
 import { useLive } from '../lib/live'
-import { lettersKey, revealed, screenFor, stillOpen } from '../lib/singleQr'
+import { lettersKey, noCode, revealed, screenFor, stillOpen } from '../lib/singleQr'
 import { useExamCamera } from '../lib/camera'
 import { useQrSession } from '../lib/qrSession'
 import { CameraStrip, ScanCameraConsent } from './ExamCamera'
@@ -22,6 +22,9 @@ const DONE_MS = 3000
  * what is open; this page asks it on every change, and every few seconds in case a message was lost.
  * "Scan first, reveal later":  scanner  ->  ready (nothing about the question)  ->  the trainer reveals  ->  letters.
  * The rear camera stops with the scanner. With front-camera proctoring the front camera runs at all other times.
+ * Without a code there is no scanner at all: the letters (Board Question: the answers, in this person's own order)
+ * appear when the trainer starts or reveals the question. Board Question and Answers: while people wait, this page tells
+ * the server that the person is ready.
  */
 export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'privacy', onKnown, onAnswered, onLeave, onResults }) {
   const { subscribe, connected } = useLive()
@@ -119,8 +122,8 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   const [askCamera, setAskCamera] = useState(false)            // the server asked for it before this page knew
   const [joining, setJoining] = useState(false)
   const scanning = view.phase === 'opening' || (['idle', 'error'].includes(view.phase) && ['scan', 'loading'].includes(screen))
-  const noQr = s?.presentation === 'projector'            // projector assessment: no code, the camera notice comes first
-  const settling = ['scan_first', 'projector'].includes(s?.presentation) && !exam && !p?.error           // first know whether a camera notice is needed
+  const noQr = noCode(s?.presentation)                     // no code: the camera notice comes first
+  const settling = (s?.presentation === 'scan_first' || noQr) && !exam && !p?.error           // first know whether a camera notice is needed
   const consent = filmed && !agreed && (scanning || askCamera || noQr) && !['opening', 'error'].includes(view.phase) && screen !== 'loading'
   const filming = filmed && agreed && !scanning && !['before', 'ended', 'finished'].includes(screen)
   const cam = useExamCamera({ aid: Number(aid), on: filming, cfg, report: filming ? p.report : null, onStatus: p?.setCamera })
@@ -133,16 +136,34 @@ export function SingleAnswer({ aid, first, locked, bar, cameraOnly, scanner = 'p
   }
   useEffect(() => { if (screen === 'scan' && s?.current) setNote(null) }, [screen, s?.current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Board Question and Answers: on the waiting screen, tell the server once that this person is ready (no code to scan).
+  const told = useRef(null)
+  const waitingFor = screen === 'ready' && s?.presentation === 'board_letters' && !s.current.ready && !consent && !settling ? s.current.id : null
+  useEffect(() => {
+    if (!waitingFor || told.current === waitingFor) return undefined
+    told.current = waitingFor
+    let retry
+    timedApi('/api/assessments/scan/ready', { method: 'POST', body: { assessment_id: Number(aid), question_id: waitingFor } })
+      .then(() => setData((d) => d && d.current?.id === waitingFor ? { ...d, current: { ...d.current, ready: true } } : d))
+      .catch((e) => {
+        if (e.data?.reason === 'camera_consent') setAskCamera(true)
+        else retry = setTimeout(() => { told.current = null; reload() }, 3000)   // offline or busy: try again
+        if (e.data?.reason === 'camera_consent') told.current = null
+      })
+    return () => clearTimeout(retry)
+  }, [waitingFor]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const exit = locked && <div className="mt-5 text-center"><button type="button" className="text-[13px] font-medium text-muted underline underline-offset-2" onClick={onLeave} data-testid="leave-assessment">Emergency exit</button></div>
   let body
   if (consent) body = <ScanCameraConsent camera={cfg} busy={joining} error={p.error?.message} onAgree={agree} />
   else if (view.phase === 'opening' || (view.phase === 'idle' && (screen === 'loading' || (settling && screen === 'scan')))) body = st.error && !s ? <Info icon={XCircle} tone="red" title="Not loaded" text={st.error.message} action={<Button onClick={reload}>Try again</Button>} /> : <Busy text={view.phase === 'opening' ? 'Opening the question…' : 'One moment…'} />
-  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={{ ...view, q }} letter={letter} setLetter={setLetter} submit={submit} back={back} untimed={!!s?.untimed} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
+  else if (view.phase === 'choose' || view.phase === 'submitting') body = <Letters view={{ ...view, q }} letter={letter} setLetter={setLetter} submit={submit} back={back} untimed={!!s?.untimed} board={s?.presentation === 'board_question'} onExpire={() => view.phase === 'choose' && missed(view.q.question.number)} />
   else if (view.phase === 'error') body = <Info icon={XCircle} tone="red" title={view.title} text={view.message} action={<Button icon={ScanLine} onClick={back}>Continue</Button>} />
   else if (view.phase === 'done') body = <Info icon={CheckCircle2} tone="green" title={view.r.replaced ? 'Answer replaced' : 'Answer submitted'} text={`Question ${view.r.question_number}: ${view.r.option.letter}. This answer is final.`} extra={<Done s={view.r.progress} />}
     action={timed || view.r.progress.answered >= view.r.progress.total ? null : <Button icon={ScanLine} onClick={back}>Next question</Button>} />
   else if (screen === 'answer' && !offered) body = <Busy text="One moment…" />
   else if (screen === 'answer') body = <Waiting s={s} screen="wait" note={note} onRescan={setAsking} onResults={onResults} />
+  else if (screen === 'ready' && s.presentation === 'board_letters') body = <div data-testid="ready" data-ready={s.current.ready ? 'yes' : 'no'}><Info icon={s.current.ready ? CheckCircle2 : Hourglass} tone={s.current.ready ? 'green' : 'brand'} title={s.current.ready ? `Question ${s.current.number}: you are ready` : `Question ${s.current.number}: getting you ready…`} text="Keep this page open. Your letters appear here as soon as your trainer reveals the question on the big screen. No time runs before that." extra={<Done s={s} />} /></div>
   else if (screen === 'ready') body = <div data-testid="ready"><Info icon={CheckCircle2} tone="green" title={`Question ${s.current.number}: you are ready`} text="Your scan is recorded. Keep this page open. The letters appear here as soon as your trainer reveals the question on the big screen." extra={<Done s={s} />} /></div>
   else if (screen === 'missed') body = <div data-testid="missed"><Info icon={EyeOff} tone="amber" title={`Question ${s.current.number} was not scanned in time`} text="Scanning ended when the question was revealed, so you cannot answer it. Please wait: the scanner opens by itself for the next question." extra={<Done s={s} />} /></div>
   else if (screen === 'scan') {
@@ -186,7 +207,7 @@ function Info({ icon: Icon, tone, title, text, extra, action }) {
 }
 
 /** Only letters: choose one, then confirm it. */
-function Letters({ view, letter, setLetter, submit, back, onExpire, untimed }) {
+function Letters({ view, letter, setLetter, submit, back, onExpire, untimed, board }) {
   const { q, phase, problem } = view
   const remaining = useCountdown(q.timing?.closes_at, { onExpire })
   const sending = phase === 'submitting'
@@ -196,17 +217,29 @@ function Letters({ view, letter, setLetter, submit, back, onExpire, untimed }) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-lg font-semibold">Question {q.question.number} of {q.question.total}</p>
-          <p className="text-[13.5px] text-muted">Read the question and the answers on the big screen. Then choose your letter.</p>
+          <p className="text-[13.5px] text-muted">{q.choices ? 'Read the question on the big screen. Then choose your answer here.' : 'Read the question and the answers on the big screen. Then choose your letter.'}</p>
         </div>
         {q.timing && !untimed && <CountdownRing totalMs={q.timing.duration_s * 1000} remainingMs={remaining} phase={over ? 'ended' : 'running'} size={84} label="" />}
       </div>
       {q.rescan && <Callout tone="sky" icon={KeyRound} title="Authorised rescan">{q.already_answered ? <>This replaces your earlier answer <b>{q.already_answered.letter}</b>. </> : null}Your trainer allowed exactly one more answer for this question.</Callout>}
-      <div className={cn('grid gap-3', q.letters.length > 4 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="Your answer">
+      {q.choices ? (
+        // Board Question: the answers in this person's own order. The letters belong to this phone only.
+        <div className="space-y-2.5" role="radiogroup" aria-label="Your answer" data-testid="choices">
+          {q.choices.map((c) => (
+            <button key={c.letter} type="button" role="radio" aria-checked={letter === c.letter} disabled={sending || over} onClick={() => setLetter(c.letter)} data-testid={`letter-${c.letter}`}
+              className={cn('flex w-full items-start gap-3 rounded-2xl border-2 p-3.5 text-left transition active:scale-[0.99] disabled:opacity-50', letter === c.letter ? 'border-brand-600 bg-brand-50 shadow-lg dark:bg-brand-500/15' : 'border-line bg-surface hover:border-brand-400')}>
+              <span className={cn('grid size-9 shrink-0 place-items-center rounded-xl text-lg font-bold', letter === c.letter ? 'bg-brand-600 text-white' : 'bg-subtle')}>{c.letter}</span>
+              <span className="min-w-0 self-center break-words text-[15px] font-medium leading-snug">{c.text}</span>
+            </button>
+          ))}
+        </div>
+      ) : <div className={cn('grid gap-3', q.letters.length > 4 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="Your answer">
         {q.letters.map((l) => (
           <button key={l} type="button" role="radio" aria-checked={letter === l} aria-label={`Answer ${l}`} disabled={sending || over} onClick={() => setLetter(l)} data-testid={`letter-${l}`}
             className={cn('grid h-20 place-items-center rounded-2xl border-2 text-3xl font-bold transition active:scale-95 disabled:opacity-50', letter === l ? 'border-brand-600 bg-brand-600 text-white shadow-lg' : 'border-line bg-surface hover:border-brand-400')}>{l}</button>
         ))}
-      </div>
+      </div>}
+      {board && <p className="text-center text-[12.5px] text-muted">The answers are in a different order on every phone.</p>}
       {problem && <Callout tone="amber" title={problem} />}
       <Button size="lg" className="w-full" icon={CheckCircle2} disabled={!letter || over} loading={sending} onClick={submit} data-testid="confirm-letter">{letter ? `Confirm answer ${letter}` : 'Choose a letter'}</Button>
       <p className="flex items-center justify-center gap-1.5 text-center text-[12.5px] text-muted"><Lock className="size-3.5" />A confirmed answer is final.</p>
@@ -219,7 +252,9 @@ function Waiting({ s, screen, note, onRescan, onResults }) {
   const left = useCountdown(s.next?.opens_at)
   const a = s.last_answer
   const cur = s.current?.answered && a && a.number === s.current.number
-  const next = s.next ? (s.presentation === 'projector' ? `Your letters appear here by themselves when your trainer starts question ${s.next.number}. Keep this page open.`
+  const next = s.next ? (s.presentation === 'board_question' ? `The answers appear here by themselves when your trainer starts question ${s.next.number}. Keep this page open.`
+    : s.presentation === 'board_letters' ? `This page gets you ready by itself when your trainer opens question ${s.next.number}. Keep it open.`
+    : s.presentation === 'projector' ? `Your letters appear here by themselves when your trainer starts question ${s.next.number}. Keep this page open.`
     : s.auto && left ? `Question ${s.next.number} opens in ${fmtDuration(Math.ceil(left / 1000))}. The scanner opens by itself.` : `The scanner opens by itself when question ${s.next.number} starts.`) : 'This was the last question. Please wait until your trainer ends the assessment.'
   const t = { before: ['brand', Hourglass, 'Not started yet', 'Keep this page open. The scanner opens by itself when the first question starts.'],
     ended: ['green', CheckCircle2, 'Assessment ended', `You answered ${s.answered} of ${s.total} questions. Your answers are saved.`],

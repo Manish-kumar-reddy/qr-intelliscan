@@ -78,7 +78,7 @@ export function LiveProvider({ children }) {
     if (busy) {
       fresh.forEach((a) => toast.info(`“${a.title}” has started`, { description: 'Finish here first, then open it from the banner or Assessments.', duration: 10000 }))
     } else if (fresh.length === 1) {
-      toast.success(`“${fresh[0].title}” has started`, { description: fresh[0].mode === 'mobile' ? 'Opening your exam.' : fresh[0].presentation === 'projector' ? 'Opening your answer page.' : 'Opening the scanner.' })
+      toast.success(`“${fresh[0].title}” has started`, { description: fresh[0].mode === 'mobile' ? 'Opening your exam.' : ['projector', 'board_question', 'board_letters'].includes(fresh[0].presentation) ? 'Opening your answer page.' : 'Opening the scanner.' })
       navigate(fresh[0].path)
     } else setChoose(fresh)
   }, [navigate, uid])
@@ -120,7 +120,7 @@ export function LiveProvider({ children }) {
     if (visited.current === lock.id && !onPage(lock)) {
       noteNavigation(pathname)
       toast.info('Please stay in your assessment', { id: 'nav-blocked', description: 'The rest of the website opens again when you finish or leave it.' })
-    } else if (visited.current !== lock.id) toast.success(`“${lock.title}” has started`, { id: 'started', description: lock.mode === 'mobile' ? 'Opening your assessment.' : lock.presentation === 'projector' ? 'Opening your answer page.' : 'Opening the scanner.' })
+    } else if (visited.current !== lock.id) toast.success(`“${lock.title}” has started`, { id: 'started', description: lock.mode === 'mobile' ? 'Opening your assessment.' : ['projector', 'board_question', 'board_letters'].includes(lock.presentation) ? 'Opening your answer page.' : 'Opening the scanner.' })
     navigate(lock.path, { replace: true })
   }, [lock?.id, inside, wait, pathname, search]) // eslint-disable-line react-hooks/exhaustive-deps
 

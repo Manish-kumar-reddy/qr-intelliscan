@@ -5,6 +5,7 @@ import { ArrowLeft, Ban, CheckCircle2, OctagonAlert, Play, Circle, Clock3, EyeOf
 import { fmtDuration, useServerPoll, useCountdown } from '../lib/serverClock'
 import { CountdownRing, TimerPill } from '../components/timer'
 import { cn, fmtDateTime, fmtTime, pct } from '../lib/utils'
+import { trainerPaced } from '../lib/singleQr'
 import { Badge, Button, Callout, Card, CardBody, ErrorState, PageHeader, Progress, Skeleton } from '../components/ui/primitives'
 import { AssessmentState } from '../components/status'
 import { LeaveDialog, QrProctor, useBackGuard } from '../components/proctor'
@@ -56,7 +57,7 @@ export default function InternAssessment() {
         </CardBody>
       </Card>
 
-      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} first={['scan_first', 'projector'].includes(a.settings.presentation)} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
+      {timed && a.state !== 'ended' && a.live && <LiveCard live={a.live} first={trainerPaced(a.settings.presentation)} scheduled={a.state === 'scheduled'} onScan={() => navigate(`/scan?assessment=${id}`)} onExpire={reload} />}
       {timed && <StatusStrip questions={a.questions} />}
       {timed && a.state === 'ended' && (
         <Callout tone="green" icon={Flag} className="mb-4" title="Assessment completed">

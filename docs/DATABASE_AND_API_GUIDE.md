@@ -211,28 +211,29 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | DELETE | `/api/assessments/{aid}` | [`delete`](../backend/app/routers/assessments.py#L736) | Delete assessment and its submissions |
 | GET | `/api/assessments/{aid}/results` | [`results`](../backend/app/routers/assessments.py#L816) | Live results and analytics (trainer) |
 | GET | `/api/assessments/{aid}/results.csv` | [`results_csv`](../backend/app/routers/assessments.py#L823) | Export results as CSV (trainer) |
-| POST | `/api/assessments/scan/identify` | [`identify`](../backend/app/routers/assessments.py#L964) | Letter of an answer QR seen by the scanner (never its text) |
-| GET | `/api/assessments/scan/preview` | [`scan_preview`](../backend/app/routers/assessments.py#L985) | Describe a scanned answer QR before submitting (intern) |
-| POST | `/api/assessments/scan` | [`submit`](../backend/app/routers/assessments.py#L1005) | Submit a confirmed answer (intern) |
-| POST | `/api/assessments/scan/question` | [`open_question`](../backend/app/routers/assessments.py#L1145) | Open a scanned question: the letters to choose from, never any text |
-| POST | `/api/assessments/scan/answer` | [`answer_question`](../backend/app/routers/assessments.py#L1163) | Confirm a letter for the scanned question |
-| GET | `/api/assessments/scan/status` | [`scan_status`](../backend/app/routers/assessments.py#L1186) | Which question is open for me now (numbers and letters only) |
-| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L1239) | Intern progress and (if released) results |
-| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1421) | Live session state with server time (trainer) |
-| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1426) | Set one question's countdown (any 1-5999 s) |
-| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1441) | Apply one countdown to every question that has not started yet |
-| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1460) | Switch between self-paced and live timed delivery |
-| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1486) | Start a question's countdown (server timestamps) |
-| POST | `/api/assessments/{aid}/live/reveal` | [`live_reveal`](../backend/app/routers/assessments.py#L1533) | “Scan first”: end scanning, show the question and start its countdown |
-| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1567) | End the running question now |
-| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1583) | Add/remove time on the running question, or set its remaining time |
-| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1610) | Return a started question to 'not started' (only if it has no answers) |
-| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1634) | Mode A: AI generates incorrect options for a trainer's question |
-| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1696) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
-| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1719) | Mode B with live progress: start a generation job |
-| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1738) | Questions from a PDF: generate from study material, or import a paper |
-| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1771) | Progress of a generation job (accepted questions so far) |
-| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1779) | Stop a generation job; accepted questions are kept |
+| POST | `/api/assessments/scan/identify` | [`identify`](../backend/app/routers/assessments.py#L966) | Letter of an answer QR seen by the scanner (never its text) |
+| GET | `/api/assessments/scan/preview` | [`scan_preview`](../backend/app/routers/assessments.py#L987) | Describe a scanned answer QR before submitting (intern) |
+| POST | `/api/assessments/scan` | [`submit`](../backend/app/routers/assessments.py#L1007) | Submit a confirmed answer (intern) |
+| POST | `/api/assessments/scan/question` | [`open_question`](../backend/app/routers/assessments.py#L1173) | Open a scanned question: the letters to choose from, never any text |
+| POST | `/api/assessments/scan/answer` | [`answer_question`](../backend/app/routers/assessments.py#L1191) | Confirm a letter for the scanned question |
+| POST | `/api/assessments/scan/ready` | [`ready`](../backend/app/routers/assessments.py#L1219) | Board Question and Answers: I am waiting for this question (no code to scan) |
+| GET | `/api/assessments/scan/status` | [`scan_status`](../backend/app/routers/assessments.py#L1236) | Which question is open for me now (numbers and letters only) |
+| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L1294) | Intern progress and (if released) results |
+| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1478) | Live session state with server time (trainer) |
+| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1483) | Set one question's countdown (any 1-5999 s) |
+| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1498) | Apply one countdown to every question that has not started yet |
+| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1517) | Switch between self-paced and live timed delivery |
+| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1543) | Start a question's countdown (server timestamps) |
+| POST | `/api/assessments/{aid}/live/reveal` | [`live_reveal`](../backend/app/routers/assessments.py#L1590) | “Scan first”: end scanning, show the question and start its countdown |
+| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1625) | End the running question now |
+| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1641) | Add/remove time on the running question, or set its remaining time |
+| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1668) | Return a started question to 'not started' (only if it has no answers) |
+| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1692) | Mode A: AI generates incorrect options for a trainer's question |
+| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1754) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
+| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1777) | Mode B with live progress: start a generation job |
+| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1796) | Questions from a PDF: generate from study material, or import a paper |
+| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1829) | Progress of a generation job (accepted questions so far) |
+| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1837) | Stop a generation job; accepted questions are kept |
 | POST | `/api/attendance/scan` | [`scan`](../backend/app/routers/attendance.py#L89) | Record attendance by scanning your own employee ID QR |
 | GET | `/api/attendance/me/today` | [`my_today`](../backend/app/routers/attendance.py#L166) | Today's checkpoints for the signed-in employee |
 | GET | `/api/attendance/me/month` | [`my_month`](../backend/app/routers/attendance.py#L196) | Monthly attendance calendar for the signed-in employee |
@@ -415,10 +416,10 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | GET | `/api/onboarding/accounts/{uid}/credential-slip.pdf` | [`account_slip`](../backend/app/routers/onboarding.py#L259) | Credential information slip (PDF, no password) |
 | GET | `/api/onboarding/accounts/{uid}/id-card.pdf` | [`account_card`](../backend/app/routers/onboarding.py#L271) | ID card as a print-ready PDF |
 | POST | `/api/onboarding/accounts/{uid}/temporary-password` | [`account_temp_password`](../backend/app/routers/onboarding.py#L280) |  |
-| GET | `/api/assessments/{aid}/projector` | [`preview`](../backend/app/routers/projector.py#L97) | What the projector shows now (for the floating preview) |
-| POST | `/api/assessments/{aid}/projector` | [`open_projector`](../backend/app/routers/projector.py#L102) | Key for a read-only projector window |
-| POST | `/api/assessments/{aid}/projector/show` | [`show`](../backend/app/routers/projector.py#L120) | Choose a released question, or release its answer there |
-| GET | `/api/projector` | [`projector_state`](../backend/app/routers/projector.py#L146) | The presentation, for a projector window (its own key, no sign-in) |
+| GET | `/api/assessments/{aid}/projector` | [`preview`](../backend/app/routers/projector.py#L103) | What the projector shows now (for the floating preview) |
+| POST | `/api/assessments/{aid}/projector` | [`open_projector`](../backend/app/routers/projector.py#L108) | Key for a read-only projector window |
+| POST | `/api/assessments/{aid}/projector/show` | [`show`](../backend/app/routers/projector.py#L126) | Choose a released question, or release its answer there |
+| GET | `/api/projector` | [`projector_state`](../backend/app/routers/projector.py#L152) | The presentation, for a projector window (its own key, no sign-in) |
 | GET | `/api/public/config` | [`config`](../backend/app/routers/public.py#L22) | Client configuration (no secrets) |
 | GET | `/api/public/company` | [`company_public`](../backend/app/routers/public.py#L37) | Public company information (approved sections only) |
 | GET | `/api/public/branding` | [`branding_info`](../backend/app/routers/public.py#L42) | Company name and logo URLs for every screen |
@@ -653,8 +654,8 @@ New columns: `assessments.participants_frozen_at`; `assessment_attempts.counters
 The upgrade only adds these. Everything else uses the existing JSON fields.
 
 - **Settings** (`exam_settings`): `security.overlay_mode` (`off`, `automatic`, `manual`, `review`, `hybrid`; empty = as before 2.4.2),
-  `overlay_limit`, `overlay_grace_s`; `presentation` (`standard`, `scan_first`, and since 2.5.0 `projector` for "Projector Assessment — No QR"); `scanner` (`normal`, `privacy`, `qr_only`); `front_camera`;
-  `question_timer` (2.5.0, projector only: `false` = no countdown, the trainer closes each question).
+  `overlay_limit`, `overlay_grace_s`; `presentation` (`standard`, `scan_first`, and since 2.5.0 `projector` for "Projector Assessment — No QR"; since 2.6.0 `board_question` for "Board Question — Mobile Shuffled Answers" and `board_letters` for "Board Question and Answers — Mobile Option Letters"); `scanner` (`normal`, `privacy`, `qr_only`); `front_camera`;
+  `question_timer` (2.5.0; only for the three kinds without a code: `false` = no countdown, the trainer closes each question).
 - **Counters:** `assessment_attempts.counters.overlay` is everything recorded, `overlay_dismissed` the false alarms. Only the
   difference is compared with the limit. At the limit with `automatic` the attempt ends with `overlay_limit`.
 - **`POST /api/assessments/{id}/people/{uid}/readmit`** also accepts `overlay_limit`. It marks the event that ended the attempt as a false alarm.

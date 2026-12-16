@@ -76,6 +76,12 @@ def presentation(a: Assessment, request: Request | None, at=None) -> dict:
     if phase == "scanning":                          # only the number and the code: the question is not released yet
         return out
     shown = phase == "ended" and q.id in ar.projector_view(a)["answers"]
+    if xs.board_question(a):
+        # The answers are on the phones, in another order on every phone, so a letter means nothing here. Released, the
+        # correct answer is shown by its text alone.
+        item.update(text=q.text, answer_shown=shown, options=[
+            {"letter": None, "text": o.text, "image": None, "is_correct": True} for o in q.options if shown and o.is_correct])
+        return out
     item.update(text=q.text, answer_shown=shown, options=[
         {"letter": o.letter, "text": o.text, "image": ar.option_code(a, o, request)["qr_image"],
          **({"is_correct": o.is_correct} if shown else {})} for o in q.options])

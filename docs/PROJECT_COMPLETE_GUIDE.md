@@ -8,7 +8,7 @@ assistance.
 |---|---|
 | This guide | What the system does, how it is built and how to run it |
 | [SOURCE_CODE_MAP.md](SOURCE_CODE_MAP.md) | Where each screen's code lives, down to the function and line |
-| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 317 API endpoints |
+| [DATABASE_AND_API_GUIDE.md](DATABASE_AND_API_GUIDE.md) | Tables, constraints and all 318 API endpoints |
 | [PROGRAMMING_CONCEPTS.md](PROGRAMMING_CONCEPTS.md) | The concepts used, each tied to real code |
 | [TECHNICAL_VIVA.md](TECHNICAL_VIVA.md) | Questions and answers to prepare for the viva |
 | [LIVE_DEMO_GUIDE.md](LIVE_DEMO_GUIDE.md) | Step-by-step demonstration script |
@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 581 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 592 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -246,6 +246,11 @@ statements to 5.
   never stands still when many requests arrive at once (it answers "busy" instead), and starting or revealing a question can be repeated safely.
 - **2.5.0:** a fifth kind of assessment, **Projector Assessment — No QR**: question and answers only on the projector, only the
   letters (in each person's own order) on the phones, no codes and no rear camera; timed or untimed questions; the existing kinds are unchanged.
+- **2.6.0:** two more kinds without codes: **Board Question — Mobile Shuffled Answers** (question on the board, the answer texts
+  on the phones in each person's own order, scored by the answer itself) and **Board Question and Answers — Mobile Option Letters**
+  (people wait, the trainer sees who is ready and reveals; question and answers on the board, only letters on the phones).
+  Also: the answer page no longer starts the scanner (and the rear camera) for a moment before it knows that an assessment has
+  no codes, and a heartbeat that arrives while the trainer deletes the assessment gets 404 instead of a server error.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

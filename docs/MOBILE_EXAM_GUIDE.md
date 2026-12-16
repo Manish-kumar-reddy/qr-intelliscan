@@ -20,7 +20,7 @@ adds limits for suspected overlays, joining after "Not now", Run again with othe
 
 Assessments created earlier keep their own settings. Nothing is switched on for them afterwards.
 
-### The five kinds of assessment
+### The seven kinds of assessment
 
 | Choose | Big screen | Phone | Rear camera |
 |---|---|---|---|
@@ -29,6 +29,8 @@ Assessments created earlier keep their own settings. Nothing is switched on for 
 | QR · Multiple QR per question | One code beside every answer | Scan the code of the answer | To scan |
 | Secure mobile assessment | Nothing (optional) | The whole exam | No |
 | QR · **Projector Assessment — No QR** (2.5.0) | Question, answers, number and countdown, no code | Only the letters, in the person's own order | **No** |
+| QR · **Board Question — Mobile Shuffled Answers** (2.6.0) | Number, question and countdown, no answers, no code | The answer texts in the person's own order, lettered A, B, C… | **No** |
+| QR · **Board Question and Answers — Mobile Option Letters** (2.6.0) | First only the number (people get ready), then question, answers and countdown | Waiting, then only the letters, in places of their own | **No** |
 
 ### Projector Assessment — No QR (2.5.0)
 
@@ -51,6 +53,43 @@ to the next one, exactly as with the other live assessments.
   black screen and, with "Front camera" on, the live front camera (after the person agrees) with the face check. The live
   session shows how many people are on their answer page.
 - **Run again**, editing and AI-generated questions keep this kind and its settings like any other setting.
+
+### Board Question — Mobile Shuffled Answers (2.6.0)
+
+Choose it under "QR codes on the big screen". Trainer-paced like the projector assessment: you start, close and adjust every
+question from the live session or the floating bar.
+
+- **Big screen:** question number, question and countdown, never the answers and never a code.
+- **Phones:** when you start a question, every assigned phone shows the **answer texts** (2 to 10), in an order of its own
+  for every person and question, lettered A, B, C… in that order. The correct answer therefore has a different letter on
+  different phones. The question text and which answer is correct are never sent to a phone.
+- **Scoring by the answer itself.** The phone sends the letter it showed; the server works out the same order again (from
+  a secret, the person and the question) and records the answer behind that letter. A refresh, a reconnection or a second
+  tab shows the same order. People see their own letters in their confirmation and, after release, in their results; the
+  trainer's results list the answers with their original letters.
+- **Showing the answer afterwards:** "Reveal answer" (live page) and "Show answer" on the projector show only the correct
+  answer's text, without a letter, because letters differ from phone to phone. The answer counts per letter are not shown on
+  the big screen for this kind.
+
+### Board Question and Answers — Mobile Option Letters (2.6.0)
+
+"Scan first, reveal later" without the code. People join from their dashboard (no scanner, no rear camera) and wait.
+
+1. **Start Question:** the big screen shows the question number and "Get ready on your phone"; the phones show a waiting
+   screen and report themselves as ready (with the front camera, after the camera notice). You see **N ready** on the live
+   page and the floating bar. No time runs.
+2. **Reveal Question:** the big screen shows the question and its answers, every phone shows only the letters (A–B up to
+   A–J) in places of its own, and the countdown (or, untimed, no countdown) starts now. Every letter means the answer with the
+   same letter on the projector.
+3. Choose, confirm; the first confirmed answer is final. People who were not on the waiting screen in time (a late phone) may
+   still answer while the question runs: unlike scanning, being ready only tells you who is there.
+
+Revealing twice, or again because the first answer was lost, changes nothing. "Cancel question" returns a waiting question to
+"not started".
+
+**Both kinds** support timed and untimed questions, the front camera with consent and adaptive quality, AI proctoring, full
+screen and overlay rules, the independent projector window, the floating preview, live monitoring, timer controls, results,
+editing, AI-generated questions and Run again, exactly as the other kinds.
 
 ## 2. For the trainer
 

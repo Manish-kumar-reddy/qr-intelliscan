@@ -11,12 +11,20 @@ import { newSessionPath, sessionName } from '../components/sessions'
 import { DurationButton } from '../components/timer'
 import { useConfirm } from '../components/ui/dialog'
 import { Badge, Button, Callout, Card, CardBody, CardHeader, ErrorState, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea } from '../components/ui/primitives'
+import { trainerPaced } from '../lib/singleQr'
 
 /**
  * "Customize and run again": every setting of the earlier session, filled in and free to change. The questions, options,
  * correct answers and explanations are copied by the server and cannot be changed here. Only the new session gets the
  * changes; the earlier one keeps its settings, codes, answers and results.
  */
+const PACED_HINT = {
+  scan_first: 'Scan first, reveal later: you open the scanning of each question and reveal it from the live session.',
+  projector: 'Projector assessment: you start each question from the live session; the phones show the letters at once.',
+  board_question: 'Board Question: you start each question from the live session; the phones show the answers at once, in their own order.',
+  board_letters: 'Board Question and Answers: you open each question, see who is ready and reveal it from the live session.',
+}
+
 export default function RunAgain() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -43,7 +51,7 @@ export default function RunAgain() {
   if (!f) return <Skeleton className="h-96" />
   const set = (patch) => setF((x) => ({ ...x, ...patch }))
   const mobile = f.mode === 'mobile'
-  const scanFirst = !mobile && f.settings.qr_format === 'single' && ['scan_first', 'projector'].includes(f.settings.presentation)
+  const scanFirst = !mobile && f.settings.qr_format === 'single' && trainerPaced(f.settings.presentation)
   const delivery = mobile ? 'self_paced' : scanFirst ? 'live' : f.delivery
   const timed = !mobile && delivery !== 'self_paced'
   const problem = () => {
@@ -87,7 +95,7 @@ export default function RunAgain() {
                 {f.when === 'later' && <Input type="datetime-local" aria-label="Start time (IST)" className="w-auto" value={f.starts_at} onChange={(e) => set({ starts_at: e.target.value })} />}
               </div>)}</Field>
             <Field label="Ends (IST)" hint="Leave blank to close manually">{(i) => <Input id={i} type="datetime-local" value={f.ends_at} onChange={(e) => set({ ends_at: e.target.value })} />}</Field>
-            {!mobile && <Field label="Delivery" hint={scanFirst ? (f.settings.presentation === 'projector' ? 'Projector assessment: you start each question from the live session; the phones show the letters at once.' : 'Scan first, reveal later: you open the scanning of each question and reveal it from the live session.') : { timed: 'Questions follow each other automatically.', live: 'You start each question from the live session.', self_paced: 'No timers: people answer any question at their own pace.' }[delivery]}>{(i) => (
+            {!mobile && <Field label="Delivery" hint={scanFirst ? PACED_HINT[f.settings.presentation] : { timed: 'Questions follow each other automatically.', live: 'You start each question from the live session.', self_paced: 'No timers: people answer any question at their own pace.' }[delivery]}>{(i) => (
               <Select id={i} value={delivery} disabled={scanFirst} onChange={(e) => set({ delivery: e.target.value })}><option value="timed">Timed · automatic</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>)}</Field>}
             <Field label="Description" className="sm:col-span-2">{(i) => <Textarea id={i} rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}</Field>
           </CardBody>

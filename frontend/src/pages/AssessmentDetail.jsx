@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { api, download } from '../lib/api'
 import { useApi } from '../lib/hooks'
 import { cn, fmtDateTime, pct, relativeTime, toLocalInput } from '../lib/utils'
+import { noCode, trainerPaced } from '../lib/singleQr'
 import { Avatar, Badge, Button, Callout, Card, CardBody, CardHeader, EmptyState, ErrorState, Field, Input, PageHeader, Progress, Skeleton, StatCard, Tabs } from '../components/ui/primitives'
 import { releaseQuestion } from '../components/ResultsAction'
 import { DataTable } from '../components/ui/table'
@@ -61,7 +62,7 @@ export default function AssessmentDetail() {
           {can('open_live') && <Button icon={Radio} onClick={() => navigate(`/assessments/${id}/live`)}>Open live view</Button>}
           {can('run_again') && <Button icon={RefreshCw} onClick={() => setDialog('runAgain')} title="Same questions, new QR codes, new results">Run again</Button>}
           {can('monitor') && <Button variant={d.mode === 'mobile' && d.state !== 'ended' ? 'primary' : 'secondary'} icon={MonitorCheck} onClick={() => navigate(`/assessments/${id}/monitor`)}>{d.state === 'ended' ? 'Review' : 'Monitor live'}</Button>}
-          {d.mode !== 'mobile' && <Button variant="secondary" icon={Maximize2} onClick={() => (d.exam_settings?.qr_format === 'single' && ['scan_first', 'projector'].includes(d.exam_settings.presentation) ? navigate(`/assessments/${id}/live`) : setPresent(0))}>{d.exam_settings?.presentation === 'projector' && d.exam_settings?.qr_format === 'single' ? 'Present' : 'Present QR'}</Button>}
+          {d.mode !== 'mobile' && <Button variant="secondary" icon={Maximize2} onClick={() => (d.exam_settings?.qr_format === 'single' && trainerPaced(d.exam_settings.presentation) ? navigate(`/assessments/${id}/live`) : setPresent(0))}>{noCode(d.exam_settings?.presentation) && d.exam_settings?.qr_format === 'single' ? 'Present' : 'Present QR'}</Button>}
           <Button variant="secondary" icon={d.results_released ? EyeOff : Eye} onClick={() => confirm({
             ...releaseQuestion(d), action: () => act('release', d.results_released ? 'Results hidden' : 'Results released', { released: !d.results_released }),
           })}>{d.results_released ? 'Hide results' : 'Release results'}</Button>

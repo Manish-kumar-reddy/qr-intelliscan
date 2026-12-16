@@ -48,3 +48,7 @@ backend/monitor/*.log
 # Local e-mail outbox (MAIL_PROVIDER=outbox): may contain activation links
 backend/outbox/
 client_secret*.json
+
+# dependency folders, also when they are symbolic links
+node_modules
+.venv

@@ -13,6 +13,7 @@ import { defaultSettings, ExamSettings, ModePicker, settingsProblem } from '../c
 import { PdfPanel } from '../components/PdfPanel'
 import { AudiencePicker, isEmptyAudience, toCustom } from '../components/Audience'
 import { useConfirm } from '../components/ui/dialog'
+import { trainerPaced } from '../lib/singleQr'
 
 const L = (i) => String.fromCharCode(65 + i)
 const DEFAULT_SECONDS = 30
@@ -22,6 +23,13 @@ const withTimer = (q, seconds = DEFAULT_SECONDS) => ({ ...q, time_limit_s: q.tim
 const duplicateIndexes = (opts) => { const seen = new Map(); const d = new Set(); opts.forEach((o, i) => { const k = answerKey(o.text); if (!k) return; if (seen.has(k)) { d.add(i); d.add(seen.get(k)) } else seen.set(k, i) }); return d }
 const SRC = { manual: { label: 'Manual', tone: 'gray' }, ai_assisted: { label: 'AI distractors', tone: 'violet' }, ai_generated: { label: 'AI generated', tone: 'brand' }, pdf_generated: { label: 'From PDF (AI)', tone: 'brand' }, pdf_import: { label: 'Imported', tone: 'sky' } }
 const unverified = (q) => ['ai_unverified', 'missing'].includes(q.answer_check)
+
+const PACED_HINT = {
+  scan_first: 'Scan first, reveal later: you open the scanning of each question and reveal it from the live session.',
+  projector: 'Projector assessment: you start each question from the live session; the phones show the letters at once.',
+  board_question: 'Board Question: you start each question from the live session; the phones show the answers at once, in their own order.',
+  board_letters: 'Board Question and Answers: you open each question, see who is ready and reveal it from the live session.',
+}
 
 export default function AssessmentEditor() {
   const { id } = useParams()
@@ -34,7 +42,7 @@ export default function AssessmentEditor() {
   const [kind, setKind] = useState(params.get('type') === 'mobile' ? 'mobile' : 'qr')       // qr | mobile
   const [settings, setSettings] = useState(() => defaultSettings(params.get('type') === 'mobile' ? 'mobile' : 'qr'))
   const [audience, setAudience] = useState(() => toCustom({ mode: params.get('type') === 'mobile' ? 'everyone' : 'all' }))
-  const scanFirst = kind === 'qr' && settings.qr_format === 'single' && ['scan_first', 'projector'].includes(settings.presentation)     // the trainer starts (and reveals) each question
+  const scanFirst = kind === 'qr' && settings.qr_format === 'single' && trainerPaced(settings.presentation)     // the trainer starts (and reveals) each question
   const delivery = kind === 'mobile' ? 'self_paced' : scanFirst ? 'live' : meta.delivery
   const [chosen, setChosen] = useState(!!id)               // false while the suggested participants are untouched
   const [onlyOpen, setOnlyOpen] = useState(false)
@@ -117,7 +125,7 @@ export default function AssessmentEditor() {
               <Field label="Difficulty">{(i) => <Select id={i} value={meta.difficulty} onChange={(e) => setMeta({ ...meta, difficulty: e.target.value })}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed</option></Select>}</Field>
               <Field label="Starts (IST)" hint="Leave blank to start on publish">{(i) => <Input id={i} type="datetime-local" value={meta.starts_at} onChange={(e) => setMeta({ ...meta, starts_at: e.target.value })} />}</Field>
               <Field label="Ends (IST)" hint="Leave blank to close manually">{(i) => <Input id={i} type="datetime-local" value={meta.ends_at} onChange={(e) => setMeta({ ...meta, ends_at: e.target.value })} />}</Field>
-              {kind === 'qr' && <Field label="Delivery" hint={scanFirst ? (settings.presentation === 'projector' ? 'Projector assessment: you start each question from the live session; the phones show the letters at once.' : 'Scan first, reveal later: you open the scanning of each question and reveal it from the live session.') : { timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[delivery]}>{(i) => <Select id={i} value={delivery} disabled={scanFirst} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>}
+              {kind === 'qr' && <Field label="Delivery" hint={scanFirst ? PACED_HINT[settings.presentation] : { timed: 'Question 1 opens when the assessment starts; each question closes at 00:00 and the next opens automatically.', live: 'You start each question from the live session; its countdown runs on every screen.', self_paced: 'No timers: interns answer any question at their own pace.' }[delivery]}>{(i) => <Select id={i} value={delivery} disabled={scanFirst} onChange={(e) => setMeta({ ...meta, delivery: e.target.value })}><option value="timed">Timed · automatic (recommended)</option><option value="live">Timed · trainer starts each question</option><option value="self_paced">Self-paced · no timer</option></Select>}</Field>}
               {kind === 'qr' && <Field label="Timer for every question" hint="Each question can still have its own duration below.">{() => (
                 <div className="flex items-center gap-2">
                   <DurationButton size="md" value={lastSeconds} title="Timer for every question" tooltip="Set the same countdown for every question" onChange={applyAll} disabled={!questions.length} />
