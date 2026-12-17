@@ -1049,7 +1049,7 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 
 ```sh
 cd backend && source .venv/bin/activate && pytest -q      # 592 tests
-cd frontend && node --test tests/*.test.mjs                  # rules of the face check (14 tests)
+cd frontend && node --test tests/*.test.mjs                  # frontend rules: face check, camera quality, QR modes, camera permission (54 tests)
 cd frontend && npm run build                              # production build / compile check
 ```
 

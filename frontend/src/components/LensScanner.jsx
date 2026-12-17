@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, Ban, CheckCircle2, CheckSquare, DoorOpen, FileQuestion, Ticket, Flashlight, FlashlightOff, GraduationCap, ImageUp, Link2, Loader2, Maximize2, Minimize2, Pause, Play, ScanLine, SwitchCamera, Type, UserRound, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import { classify, refine } from '../lib/qrLabel'
-import { enterFullscreen, fullscreenRequired, leaveFullscreen, quiet } from '../lib/proctor'
+import { askCamera, enterFullscreen, fullscreenRequired, leaveFullscreen } from '../lib/proctor'
 import { choices, guidance, placeLetters } from '../lib/scanGuide'
 import { onCorners, qrPath } from '../lib/qrPath'
 import { capabilities, tuneCamera } from '../lib/cameraTune'
@@ -356,7 +356,7 @@ export function LensScanner({ open, onClose, onSelect, title = 'Scan QR codes', 
     setTorch(null)
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setStatus('error'); startingRef.current = false; setError(`Camera needs HTTPS (or localhost) and a supported browser.${lockedRef.current ? ' Tell your trainer.' : ' You can still upload a photo.'}`); return }
     try {
-      const stream = await quiet(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, ...rear(false) } }))
+      const stream = await askCamera(() => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: face }, ...rear(false) } }))
       if (stopRef.current) { stream.getTracks().forEach((t) => t.stop()); return }
       streamRef.current = stream
       const track = stream.getVideoTracks()[0]

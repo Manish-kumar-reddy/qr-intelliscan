@@ -404,6 +404,12 @@ Sources: [W3C Page Visibility](https://www.w3.org/TR/page-visibility-2/),
 The on-screen keyboard, zooming, turning the phone, the browser's own permission question, a lost focus shorter than
 0.7 s, and a reload of up to 5 s. Two absences less than 1.5 s apart are one incident.
 
+Only a camera request that can really show the permission question is excused (since 2.6.1). Once the camera is allowed,
+the scanner's and the front camera's own tries again (for example every 2 s while another app holds the camera) no
+longer pause the focus check, so a floating window or a pulled-down panel during such a try is still counted.
+The camera's grace period also runs on through these tries: a camera that stays busy is recorded once it has been off
+for longer than the grace period.
+
 ### Other limits
 
 - **A page switch means only that the exam page was hidden or left.** A browser cannot tell another tab from another

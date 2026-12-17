@@ -910,10 +910,10 @@ Each row: the line in the frontend file, the request it sends, and the backend f
 
 | Line | Request | Backend function |
 |---:|---|---|
-| [341](../frontend/src/lib/proctor.js#L341) | `POST /api/exam/${aid}/heartbeat` | `heartbeat()` — [exam.py:326](../backend/app/routers/exam.py#L326) |
-| [360](../frontend/src/lib/proctor.js#L360) | `POST /api/exam/${aid}/join` | `join()` — [exam.py:262](../backend/app/routers/exam.py#L262) |
-| [371](../frontend/src/lib/proctor.js#L371) | `POST /api/exam/${aid}/leave` | `leave()` — [exam.py:386](../backend/app/routers/exam.py#L386) |
-| [395](../frontend/src/lib/proctor.js#L395) | `POST /api/exam/${aid}/warnings/${id}/seen` | `warning_seen()` — [exam.py:396](../backend/app/routers/exam.py#L396) |
+| [349](../frontend/src/lib/proctor.js#L349) | `POST /api/exam/${aid}/heartbeat` | `heartbeat()` — [exam.py:326](../backend/app/routers/exam.py#L326) |
+| [368](../frontend/src/lib/proctor.js#L368) | `POST /api/exam/${aid}/join` | `join()` — [exam.py:262](../backend/app/routers/exam.py#L262) |
+| [379](../frontend/src/lib/proctor.js#L379) | `POST /api/exam/${aid}/leave` | `leave()` — [exam.py:386](../backend/app/routers/exam.py#L386) |
+| [404](../frontend/src/lib/proctor.js#L404) | `POST /api/exam/${aid}/warnings/${id}/seen` | `warning_seen()` — [exam.py:396](../backend/app/routers/exam.py#L396) |
 
 #### [projector.js](../frontend/src/lib/projector.js)
 

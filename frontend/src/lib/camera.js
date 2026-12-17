@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FaceRules } from './faceRules'
 import { useLive } from './live'
-import { quiet } from './proctor'
+import { askCamera } from './proctor'
 import { CameraSender } from './rtc'
 import { tuneCamera } from './cameraTune'
 import { capture, captureSide } from './videoQuality'
@@ -65,7 +65,7 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
     busy.current = true
     setState((s) => (s === 'live' ? s : 'starting'))
     try {
-      const s = await quiet(() => navigator.mediaDevices.getUserMedia(WANTED))
+      const s = await askCamera(() => navigator.mediaDevices.getUserMedia(WANTED))
       if (!onRef.current) { s.getTracks().forEach((t) => t.stop()); return }
       stop()
       stream.current = s
@@ -104,10 +104,12 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', again) }
   }, [on, state, start])
 
-  // Longer than the grace period without a picture, while the page is open, is one camera interruption.
+  // Longer than the grace period without a picture, while the page is open, is one camera interruption. The time runs
+  // on while the camera is tried again (every 3 s), so a camera that another app keeps is recorded after the grace period.
+  const live = state === 'live'
   useEffect(() => {
     if (!on || !report) return undefined
-    if (state === 'live') { reportRef.current.close('camera_interrupted'); return undefined }
+    if (live) { reportRef.current.close('camera_interrupted'); return undefined }
     let since = null
     const t = setInterval(() => {
       if (document.visibilityState !== 'visible') { since = null; return }          // already recorded as "page hidden"
@@ -115,7 +117,7 @@ export function useExamCamera({ aid, on, cfg, report, onStatus }) {
       if (Date.now() - since >= (cfg?.grace_s || 10) * 1000) { reportRef.current.open('camera_interrupted', { reason: why.current === 'page_hidden' ? 'muted' : why.current || 'ended' }, since); clearInterval(t) }
     }, 500)
     return () => clearInterval(t)
-  }, [on, state, !report, cfg?.grace_s]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on, live, !report, cfg?.grace_s]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Count faces about once a second. One picture at a time, nothing while the page is hidden.
   const counter = useRef(null)

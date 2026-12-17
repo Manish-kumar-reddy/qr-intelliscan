@@ -107,6 +107,12 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back from 2.6.1 to 2.6.0
+
+Deploy the tag `production-2.6.0-20261217` (or **Rollback** in Render, frontend and backend). Only the frontend's camera
+code (`lib/cameraAsk.js`, `lib/proctor.js`, `lib/camera.js`, `components/LensScanner.jsx`) and the version number changed;
+the database and the settings did not.
+
 ## Going back from 2.6.0 to 2.4.4
 
 2.5.0 was never deployed on its own: 2.6.0 contains it. Deploy the tag `production-2.4.4-20261215` (or **Rollback** in

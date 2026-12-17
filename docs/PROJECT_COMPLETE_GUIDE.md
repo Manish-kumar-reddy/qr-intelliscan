@@ -251,6 +251,11 @@ statements to 5.
   (people wait, the trainer sees who is ready and reveals; question and answers on the board, only letters on the phones).
   Also: the answer page no longer starts the scanner (and the rear camera) for a moment before it knows that an assessment has
   no codes, and a heartbeat that arrives while the trainer deletes the assessment gets 404 instead of a server error.
+- **2.6.1:** black-screen protection fix: a camera that keeps failing (busy, missing) and is tried again every few seconds no
+  longer pauses the lost-focus check during each try; only a request that can show the browser's permission question does.
+  And a front camera that another app keeps busy is now recorded as a camera interruption after the grace period: before,
+  each try again (every 3 s) started the grace period over, so such an interruption was never recorded. A warning that the
+  person has closed no longer comes back for a moment when a heartbeat was already on its way (it covered the exit dialog).
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

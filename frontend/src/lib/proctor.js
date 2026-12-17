@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiOrigin, newRequestId } from './api'
 import { cover, covered, setTapHandler, uncover, uncoverAll } from './blackout'
 import { serverNow, timedApi } from './serverClock'
+import { cameraAsker } from './cameraAsk'
 
 const RANK = { focus_lost: 1, fullscreen_exit: 2, page_left: 3, page_hidden: 4 }
 const read = (store, key, fallback) => { try { return JSON.parse(store.getItem(key)) ?? fallback } catch { return fallback } }
@@ -46,6 +47,9 @@ export async function quiet(fn) {
   try { return await fn() } finally { quietNow -= 1; if (Date.now() - since < 120000) quietUntil = Date.now() + 1200 }
 }
 const isQuiet = () => quietNow > 0 || Date.now() < quietUntil
+
+/** Camera requests: quiet() only while the browser may ask for permission (cameraAsk.js). */
+export const { ask: askCamera } = cameraAsker(quiet)
 
 const VIEW_PART = 0.7                                // less than this part of the page left = possibly split screen
 const VIEW_MS = 1200
@@ -311,8 +315,12 @@ export function useProctor(aid, { strict = false } = {}) {
   const flush = useRef(null)                           // sends unsaved answers before an emergency exit
   if (!tab.current) tab.current = uid()
 
+  // Warnings this person has closed. A heartbeat that was already on its way still lists them as unread, so they are
+  // left out until the server stops sending them; if "read" could not be saved, the warning comes back (seen() below).
+  const closed = useRef(new Set())
   const apply = useCallback((state) => {
-    setExam((x) => ({ ...(x || {}), ...state }))
+    const next = Array.isArray(state.warnings) ? { ...state, warnings: state.warnings.filter((w) => !closed.current.has(w.id)) } : state
+    setExam((x) => ({ ...(x || {}), ...next }))
     const done = state.attempt && state.attempt.status !== 'in_progress'
     if (done || state.complete) {                      // finished: nothing is hidden, watched or kept in full screen any more
       if (mon.current?.fullscreen) leaveFullscreen()
@@ -391,8 +399,9 @@ export function useProctor(aid, { strict = false } = {}) {
   useEffect(() => () => { if (mon.current?.fullscreen) leaveFullscreen(); mon.current?.stop({ left: strict }); mon.current = null }, [strict])
 
   const seen = useCallback(async (id) => {
+    closed.current.add(id)
     setExam((x) => ({ ...x, warnings: x.warnings.filter((w) => w.id !== id) }))
-    try { await timedApi(`/api/exam/${aid}/warnings/${id}/seen`, { method: 'POST' }) } catch { /* shown again by the next heartbeat */ }
+    try { await timedApi(`/api/exam/${aid}/warnings/${id}/seen`, { method: 'POST' }) } catch { closed.current.delete(id) /* shown again by the next heartbeat */ }
   }, [aid])
 
   /** Camera status for the trainer; camera and face incidents go through report (open / close). */
