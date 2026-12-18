@@ -340,7 +340,7 @@ The exact number of questions requested is the target, and a shortfall is report
 ## H. Testing and delivery
 
 ### 43. Automated tests with pytest
-592 tests cover every area. The suite runs on a temporary database created for the test run, never on real data. `freeze` sets a fake clock so time-based
+593 tests cover every area. The suite runs on a temporary database created for the test run, never on real data. `freeze` sets a fake clock so time-based
 rules (countdowns, windows) are tested exactly. The AI is replaced by a scripted fake, so tests never call Google.
 The same suite runs on SQLite and PostgreSQL.
 

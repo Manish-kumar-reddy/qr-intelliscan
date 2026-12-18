@@ -107,6 +107,13 @@ them from the app. New QRs use `https://qr-intelliscan-frontend.onrender.com`.
 - Free-tier limits to watch: the Supabase database (500 MB) and storage (1 GB); a free project is paused after
   7 days without any activity (resume it from the dashboard, no charge); Render has 750 instance hours per month.
 
+## Going back from 2.6.2 to 2.6.1
+
+Deploy the tag `production-2.6.1-20261218` (or **Rollback** in Render, frontend and backend). Only the letters shown in
+**Board Question — Mobile Shuffled Answers** changed (`label_order` in `routers/assessments.py`), plus one description text
+and the version number; the database and the settings did not. Answers already given stay correct after going back, because
+each answer is stored as the chosen option itself; a question still open on the phones should be finished before going back.
+
 ## Going back from 2.6.1 to 2.6.0
 
 Deploy the tag `production-2.6.0-20261217` (or **Rollback** in Render, frontend and backend). Only the frontend's camera

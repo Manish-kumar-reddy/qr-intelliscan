@@ -29,7 +29,7 @@ Assessments created earlier keep their own settings. Nothing is switched on for 
 | QR · Multiple QR per question | One code beside every answer | Scan the code of the answer | To scan |
 | Secure mobile assessment | Nothing (optional) | The whole exam | No |
 | QR · **Projector Assessment — No QR** (2.5.0) | Question, answers, number and countdown, no code | Only the letters, in the person's own order | **No** |
-| QR · **Board Question — Mobile Shuffled Answers** (2.6.0) | Number, question and countdown, no answers, no code | The answer texts in the person's own order, lettered A, B, C… | **No** |
+| QR · **Board Question — Mobile Shuffled Answers** (2.6.0) | Number, question and countdown, no answers, no code | The answer texts in the person's own order, with the person's own shuffled letters (2.6.2) | **No** |
 | QR · **Board Question and Answers — Mobile Option Letters** (2.6.0) | First only the number (people get ready), then question, answers and countdown | Waiting, then only the letters, in places of their own | **No** |
 
 ### Projector Assessment — No QR (2.5.0)
@@ -61,7 +61,8 @@ question from the live session or the floating bar.
 
 - **Big screen:** question number, question and countdown, never the answers and never a code.
 - **Phones:** when you start a question, every assigned phone shows the **answer texts** (2 to 10), in an order of its own
-  for every person and question, lettered A, B, C… in that order. The correct answer therefore has a different letter on
+  for every person and question. Since 2.6.2 the letters are shuffled too (for example C, A, D, B from top to bottom),
+  with a second order of their own, so a phone never simply reads A, B, C, D. The correct answer therefore has a different letter on
   different phones. The question text and which answer is correct are never sent to a phone.
 - **Scoring by the answer itself.** The phone sends the letter it showed; the server works out the same order again (from
   a secret, the person and the question) and records the answer behind that letter. A refresh, a reconnection or a second

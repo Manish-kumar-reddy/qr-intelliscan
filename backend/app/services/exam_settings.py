@@ -76,7 +76,7 @@ class ExamSettingsIn(BaseModel):
     # projector (2.5.0, "Projector Assessment - No QR"): no code at all. The big screen shows the question and its answers,
     # every assigned phone gets only the letters (in its own order) while the trainer runs the question.
     # board_question (2.6.0, "Board Question - Mobile Shuffled Answers"): no code. The big screen shows only the number,
-    # the question and the time; every phone gets the answer texts in its own order, lettered A, B, C... in that order.
+    # the question and the time; every phone gets the answer texts in its own order, with its own shuffled letters (2.6.2).
     # board_letters (2.6.0, "Board Question and Answers - Mobile Option Letters"): "scan first, reveal later" without a
     # code. People join and wait, the trainer reveals; the big screen shows question and answers, phones only letters.
     presentation: Literal["standard", "scan_first", "projector", "board_question", "board_letters"] | None = None

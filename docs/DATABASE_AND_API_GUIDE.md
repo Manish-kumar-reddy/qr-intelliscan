@@ -214,26 +214,26 @@ The role requirement of each endpoint is set by its `Depends(...)` guard in the 
 | POST | `/api/assessments/scan/identify` | [`identify`](../backend/app/routers/assessments.py#L966) | Letter of an answer QR seen by the scanner (never its text) |
 | GET | `/api/assessments/scan/preview` | [`scan_preview`](../backend/app/routers/assessments.py#L987) | Describe a scanned answer QR before submitting (intern) |
 | POST | `/api/assessments/scan` | [`submit`](../backend/app/routers/assessments.py#L1007) | Submit a confirmed answer (intern) |
-| POST | `/api/assessments/scan/question` | [`open_question`](../backend/app/routers/assessments.py#L1173) | Open a scanned question: the letters to choose from, never any text |
-| POST | `/api/assessments/scan/answer` | [`answer_question`](../backend/app/routers/assessments.py#L1191) | Confirm a letter for the scanned question |
-| POST | `/api/assessments/scan/ready` | [`ready`](../backend/app/routers/assessments.py#L1219) | Board Question and Answers: I am waiting for this question (no code to scan) |
-| GET | `/api/assessments/scan/status` | [`scan_status`](../backend/app/routers/assessments.py#L1236) | Which question is open for me now (numbers and letters only) |
-| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L1294) | Intern progress and (if released) results |
-| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1478) | Live session state with server time (trainer) |
-| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1483) | Set one question's countdown (any 1-5999 s) |
-| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1498) | Apply one countdown to every question that has not started yet |
-| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1517) | Switch between self-paced and live timed delivery |
-| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1543) | Start a question's countdown (server timestamps) |
-| POST | `/api/assessments/{aid}/live/reveal` | [`live_reveal`](../backend/app/routers/assessments.py#L1590) | “Scan first”: end scanning, show the question and start its countdown |
-| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1625) | End the running question now |
-| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1641) | Add/remove time on the running question, or set its remaining time |
-| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1668) | Return a started question to 'not started' (only if it has no answers) |
-| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1692) | Mode A: AI generates incorrect options for a trainer's question |
-| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1754) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
-| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1777) | Mode B with live progress: start a generation job |
-| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1796) | Questions from a PDF: generate from study material, or import a paper |
-| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1829) | Progress of a generation job (accepted questions so far) |
-| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1837) | Stop a generation job; accepted questions are kept |
+| POST | `/api/assessments/scan/question` | [`open_question`](../backend/app/routers/assessments.py#L1188) | Open a scanned question: the letters to choose from, never any text |
+| POST | `/api/assessments/scan/answer` | [`answer_question`](../backend/app/routers/assessments.py#L1206) | Confirm a letter for the scanned question |
+| POST | `/api/assessments/scan/ready` | [`ready`](../backend/app/routers/assessments.py#L1234) | Board Question and Answers: I am waiting for this question (no code to scan) |
+| GET | `/api/assessments/scan/status` | [`scan_status`](../backend/app/routers/assessments.py#L1251) | Which question is open for me now (numbers and letters only) |
+| GET | `/api/assessments/{aid}/me` | [`my_assessment`](../backend/app/routers/assessments.py#L1309) | Intern progress and (if released) results |
+| GET | `/api/assessments/{aid}/live` | [`live_state`](../backend/app/routers/assessments.py#L1493) | Live session state with server time (trainer) |
+| PATCH | `/api/assessments/{aid}/questions/{qid}/duration` | [`set_duration`](../backend/app/routers/assessments.py#L1498) | Set one question's countdown (any 1-5999 s) |
+| POST | `/api/assessments/{aid}/durations` | [`apply_duration_to_all`](../backend/app/routers/assessments.py#L1513) | Apply one countdown to every question that has not started yet |
+| PATCH | `/api/assessments/{aid}/delivery` | [`set_delivery`](../backend/app/routers/assessments.py#L1532) | Switch between self-paced and live timed delivery |
+| POST | `/api/assessments/{aid}/live/start` | [`live_start`](../backend/app/routers/assessments.py#L1558) | Start a question's countdown (server timestamps) |
+| POST | `/api/assessments/{aid}/live/reveal` | [`live_reveal`](../backend/app/routers/assessments.py#L1605) | “Scan first”: end scanning, show the question and start its countdown |
+| POST | `/api/assessments/{aid}/live/stop` | [`live_stop`](../backend/app/routers/assessments.py#L1640) | End the running question now |
+| POST | `/api/assessments/{aid}/live/adjust` | [`live_adjust`](../backend/app/routers/assessments.py#L1656) | Add/remove time on the running question, or set its remaining time |
+| POST | `/api/assessments/{aid}/live/reset` | [`live_reset`](../backend/app/routers/assessments.py#L1683) | Return a started question to 'not started' (only if it has no answers) |
+| POST | `/api/assessments/ai/distractors` | [`ai_distractors`](../backend/app/routers/assessments.py#L1707) | Mode A: AI generates incorrect options for a trainer's question |
+| POST | `/api/assessments/ai/generate` | [`ai_generate`](../backend/app/routers/assessments.py#L1769) | Mode B: AI generates a complete, verified assessment draft (waits for it) |
+| POST | `/api/assessments/ai/generate/jobs` | [`ai_generate_job`](../backend/app/routers/assessments.py#L1792) | Mode B with live progress: start a generation job |
+| POST | `/api/assessments/ai/pdf/jobs` | [`ai_pdf_job`](../backend/app/routers/assessments.py#L1811) | Questions from a PDF: generate from study material, or import a paper |
+| GET | `/api/assessments/ai/generate/jobs/{job_id}` | [`ai_generate_job_status`](../backend/app/routers/assessments.py#L1844) | Progress of a generation job (accepted questions so far) |
+| POST | `/api/assessments/ai/generate/jobs/{job_id}/cancel` | [`ai_generate_job_cancel`](../backend/app/routers/assessments.py#L1852) | Stop a generation job; accepted questions are kept |
 | POST | `/api/attendance/scan` | [`scan`](../backend/app/routers/attendance.py#L89) | Record attendance by scanning your own employee ID QR |
 | GET | `/api/attendance/me/today` | [`my_today`](../backend/app/routers/attendance.py#L166) | Today's checkpoints for the signed-in employee |
 | GET | `/api/attendance/me/month` | [`my_month`](../backend/app/routers/attendance.py#L196) | Monthly attendance calendar for the signed-in employee |

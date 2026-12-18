@@ -57,7 +57,7 @@ const FORMATS = [
   { value: 'single', icon: QrCode, title: 'Single QR per question (recommended)', text: 'One large code for each question. After scanning it, people choose A, B, C… on their phone. The code stays the same until the question ends.' },
   { value: 'multiple', icon: Grid2x2, title: 'Multiple QR per question', text: 'One code beside every answer. People scan the code of their answer. These codes can be printed.' },
   { value: 'projector', icon: MonitorPlay, title: 'Projector Assessment — No QR', text: 'No codes. The big screen shows the question and its answers. Every phone shows only the letters, in its own order, when you start the question.' },
-  { value: 'board_question', icon: Shuffle, title: 'Board Question — Mobile Shuffled Answers', text: 'No codes. The big screen shows only the question and the time. Every phone shows the answers in its own order, lettered A, B, C… The correct letter differs from phone to phone.' },
+  { value: 'board_question', icon: Shuffle, title: 'Board Question — Mobile Shuffled Answers', text: 'No codes. The big screen shows only the question and the time. Every phone shows the answers in its own order, with its own shuffled letters. The correct letter differs from phone to phone.' },
   { value: 'board_letters', icon: MonitorCheck, title: 'Board Question and Answers — Mobile Option Letters', text: 'No codes. People join and wait; you see who is ready and press Reveal Question. The big screen shows question and answers, the phones only the letters, and the time starts.' },
 ]
 const NO_QR = ['projector', 'board_question', 'board_letters']

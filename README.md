@@ -98,7 +98,7 @@ qr-intelliscan/
 │   │   ├── migrate_legacy.py   # one-time import from the original prototype DB
 │   │   ├── seed.py             # development demo data
 │   │   └── manage.py           # CLI: create-admin, reset-password, list-users
-│   └── tests/                  # pytest suite (592 tests, SQLite and PostgreSQL)
+│   └── tests/                  # pytest suite (593 tests, SQLite and PostgreSQL)
 └── frontend/
     ├── vite.config.js          # /api and /uploads proxy, optional HTTPS
     └── src/
@@ -1048,7 +1048,7 @@ Attendance scan rejections return a machine-readable `reason`. Possible values a
 ## 10. Tests
 
 ```sh
-cd backend && source .venv/bin/activate && pytest -q      # 592 tests
+cd backend && source .venv/bin/activate && pytest -q      # 593 tests
 cd frontend && node --test tests/*.test.mjs                  # frontend rules: face check, camera quality, QR modes, camera permission (54 tests)
 cd frontend && npm run build                              # production build / compile check
 ```

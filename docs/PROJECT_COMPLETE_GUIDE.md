@@ -34,7 +34,7 @@ assistance.
 | Hosting | Render (backend web service and frontend static site, free tier, Singapore) |
 | Database and file storage hosting | Supabase (PostgreSQL and private Storage buckets, free plan) |
 | Source control | Private GitHub repository; every push to `main` deploys automatically |
-| Tests | pytest (backend, 592 tests on SQLite and PostgreSQL) |
+| Tests | pytest (backend, 593 tests on SQLite and PostgreSQL) |
 
 ## 2. Users and roles
 
@@ -256,6 +256,10 @@ statements to 5.
   And a front camera that another app keeps busy is now recorded as a camera interruption after the grace period: before,
   each try again (every 3 s) started the grace period over, so such an interruption was never recorded. A warning that the
   person has closed no longer comes back for a moment when a heartbeat was already on its way (it covered the exit dialog).
+- **2.6.2:** Board Question — Mobile Shuffled Answers also shuffles the letters: every phone shows its own letters in its own
+  order (for example C, A, D, B from top to bottom) instead of always A, B, C, D, so the letter of the correct answer differs
+  from phone to phone. The order of the letters and of the answers stays the same after a refresh, and scoring still uses the
+  answer itself. Other kinds are unchanged.
 
 Details, limits and the device test list: [MOBILE_EXAM_GUIDE.md](MOBILE_EXAM_GUIDE.md).
 

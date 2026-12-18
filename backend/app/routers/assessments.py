@@ -1083,29 +1083,44 @@ def letter_order(user_id: int, q: Question) -> list[str]:
     return letters
 
 
+def label_order(user_id: int, q: Question) -> list[str]:
+    """Board Question: the letter printed at each place on one person's phone. The answers are already in the person's
+    own order (letter_order); the labels are shuffled too, with their own seed, so a phone never simply reads A, B, C...
+    from top to bottom. Stable after every refresh."""
+    labels = [chr(65 + i) for i in range(len(q.options))]
+    seed = hashlib.sha256(f"{get_settings().jwt_secret}|labels|{user_id}|{q.id}".encode()).digest()
+    shuffled = labels[:]
+    random.Random(seed).shuffle(shuffled)
+    if shuffled == labels and len(labels) > 1:       # never the plain sequence: move every label one place on
+        shuffled = labels[1:] + labels[:1]
+    return shuffled
+
+
 def shown_letter(a: Assessment, user_id: int, o: AnswerOption) -> str:
-    """The letter this person saw beside an answer. Board Question: the answers are lettered A, B, C... in the person's
-    own order, so the same answer has another letter on every phone. Everywhere else it is the answer's own letter."""
+    """The letter this person saw beside an answer. Board Question: the answers are in the person's own order and carry
+    that person's own shuffled labels, so the same answer has another letter on every phone. Everywhere else it is the
+    answer's own letter."""
     if not xs.board_question(a):
         return o.letter
-    return chr(65 + letter_order(user_id, o.question).index(o.letter))
+    return label_order(user_id, o.question)[letter_order(user_id, o.question).index(o.letter)]
 
 
 def option_shown_as(a: Assessment, user_id: int, q: Question, letter: str) -> AnswerOption | None:
-    """The answer behind the letter a person pressed (Board Question: in that person's own order)."""
+    """The answer behind the letter a person pressed (Board Question: that person's own labels and order)."""
     letter = letter.upper()
     if xs.board_question(a):
-        order, i = letter_order(user_id, q), ord(letter) - 65
-        if not 0 <= i < len(order):
+        labels = label_order(user_id, q)
+        if letter not in labels:
             return None
-        letter = order[i]
+        letter = letter_order(user_id, q)[labels.index(letter)]
     return next((o for o in q.options if o.letter == letter), None)
 
 
 def choices_for(user_id: int, q: Question) -> list[dict]:
-    """Board Question: the answer texts for one phone, in that person's own order. Never whether one is correct."""
+    """Board Question: the answer texts for one phone, in that person's own order and with that person's own labels.
+    Never whether one is correct."""
     by_letter = {o.letter: o for o in q.options}
-    return [{"letter": chr(65 + i), "text": by_letter[x].text} for i, x in enumerate(letter_order(user_id, q))]
+    return [{"letter": lab, "text": by_letter[x].text} for lab, x in zip(label_order(user_id, q), letter_order(user_id, q))]
 
 
 def _note_scan(db: Session, a: Assessment, q: Question, user: User, at: datetime) -> dict:
@@ -1251,7 +1266,7 @@ def scan_status(assessment_id: int, user: User = Depends(require_participant), d
     def permission(q: Question, grant: RescanGrant | None) -> dict:
         shuffled = xs.board_question(a)
         return {"id": q.id, "number": q.position + 1, "total": len(a.questions),
-                "letters": [chr(65 + i) for i in range(len(q.options))] if shuffled else
+                "letters": label_order(user.id, q) if shuffled else
                 letter_order(user.id, q) if xs.no_qr(a) else [o.letter for o in q.options],
                 "choices": choices_for(user.id, q) if shuffled else None,
                 "answer_pass": codes.pass_for(user.id, q.id, question_run(a, q, at)[0], at), "timing": _timing(q, a, grant, at),

@@ -52,7 +52,9 @@ def test_board_question_sends_shuffled_answer_texts_and_scores_by_answer(client,
     assert st["presentation"] == "board_question"
     assert "Question number" not in blob and "is_correct" not in blob and "because" not in blob
     ans = st["answer"]
-    assert ans["letters"] == ["A", "B", "C"] and [c["letter"] for c in ans["choices"]] == ["A", "B", "C"]
+    # 2.6.2: the labels are shuffled too, never the plain A, B, C from top to bottom
+    assert sorted(ans["letters"]) == ["A", "B", "C"] and [c["letter"] for c in ans["choices"]] == ans["letters"]
+    assert ans["letters"] != ["A", "B", "C"]
     assert sorted(c["text"] for c in ans["choices"]) == ["other 0", "right 0", "wrong 0"]
     assert ans["timing"]["remaining_ms"] == 30000
     assert [status(client, employee, aid)["answer"]["choices"] for _ in range(3)] == [ans["choices"]] * 3
@@ -126,7 +128,8 @@ def test_board_question_two_to_ten_answers(client, trainer, employee, freeze):
         freeze(f"2026-12-12 09:{10 + k}")
         start(client, trainer, aid, k, 20)
         a = status(client, employee, aid)["answer"]
-        assert a["letters"] == [chr(65 + x) for x in range(n)] and len({c["text"] for c in a["choices"]}) == n
+        assert sorted(a["letters"]) == [chr(65 + x) for x in range(n)] and a["letters"] != sorted(a["letters"])
+        assert [c["letter"] for c in a["choices"]] == a["letters"] and len({c["text"] for c in a["choices"]}) == n
         assert confirm(client, employee, a["answer_pass"], letter_of(a, "answer 1")).status_code == 200
     assert client.post(f"/api/assessments/{aid}/release", headers=trainer, params={"released": True}).status_code == 200
     me = client.get(f"/api/assessments/{aid}/me", headers=employee).json()
@@ -267,3 +270,26 @@ def test_heartbeat_while_the_assessment_is_deleted_is_not_a_server_error(client,
     monkeypatch.setattr(exam.svc, "lock", lambda db, att_id: None)
     r = client.post(f"/api/exam/{aid}/heartbeat", headers=employee, json={"tab": "tab-one-1", "events": []})
     assert r.status_code == 404 and r.json()["reason"] == "gone"
+
+
+def test_board_question_labels_shuffled_stable_and_scored_by_answer():
+    """2.6.2: Board Question phones show shuffled labels as well as shuffled answers. Every label maps back to exactly
+    one answer, the mapping is the same on every call, and the label never reads A, B, C, D in order."""
+    from types import SimpleNamespace as NS
+    from app.routers import assessments as ar
+    a = NS(exam_settings={"qr_format": "single", "presentation": "board_question"}, mode="qr")
+    assert ar.xs.board_question(a)
+    for qid in range(1, 40):
+        for n in (2, 3, 4, 5):
+            q = NS(id=qid, options=[])
+            q.options = [NS(letter=chr(65 + k), question=q, text=f"t{k}") for k in range(n)]
+            for user in (1, 2, 3, 17):
+                labels, order = ar.label_order(user, q), ar.letter_order(user, q)
+                assert sorted(labels) == [chr(65 + k) for k in range(n)] and labels != sorted(labels)
+                assert ar.label_order(user, q) == labels                          # stable after a refresh
+                ch = ar.choices_for(user, q)
+                assert [c["letter"] for c in ch] == labels
+                for c in ch:                                                       # pressing a label finds its answer
+                    o = ar.option_shown_as(a, user, q, c["letter"])
+                    assert o.text == c["text"] and ar.shown_letter(a, user, o) == c["letter"]
+                assert ar.option_shown_as(a, user, q, chr(65 + n)) is None
